@@ -876,7 +876,13 @@ function WorkerDrillIn({
   );
 }
 
-function ProjectTodos({ projectId }: { readonly projectId: string }) {
+function ProjectTodos({
+  projectId,
+  projectTitle,
+}: {
+  readonly projectId: string;
+  readonly projectTitle: string;
+}) {
   const client = useTaskViewClient();
   const [todos, setTodos] = useState<readonly Todo[]>([]);
   const [draft, setDraft] = useState("");
@@ -919,7 +925,11 @@ function ProjectTodos({ projectId }: { readonly projectId: string }) {
           const text = draft.trim();
           if (!text) return;
           setDraft("");
-          void client.createTodo({ text, list: { kind: "project", id: projectId } });
+          void client.createTodo({
+            text,
+            list: { kind: "project", id: projectId },
+            projectTitle,
+          });
         }}
       >
         <input
@@ -1130,7 +1140,9 @@ function InfoPanel({
             </div>
           </div>
         ) : null}
-        {panel === "todos" ? <ProjectTodos projectId={project.projectId} /> : null}
+        {panel === "todos" ? (
+          <ProjectTodos projectId={project.projectId} projectTitle={project.title} />
+        ) : null}
         {panel === "work" ? (
           <WorkList threads={others} done={done} onOpenThread={onOpenThread} />
         ) : null}

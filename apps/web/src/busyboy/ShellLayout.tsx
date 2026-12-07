@@ -568,6 +568,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         await taskClient.createTodo({
           text,
           list: active ? { kind: "project", id: active.id } : { kind: "smart", id: "all" },
+          ...(active ? { projectTitle: active.title } : {}),
         });
         return null;
       } catch (error) {
