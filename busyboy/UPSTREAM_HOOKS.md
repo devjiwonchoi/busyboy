@@ -4,12 +4,22 @@ busyboy syncs T3 Code by squash 3-way merge (`t3code-base`, `scripts/sync-t3code
 Custom code lives under `busyboy/`. These are the only upstream files v1 changes.
 Re-apply them if a sync conflicts.
 
-| File                                            | Change                                                                                                                                                                        |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm-workspace.yaml`                           | workspace glob `busyboy/packages/*`                                                                                                                                           |
-| `apps/server/package.json`                      | dependency `@busyboy/tududi`                                                                                                                                                  |
-| `apps/server/src/issue/IssueTrackerRegistry.ts` | `STANDALONE_TRACKERS` entry for `tududi`                                                                                                                                      |
-| `apps/server/src/server.ts`                     | import `@busyboy/tududi/sidecar`, `Layer.provideMerge` it on `runServer`, and a second layer that turns workflows on once and connects the tududi tracker after `/api/health` |
+| File                                                     | Change                                                                                                                                                                        |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm-workspace.yaml`                                    | workspace glob `busyboy/packages/*`                                                                                                                                           |
+| `apps/server/package.json`                               | dependency `@busyboy/tududi`                                                                                                                                                  |
+| `apps/server/src/issue/IssueTrackerRegistry.ts`          | `STANDALONE_TRACKERS` entry for `tududi`                                                                                                                                      |
+| `apps/server/src/server.ts`                              | import `@busyboy/tududi/sidecar`, `Layer.provideMerge` it on `runServer`, and a second layer that turns workflows on once and connects the tududi tracker after `/api/health` |
+| `apps/web/package.json`                                  | dependencies `@busyboy/shell`, `@busyboy/taskview`                                                                                                                            |
+| `apps/web/src/routes/__root.tsx`                         | `BusyboyShellLayout` in place of `AppSidebarLayout`; home no longer opens the bootstrap thread                                                                                |
+| `apps/web/src/routes/_chat.tsx`                          | shell routes render `<Outlet />` so the manager shell owns `/`, `/m`, `/tasks`, and `/settings`                                                                               |
+| `apps/web/src/routes/_chat.index.tsx`                    | home no longer starts a draft thread                                                                                                                                          |
+| `apps/web/src/routes/_chat.m.$projectId.tsx`             | manager route                                                                                                                                                                 |
+| `apps/web/src/routes/_chat.m.$projectId.w.$threadId.tsx` | worker drill-in route                                                                                                                                                         |
+| `apps/web/src/routes/_chat.tasks.tsx`                    | tasks layout outlet                                                                                                                                                           |
+| `apps/web/src/routes/_chat.tasks.index.tsx`              | tasks placeholder until the task page replaces it                                                                                                                             |
+| `apps/web/src/routes/_chat.tasks.$todoUid.tsx`           | task detail placeholder                                                                                                                                                       |
+| `apps/web/src/busyboy/ShellLayout.tsx`                   | wires T3 projects, threads, workflows, and git status into `@busyboy/shell`                                                                                                   |
 
 `pnpm-lock.yaml` changes because the workspace package was added. It is generated.
 

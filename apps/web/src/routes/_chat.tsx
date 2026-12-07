@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-router";
 
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
@@ -10,8 +10,20 @@ import { ThreadLinkPrompt } from "../components/promptLinks/ThreadLinkPrompt";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 
 function ChatRouteLayout() {
-  // Render both routes here so draft promotion keeps the same ChatView mounted.
+  const pathname = useLocation({ select: (location) => location.pathname });
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
+  // The shell paints these. Settings still mounts so its modal can open over the rail.
+  if (
+    pathname === "/" ||
+    pathname.startsWith("/m/") ||
+    pathname === "/tasks" ||
+    pathname.startsWith("/tasks/") ||
+    pathname === "/settings" ||
+    pathname.startsWith("/settings/")
+  ) {
+    return <Outlet />;
+  }
+  // Render both routes here so draft promotion keeps the same ChatView mounted.
   return (
     <>
       {shownTarget?.kind === "server" && !modalOpen ? (
