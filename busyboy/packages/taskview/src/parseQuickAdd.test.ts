@@ -8,11 +8,13 @@ describe("parseQuickAdd", () => {
       title: "fix the login bug",
       tags: ["agent"],
       projectName: "busyboy",
+      dueDate: null,
     });
     expect(parseQuickAdd("Buy groceries #food #shopping #weekly")).toEqual({
       title: "Buy groceries",
       tags: ["food", "shopping", "weekly"],
       projectName: null,
+      dueDate: null,
     });
   });
 
@@ -21,19 +23,22 @@ describe("parseQuickAdd", () => {
       title: "plan",
       tags: [],
       projectName: "Home Renovation",
+      dueDate: null,
     });
     expect(parseQuickAdd(String.raw`call +"A \"quoted\" name"`)).toEqual({
       title: "call",
       tags: [],
       projectName: 'A "quoted" name',
+      dueDate: null,
     });
   });
 
   it("strips an invalid tag without keeping it", () => {
-    expect(parseQuickAdd("ship #punctuation! today")).toEqual({
-      title: "ship today",
+    expect(parseQuickAdd("ship #punctuation! soon")).toEqual({
+      title: "ship soon",
       tags: [],
       projectName: null,
+      dueDate: null,
     });
   });
 
@@ -42,6 +47,43 @@ describe("parseQuickAdd", () => {
       title: "buy milk",
       tags: ["food", "weekly"],
       projectName: null,
+      dueDate: null,
     });
+  });
+
+  it("turns 오늘/내일/모레 and tududi's English due words into a date", () => {
+    const today = "2026-12-07";
+    expect(parseQuickAdd("장보기 오늘", today)).toMatchObject({
+      title: "장보기",
+      dueDate: "2026-12-07",
+    });
+    expect(parseQuickAdd("장보기 내일", today)).toMatchObject({
+      title: "장보기",
+      dueDate: "2026-12-08",
+    });
+    expect(parseQuickAdd("장보기 모레", today)).toMatchObject({
+      title: "장보기",
+      dueDate: "2026-12-09",
+    });
+    expect(parseQuickAdd("buy milk today", today)).toMatchObject({
+      title: "buy milk",
+      dueDate: "2026-12-07",
+    });
+    expect(parseQuickAdd("buy milk Tomorrow", today)).toMatchObject({
+      title: "buy milk",
+      dueDate: "2026-12-08",
+    });
+    expect(parseQuickAdd("ship the build day after tomorrow", today)).toMatchObject({
+      title: "ship the build",
+      dueDate: "2026-12-09",
+    });
+    expect(parseQuickAdd("call #today tomorrow #home", today)).toEqual({
+      title: "call",
+      tags: ["today", "home"],
+      projectName: null,
+      dueDate: "2026-12-08",
+    });
+    expect(parseQuickAdd("장보기 내일 모레", today).dueDate).toBe("2026-12-08");
+    expect(parseQuickAdd("장보기 내일")).toMatchObject({ title: "장보기", dueDate: null });
   });
 });
