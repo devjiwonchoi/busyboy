@@ -1,134 +1,142 @@
-import * as DateTime from "effect/DateTime";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as RpcClient from "effect/rpc/RpcClient";
+import { RpcSerialization } from "effect/rpc";
+import * as Socket from "effect/socket/Socket";
 
-import type { ListRef, Todo, TodoPatch, TaskViewClient } from "./contract.ts";
+import type { ListRef, ListViewSettings, TaskViewClient, TodoPatch } from "./contract.ts";
+import {
+  TASKVIEW_METHODS,
+  TaskViewError,
+  TaskViewRpcGroup,
+  asProjects,
+  asSettings,
+  asTodo,
+} from "./rpc.ts";
 
-export function todosForList(todos: readonly Todo[], list: ListRef): Todo[] {
-  const matched =
-    list.kind === "smart"
-      ? list.id === "today"
-        ? todos.filter((todo) => todo.dueDate === todayStamp())
-        : todos
-      : todos.filter((todo) => todo.projectId === list.id);
-  return [...matched].sort(
-    (left, right) => left.order - right.order || left.createdAt.localeCompare(right.createdAt),
+const isTaskViewError = Schema.is(TaskViewError);
+
+const socketClient = RpcClient.make(TaskViewRpcGroup, { disableTracing: true });
+type SocketClient = Effect.Success<typeof socketClient>;
+
+class TaskViewSocket extends Context.Service<TaskViewSocket, SocketClient>()(
+  "@busyboy/taskview/client/TaskViewSocket",
+) {}
+
+export interface TaskViewClientOptions {
+  /**
+   * WebSocket URL for `/ws/busyboy/taskview`.
+   * Same-origin cookies are sent by the browser. A remote connection passes a
+   * fresh `wsTicket` (and `dpop` when the session is bound): tickets are single-use,
+   * so this cannot reuse the ticket already consumed by `/ws`.
+   */
+  readonly socketUrl?: string;
+}
+
+function defaultSocketUrl(): string {
+  if (typeof window === "undefined") {
+    throw new Error("createTaskViewClient needs a socketUrl outside the browser.");
+  }
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}/ws/busyboy/taskview`;
+}
+
+function toError(error: unknown): Error {
+  const message = isTaskViewError(error)
+    ? error.message
+    : error instanceof Error
+      ? error.message
+      : "Task view request failed.";
+  return new Error(message.replace(/tt_[A-Za-z0-9._~+/-]*/gu, "tt_[redacted]"));
+}
+
+function clientLayer(socketUrl: string) {
+  return Layer.effect(
+    TaskViewSocket,
+    Effect.gen(function* () {
+      const protocol = yield* RpcClient.makeProtocolSocket({
+        retryTransientErrors: true,
+        pingInterval: "20 seconds",
+        pingTimeout: "20 seconds",
+      });
+      return yield* socketClient.pipe(Effect.provideService(RpcClient.Protocol, protocol));
+    }),
+  ).pipe(
+    Layer.provide(RpcSerialization.layerJson),
+    Layer.provide(
+      Socket.layerWebSocket(socketUrl).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal)),
+    ),
   );
 }
 
-export interface MemoryTaskViewClient extends TaskViewClient {
-  setOnCreate(onCreate: ((todo: Todo) => void) | undefined): void;
-}
+/** Browser `TaskViewClient` over the `busyboy.taskview.*` websocket. */
+export function createTaskViewClient(options?: TaskViewClientOptions): TaskViewClient {
+  const runtime = ManagedRuntime.make(clientLayer(options?.socketUrl ?? defaultSocketUrl()));
+  const call = <A, E>(use: (client: SocketClient) => Effect.Effect<A, E>) =>
+    runtime.runPromise(Effect.flatMap(TaskViewSocket, use).pipe(Effect.mapError(toError)));
 
-export function createMemoryTaskViewClient(options?: {
-  readonly onCreate?: (todo: Todo) => void;
-}): MemoryTaskViewClient {
-  let todos: Todo[] = [];
-  let order = 0;
-  let onCreate = options?.onCreate;
   const listeners = new Set<() => void>();
-  const emit = () => {
+  let stream: Fiber.Fiber<void, never> | null = null;
+
+  const notify = () => {
     for (const listener of listeners) listener();
   };
-  const replace = (id: string, next: Todo): Todo => {
-    todos = todos.map((todo) => (todo.id === id ? next : todo));
-    emit();
-    return next;
+
+  const stopStream = () => {
+    if (stream === null) return;
+    runtime.runFork(Fiber.interrupt(stream));
+    stream = null;
   };
+
+  const startStream = () => {
+    if (stream !== null) return;
+    stream = runtime.runFork(
+      Effect.forever(
+        Effect.gen(function* () {
+          const client = yield* TaskViewSocket;
+          yield* client[TASKVIEW_METHODS.subscribe]({}).pipe(
+            Stream.runForEach(() => Effect.sync(notify)),
+          );
+          yield* Effect.sleep("1 second");
+        }).pipe(Effect.ignore),
+      ),
+    );
+  };
+
   return {
-    listProjects: async () => {
-      const counts = new Map<string, { name: string; openCount: number }>();
-      for (const todo of todos) {
-        if (!todo.projectId) continue;
-        const current = counts.get(todo.projectId) ?? { name: todo.projectId, openCount: 0 };
-        if (!todo.completed) current.openCount += 1;
-        counts.set(todo.projectId, current);
-      }
-      return [...counts].map(([id, value]) => ({
-        id,
-        name: value.name,
-        openCount: value.openCount,
-      }));
-    },
-    listTodos: async (list) => todosForList(todos, list),
-    createTodo: async (input) => {
-      const now = nowIso();
-      const projectId = input.list.kind === "project" ? input.list.id : null;
-      const todo: Todo = {
-        id: `todo-${++order}`,
-        title: input.text.trim(),
-        note: "",
-        projectId,
-        priority: "none",
-        dueDate: input.list.kind === "smart" && input.list.id === "today" ? todayStamp() : null,
-        startDate: null,
-        tags: [],
-        completed: false,
-        completedAt: null,
-        createdAt: now,
-        updatedAt: now,
-        order: order,
-        agentState: "none",
-        prUrl: null,
-        managerThreadId: null,
-      };
-      todos = [...todos, todo];
-      emit();
-      onCreate?.(todo);
-      return todo;
-    },
-    updateTodo: async (id, patch) => {
-      const current = todos.find((todo) => todo.id === id);
-      if (!current) throw new Error("Todo not found.");
-      return replace(id, applyPatch(current, patch));
-    },
-    setCompleted: async (id, completed) => {
-      const current = todos.find((todo) => todo.id === id);
-      if (!current) throw new Error("Todo not found.");
-      const now = nowIso();
-      return replace(id, {
-        ...current,
-        completed,
-        completedAt: completed ? now : null,
-        updatedAt: now,
-      });
-    },
-    getViewSettings: async () => ({
-      groupBy: "project",
-      sortBy: "date",
-      view: "list",
-      showCompleted: false,
-      showDetails: false,
-    }),
-    setViewSettings: async () => undefined,
-    handOff: async () => ({ managerThreadId: "" }),
-    subscribe: (onChange) => {
+    listProjects: () =>
+      call((client) => client[TASKVIEW_METHODS.listProjects]({})).then(asProjects),
+    listTodos: (list: ListRef) =>
+      call((client) => client[TASKVIEW_METHODS.listTodos](list)).then((todos) => todos.map(asTodo)),
+    createTodo: (input: { text: string; list: ListRef }) =>
+      call((client) => client[TASKVIEW_METHODS.createTodo](input)).then(asTodo),
+    updateTodo: (id: string, patch: TodoPatch) =>
+      call((client) => client[TASKVIEW_METHODS.updateTodo]({ id, patch })).then(asTodo),
+    setCompleted: (id: string, completed: boolean) =>
+      call((client) => client[TASKVIEW_METHODS.setCompleted]({ id, completed })).then(asTodo),
+    getViewSettings: (list: ListRef) =>
+      call((client) => client[TASKVIEW_METHODS.getViewSettings](list)).then(asSettings),
+    setViewSettings: (list: ListRef, settings: ListViewSettings) =>
+      call((client) => client[TASKVIEW_METHODS.setViewSettings]({ list, settings })).then(
+        () => undefined,
+      ),
+    handOff: (id: string) => call((client) => client[TASKVIEW_METHODS.handOff]({ id })),
+    requestSpecChanges: (id: string, text: string) =>
+      call((client) => client[TASKVIEW_METHODS.requestSpecChanges]({ id, text })).then(asTodo),
+    confirmSpec: (id: string) =>
+      call((client) => client[TASKVIEW_METHODS.confirmSpec]({ id })).then(asTodo),
+    subscribe: (onChange: () => void) => {
       listeners.add(onChange);
-      return () => listeners.delete(onChange);
-    },
-    setOnCreate: (next) => {
-      onCreate = next;
+      startStream();
+      return () => {
+        listeners.delete(onChange);
+        if (listeners.size === 0) stopStream();
+      };
     },
   };
-}
-
-function applyPatch(todo: Todo, patch: TodoPatch): Todo {
-  return {
-    ...todo,
-    ...(patch.title === undefined ? {} : { title: patch.title }),
-    ...(patch.note === undefined ? {} : { note: patch.note }),
-    ...(patch.projectId === undefined ? {} : { projectId: patch.projectId }),
-    ...(patch.priority === undefined ? {} : { priority: patch.priority }),
-    ...(patch.dueDate === undefined ? {} : { dueDate: patch.dueDate }),
-    ...(patch.startDate === undefined ? {} : { startDate: patch.startDate }),
-    ...(patch.tags === undefined ? {} : { tags: patch.tags }),
-    ...(patch.order === undefined ? {} : { order: patch.order }),
-    updatedAt: nowIso(),
-  };
-}
-
-function nowIso(): string {
-  return DateTime.formatIso(DateTime.makeUnsafe(Date.now()));
-}
-
-function todayStamp(): string {
-  return nowIso().slice(0, 10);
 }

@@ -201,6 +201,8 @@ export default defineConfig({
       "pnpm-lock.yaml",
       "*.tsbuildinfo",
       "**/routeTree.gen.ts",
+      // Shared byte-for-byte with the other task-view agents. Formatting it makes the merge conflict.
+      "busyboy/packages/taskview/src/contract.ts",
       "**/*.graphql.ts",
       "packages/source-control-github/schema/**",
       "apps/server/schema/**",
@@ -214,6 +216,8 @@ export default defineConfig({
       "apps/mobile-nitro/Modules/T3Highlights/lexer/Vendor/**",
       "apps/mobile-nitro/Modules/T3Highlights/lexer/generated/**",
       "*.icon/**",
+      // Shared by parallel task-view agents. Formatting it would make the merge nontrivial.
+      "busyboy/packages/taskview/src/contract.ts",
     ],
     sortPackageJson: {},
     overrides: [

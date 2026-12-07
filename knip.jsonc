@@ -195,6 +195,10 @@
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
     },
+    "busyboy/packages/*": {
+      // Task view packages ship their contract before every server caller exists.
+      "includeEntryExports": true,
+    },
     "packages/effect-acp": {
       "includeEntryExports": true,
       "entry": ["test/fixtures/*.ts"],

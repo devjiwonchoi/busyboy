@@ -17,6 +17,17 @@ export interface Todo {
   agentState: AgentState;
   prUrl: string | null;
   managerThreadId: string | null;
+  spec: TodoSpec | null;
+}
+export interface TodoSpec {
+  text: string;
+  status: "draft" | "confirmed";
+}
+export interface AgentSnapshot {
+  agentState: AgentState;
+  prUrl: string | null;
+  managerThreadId: string | null;
+  spec: TodoSpec | null;
 }
 export interface TodoProject {
   id: string;
@@ -62,17 +73,17 @@ export interface TaskViewClient {
   getViewSettings(list: ListRef): Promise<ListViewSettings>;
   setViewSettings(list: ListRef, settings: ListViewSettings): Promise<void>;
   handOff(id: string): Promise<{ managerThreadId: string }>;
+  requestSpecChanges(id: string, text: string): Promise<Todo>;
+  confirmSpec(id: string): Promise<Todo>;
   subscribe(onChange: () => void): () => void; // fires when todos or agent state change
 }
-/** Server-side seams implemented by T-13 (handoff); T-11 ships stubs. */
+/** Server-side seams implemented by the handoff package. */
 export interface AgentStateSource {
-  stateFor(
-    todoIds: string[],
-  ): Promise<
-    Record<string, { agentState: AgentState; prUrl: string | null; managerThreadId: string | null }>
-  >;
+  stateFor(todoIds: string[]): Promise<Record<string, AgentSnapshot>>;
   subscribe(onChange: () => void): () => void;
 }
 export interface HandoffService {
   handOff(todoId: string): Promise<{ managerThreadId: string }>;
+  requestSpecChanges(todoId: string, text: string): Promise<void>;
+  confirmSpec(todoId: string): Promise<void>;
 }

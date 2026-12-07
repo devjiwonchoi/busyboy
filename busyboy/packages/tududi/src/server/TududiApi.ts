@@ -66,6 +66,11 @@ export const Task = Schema.Struct({
   tags: Schema.optional(Schema.NullOr(Schema.Array(Tag))),
   AssignedTo: Schema.optional(Schema.NullOr(Person)),
   is_virtual_occurrence: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  // 0 low, 1 medium, 2 high. Null is unset. start_date is the user's local day.
+  priority: Schema.optional(Schema.NullOr(Schema.Union([Schema.Number, Schema.String]))),
+  due_date: Schema.optional(Schema.NullOr(Schema.String)),
+  start_date: Schema.optional(Schema.NullOr(Schema.String)),
+  order: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 export type TududiTask = typeof Task.Type;
 

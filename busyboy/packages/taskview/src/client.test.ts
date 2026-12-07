@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { createMemoryTaskViewClient } from "./client.ts";
+import { createMemoryTaskViewClient } from "./memoryClient.ts";
 
 describe("task view client", () => {
   it("keeps a todo on the project it was added from", async () => {
