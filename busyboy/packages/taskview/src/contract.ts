@@ -67,7 +67,11 @@ export interface TodoPatch {
 export interface TaskViewClient {
   listProjects(): Promise<TodoProject[]>;
   listTodos(list: ListRef): Promise<Todo[]>; // includes completed; UI filters
-  createTodo(input: { text: string; list: ListRef }): Promise<Todo>; // server parses #tag +project, list sets default project
+  createTodo(input: {
+    text: string;
+    list: ListRef;
+    projectTitle?: string | null | undefined;
+  }): Promise<Todo>; // server parses #tag +project, list sets default project
   updateTodo(id: string, patch: TodoPatch): Promise<Todo>;
   setCompleted(id: string, completed: boolean): Promise<Todo>;
   getViewSettings(list: ListRef): Promise<ListViewSettings>;

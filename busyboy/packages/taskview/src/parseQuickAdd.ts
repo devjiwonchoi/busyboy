@@ -1,13 +1,16 @@
 /**
- * Tududi inbox quick-add, for `#tag` and `+project` only.
- * A consecutive run of those tokens is one group and leaves the title.
- * A tag is `[A-Za-z0-9_-]+`. `+"quoted name"` keeps spaces; `\"` and `\\` unescape.
- * The first project name wins.
+ * Tududi inbox quick-add: `#tag`, `+project`, and a due day.
+ * A tag is `[A-Za-z0-9_-]+`. `+"quoted name"` keeps spaces; the first project wins.
+ * 오늘/내일/모레 and today/tomorrow/"day after tomorrow" become a due date.
+ * The first due word wins. Later ones are still removed from the title.
  */
+import { addCalendarDays, isCalendarDay } from "./calendar.ts";
+
 export interface QuickAdd {
   readonly title: string;
   readonly tags: readonly string[];
   readonly projectName: string | null;
+  readonly dueDate: string | null;
 }
 
 const QUOTED_CHAR = String.raw`(?:\\["\\]|\\(?!["\\])|[^"\\])`;
@@ -61,15 +64,49 @@ function isMarker(token: string): boolean {
   return token.startsWith("#") || token.startsWith("+");
 }
 
-export function parseQuickAdd(text: string): QuickAdd {
+function dateSpan(tokens: readonly string[], index: number): number {
+  const phrase = tokens
+    .slice(index, index + 3)
+    .join(" ")
+    .toLowerCase();
+  if (phrase === "day after tomorrow") return 3;
+  const token = (tokens[index] ?? "").toLowerCase();
+  if (
+    token === "today" ||
+    token === "tomorrow" ||
+    token === "오늘" ||
+    token === "내일" ||
+    token === "모레"
+  ) {
+    return 1;
+  }
+  return 0;
+}
+
+function dateOffset(tokens: readonly string[], index: number, span: number): number {
+  if (span === 3) return 2;
+  const token = (tokens[index] ?? "").toLowerCase();
+  if (token === "내일" || token === "tomorrow") return 1;
+  if (token === "모레") return 2;
+  return 0;
+}
+
+export function parseQuickAdd(text: string, today?: string): QuickAdd {
   const tokens = tokenize(text.trim());
   const tags: string[] = [];
   const projects: string[] = [];
   const kept: string[] = [];
+  let dueOffset: number | null = null;
   let index = 0;
   while (index < tokens.length) {
     const token = tokens[index] ?? "";
     if (!isMarker(token)) {
+      const span = dateSpan(tokens, index);
+      if (span > 0) {
+        if (dueOffset === null) dueOffset = dateOffset(tokens, index, span);
+        index += span;
+        continue;
+      }
       kept.push(token);
       index += 1;
       continue;
@@ -92,5 +129,6 @@ export function parseQuickAdd(text: string): QuickAdd {
     title: kept.join(" ").trim(),
     tags,
     projectName: projects[0] ?? null,
+    dueDate: dueOffset === null || !isCalendarDay(today) ? null : addCalendarDays(today, dueOffset),
   };
 }

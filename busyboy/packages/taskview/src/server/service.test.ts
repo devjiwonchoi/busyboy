@@ -15,7 +15,7 @@ import { addCalendarDays, localDay } from "../calendar.ts";
 import { DEFAULT_VIEW_SETTINGS } from "../contract.ts";
 import type { AgentStateSource } from "../contract.ts";
 import { TaskViewConfig } from "./config.ts";
-import { AgentStates, stubHandoff } from "./seams.ts";
+import { AgentStates, stubAgentStates, stubHandoff } from "./seams.ts";
 import { TaskView, layer as taskViewLayer } from "./service.ts";
 
 const STORED: IssueTrackerCredential = {
@@ -165,6 +165,7 @@ describe("TaskView", () => {
             status: 0,
             tags: Array.isArray(seen.body?.tags) ? seen.body.tags.map((name) => ({ name })) : [],
             project_uid: seen.body?.project_uid ?? null,
+            due_date: typeof seen.body?.due_date === "string" ? seen.body.due_date : null,
             priority: 0,
             created_at: "2026-12-07T00:00:00.000Z",
             updated_at: "2026-12-07T00:00:00.000Z",
@@ -240,6 +241,18 @@ describe("TaskView", () => {
         });
         expect(onProject.projectId).toBe("p1");
 
+        const tomorrow = addCalendarDays(today, 1);
+        const dated = yield* view.createTodo({
+          text: "장보기 내일 #home",
+          list: { kind: "smart", id: "all" },
+        });
+        expect(dated).toMatchObject({ title: "장보기", tags: ["home"], dueDate: tomorrow });
+        expect(requests.at(-1)?.body).toEqual({
+          name: "장보기",
+          tags: ["home"],
+          due_date: tomorrow,
+        });
+
         const missing = yield* Effect.flip(
           view.createTodo({ text: "nope +Missing", list: { kind: "smart", id: "all" } }),
         );
@@ -263,6 +276,119 @@ describe("TaskView", () => {
             Layer.provide(TududiApi.layer),
             Layer.provide(http),
             Layer.provide(Layer.succeed(AgentStates, agent)),
+            Layer.provide(stubHandoff),
+          ),
+        ),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("maps a T3 project id to a tududi project", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "taskview-map-" });
+      const projects: Array<{ uid: string; name: string }> = [{ uid: "p1", name: "Alpha" }];
+      const tasks: Array<Record<string, unknown> & { uid: string }> = [];
+      let nextProject = 0;
+      let nextTask = 0;
+      const { requests, http } = fakeTududi((seen) => {
+        if (seen.method === "GET" && seen.path === "/api/v1/projects") {
+          return { projects };
+        }
+        if (seen.method === "GET" && seen.path === "/api/v1/tasks") {
+          return { tasks, pagination: { hasMore: false } };
+        }
+        if (seen.method === "POST" && seen.path === "/api/v1/project") {
+          nextProject += 1;
+          const project = { uid: `made-${nextProject}`, name: String(seen.body?.name ?? "") };
+          projects.push(project);
+          return project;
+        }
+        if (seen.method === "POST" && seen.path === "/api/v1/task") {
+          nextTask += 1;
+          const created = {
+            uid: `task-${nextTask}`,
+            name: seen.body?.name,
+            status: 0,
+            project_uid: seen.body?.project_uid ?? null,
+            due_date: typeof seen.body?.due_date === "string" ? seen.body.due_date : null,
+            priority: 0,
+            created_at: "2026-12-07T00:00:00.000Z",
+            updated_at: "2026-12-07T00:00:00.000Z",
+          };
+          tasks.push(created);
+          return created;
+        }
+        return Response.json({ error: `No answer for ${seen.path}` }, { status: 400 });
+      });
+
+      yield* Effect.gen(function* () {
+        const view = yield* TaskView;
+        expect(yield* view.listTodos({ kind: "project", id: "t3-server" })).toEqual([]);
+        expect(requests.some((seen) => seen.path === "/api/v1/project")).toBe(false);
+
+        const created = yield* view.createTodo({
+          text: "from the tab",
+          list: { kind: "project", id: "t3-server" },
+          projectTitle: "서버",
+        });
+        expect(created).toMatchObject({ title: "from the tab", projectId: "made-1" });
+        expect(requests.find((seen) => seen.path === "/api/v1/project")?.body).toEqual({
+          name: "서버",
+        });
+        expect(
+          (yield* view.listTodos({ kind: "project", id: "t3-server" })).map((todo) => todo.id),
+        ).toEqual(["task-1"]);
+        expect(
+          (yield* view.listTodos({ kind: "project", id: "made-1" })).map((todo) => todo.id),
+        ).toEqual(["task-1"]);
+
+        yield* view.createTodo({
+          text: "second",
+          list: { kind: "project", id: "t3-server" },
+        });
+        expect(nextProject).toBe(1);
+        const links = JSON.parse(
+          yield* fileSystem.readFileString(path.join(baseDir, "busyboy", "project-links.json")),
+        ) as { readonly links: Record<string, string> };
+        expect(links.links["t3-server"]).toBe("made-1");
+
+        const removed = projects.findIndex((project) => project.uid === "made-1");
+        projects.splice(removed, 1);
+        const rebuilt = yield* view.createTodo({
+          text: "rebuilt",
+          list: { kind: "project", id: "t3-server" },
+          projectTitle: "서버",
+        });
+        expect(rebuilt.projectId).toBe("made-2");
+        const rewritten = JSON.parse(
+          yield* fileSystem.readFileString(path.join(baseDir, "busyboy", "project-links.json")),
+        ) as { readonly links: Record<string, string> };
+        expect(rewritten.links["t3-server"]).toBe("made-2");
+
+        const bare = yield* view.createTodo({
+          text: "unnamed",
+          list: { kind: "project", id: "t3-bare" },
+        });
+        expect(bare.projectId).toBe("made-3");
+        expect(requests.filter((seen) => seen.path === "/api/v1/project").at(-1)?.body).toEqual({
+          name: "t3-bare",
+        });
+
+        const named = yield* view.createTodo({
+          text: "notes +Alpha",
+          list: { kind: "project", id: "t3-server" },
+        });
+        expect(named.projectId).toBe("p1");
+        expect(nextProject).toBe(3);
+      }).pipe(
+        Effect.provide(
+          taskViewLayer.pipe(
+            Layer.provide(Layer.succeed(TaskViewConfig, { baseDir, pollInterval: "1 hour" })),
+            Layer.provide(TududiApi.layer),
+            Layer.provide(http),
+            Layer.provide(stubAgentStates),
             Layer.provide(stubHandoff),
           ),
         ),

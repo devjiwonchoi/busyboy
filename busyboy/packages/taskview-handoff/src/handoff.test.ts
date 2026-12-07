@@ -19,6 +19,7 @@ import {
   type NotePort,
 } from "./service.ts";
 import { signalFromMilestone, type MilestoneShape, type TodoSnapshot } from "./state.ts";
+import { t3HandoffEngine, type WorkflowPort } from "./t3.ts";
 import { wireTaskViewHandoff } from "./wire.ts";
 
 const NOW = "2026-04-01T00:00:00.000Z";
@@ -283,6 +284,148 @@ describe("task handoff", () => {
     } finally {
       await rm(home);
     }
+  });
+
+  it("moves none to working to needs-you and answers the spec", async () => {
+    const home = await tempHome();
+    try {
+      const answers: Array<{ readonly choice: string; readonly reason?: string }> = [];
+      let snapshot: ReadonlyArray<TodoSnapshot> = [];
+      const fake = fakeEngine({ snapshot: async () => snapshot });
+      const wired = wire(home, {
+        ...fake.engine,
+        answerSpec: async (input) => {
+          answers.push(
+            input.reason === undefined
+              ? { choice: input.choice }
+              : { choice: input.choice, reason: input.reason },
+          );
+        },
+      });
+      try {
+        expect(await state(wired, "task-spec")).toEqual({
+          agentState: "none",
+          prUrl: null,
+          managerThreadId: null,
+          spec: null,
+        });
+        const handed = await wired.handoff.handOff("task-spec");
+        const managerThreadId = handed.managerThreadId;
+        expect(managerThreadId).toBe(managerThreadIdFor("task-spec"));
+        expect(await state(wired, "task-spec")).toMatchObject({
+          agentState: "working",
+          managerThreadId,
+        });
+        emit(fake, {
+          type: "workflow.run_started",
+          workflowRunId: "run:task-spec",
+          threadId: null,
+        });
+        expect((await state(wired, "task-spec")).agentState).toBe("working");
+        snapshot = [
+          {
+            todoId: "task-spec",
+            runStatus: "waiting",
+            openAsk: true,
+            runPrUrl: null,
+            threads: {},
+            spec: { text: "로그인 고치기\n\n사용자는 들어간다", status: "draft" },
+          },
+        ];
+        emit(fake, {
+          type: "workflow.needs_input",
+          workflowRunId: "run:task-spec",
+          threadId: null,
+        });
+        expect(await state(wired, "task-spec")).toMatchObject({
+          agentState: "needs-you",
+          managerThreadId,
+          prUrl: null,
+        });
+        await wired.handoff.requestSpecChanges("task-spec", "버튼을 키워 주세요");
+        expect(await state(wired, "task-spec")).toMatchObject({
+          agentState: "needs-you",
+          spec: { text: "로그인 고치기\n\n사용자는 들어간다", status: "draft" },
+        });
+        snapshot = [
+          {
+            todoId: "task-spec",
+            runStatus: "running",
+            openAsk: false,
+            runPrUrl: null,
+            threads: {},
+            spec: { text: "로그인 고치기\n\n사용자는 들어간다", status: "confirmed" },
+          },
+        ];
+        await wired.handoff.confirmSpec("task-spec");
+        expect(answers).toEqual([
+          { choice: "수정", reason: "버튼을 키워 주세요" },
+          { choice: "확정" },
+        ]);
+        expect(await state(wired, "task-spec")).toMatchObject({
+          agentState: "working",
+          managerThreadId,
+          spec: { status: "confirmed" },
+        });
+      } finally {
+        wired.dispose();
+      }
+    } finally {
+      await rm(home);
+    }
+  });
+
+  it("answers 수정 요청 and 스펙 확정 on the open spec question", async () => {
+    const answered: Array<{ readonly name: string; readonly value: unknown }> = [];
+    let choices = ["확정", "수정", "버림"];
+    const workflows: WorkflowPort = {
+      start: () => Effect.die("unused"),
+      get: () =>
+        Effect.succeed({
+          run: { status: "waiting" },
+          steps: [],
+          questions: [
+            {
+              name: "confirm",
+              kind: "spec",
+              request: {
+                choices,
+                data: { title: "로그인", goal: "사용자는 들어간다", acceptance: ["버튼"] },
+              },
+            },
+          ],
+        }),
+      answer: (_runId, name, value) =>
+        Effect.sync(() => {
+          answered.push({ name, value });
+        }),
+      watch: Stream.never,
+      stored: () => Effect.succeed([]),
+    };
+    const engine = t3HandoffEngine({
+      workflows,
+      milestones: {
+        subscribe: () =>
+          Effect.gen(function* () {
+            yield* Effect.scope;
+            return Stream.empty;
+          }),
+      },
+      threads: {
+        ensure: async () => ({ managerThreadId: "mgr" }),
+        read: async () => [],
+      },
+    });
+    await engine.answerSpec({ runId: "run-1", choice: "수정", reason: "버튼을 키워 주세요" });
+    await engine.answerSpec({ runId: "run-1", choice: "확정" });
+    expect(answered).toEqual([
+      { name: "confirm", value: { choice: "수정", reason: "버튼을 키워 주세요" } },
+      { name: "confirm", value: { choice: "확정" } },
+    ]);
+    choices = ["확정", "버림"];
+    await expect(
+      engine.answerSpec({ runId: "run-1", choice: "수정", reason: "나중에" }),
+    ).rejects.toThrow("스펙 수정 요청을 받을 단계가 아닙니다.");
   });
 });
 

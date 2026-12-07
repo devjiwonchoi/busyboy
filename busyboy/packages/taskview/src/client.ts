@@ -113,8 +113,11 @@ export function createTaskViewClient(options?: TaskViewClientOptions): TaskViewC
       call((client) => client[TASKVIEW_METHODS.listProjects]({})).then(asProjects),
     listTodos: (list: ListRef) =>
       call((client) => client[TASKVIEW_METHODS.listTodos](list)).then((todos) => todos.map(asTodo)),
-    createTodo: (input: { text: string; list: ListRef }) =>
-      call((client) => client[TASKVIEW_METHODS.createTodo](input)).then(asTodo),
+    createTodo: (input: {
+      text: string;
+      list: ListRef;
+      projectTitle?: string | null | undefined;
+    }) => call((client) => client[TASKVIEW_METHODS.createTodo](input)).then(asTodo),
     updateTodo: (id: string, patch: TodoPatch) =>
       call((client) => client[TASKVIEW_METHODS.updateTodo]({ id, patch })).then(asTodo),
     setCompleted: (id: string, completed: boolean) =>
