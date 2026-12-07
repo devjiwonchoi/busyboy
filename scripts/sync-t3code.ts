@@ -13,6 +13,8 @@ export const T3_CODE_REMOTE = "https://github.com/pingdotgg/t3code.git";
 export const T3_CODE_BASE_PATH = "t3code-base";
 export const T3_CODE_UPSTREAM_REF = "refs/t3code/upstream";
 export const DEFAULT_T3_CODE_REF = "main";
+export const KEPT_WORKFLOW_PATH = ".github/workflows/ci.yml";
+const WORKFLOW_PREFIX = ".github/workflows/";
 
 const SHA = /^[0-9a-f]{40}$/;
 const MAX_BUFFER = 64 * 1024 * 1024;
@@ -22,6 +24,7 @@ const repoRoot = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.
 export const SYNC_HELP = `Sync pingdotgg/t3code onto this checkout.
 
 ${T3_CODE_BASE_PATH} is the merge base.
+Files under .github/workflows/ are left out, except ${KEPT_WORKFLOW_PATH}.
 
 Usage: node scripts/sync-t3code.ts [--dry-run] [--remote <url>] [--ref <ref>]
 
@@ -111,6 +114,10 @@ export function parseSyncArgs(argv: readonly string[]): ParsedSyncArgs {
   return { help: false, remote, ref, dryRun };
 }
 
+export function isDroppedUpstreamWorkflow(path: string): boolean {
+  return path.startsWith(WORKFLOW_PREFIX) && path !== KEPT_WORKFLOW_PATH;
+}
+
 export function upstreamFetchArgs(remote: string, ref: string): readonly string[] {
   return [
     "fetch",
@@ -193,8 +200,10 @@ export function syncT3Code(options: SyncT3CodeOptions): SyncResult {
   } else {
     applyConflict(root, base, target);
   }
+  applyWorkflowPolicy(root);
+  const conflicts = merged.conflicts.filter((file) => !file.startsWith(WORKFLOW_PREFIX));
   writeBaseSha(root, target);
-  if (merged.conflicts.length > 0) throw new SyncConflictError(merged.conflicts);
+  if (conflicts.length > 0) throw new SyncConflictError(conflicts);
   return { base, target, commits, alreadyCurrent: false, dryRun: false };
 }
 
@@ -264,6 +273,32 @@ function deletedInIndex(root: string): readonly string[] {
   return git(root, ["diff", "--name-only", "-z", "--diff-filter=D", "--cached", "HEAD"])
     .stdout.split("\0")
     .filter((file) => file.length > 0);
+}
+
+function applyWorkflowPolicy(root: string): void {
+  const ours = git(root, ["cat-file", "-e", `HEAD:${KEPT_WORKFLOW_PATH}`], true);
+  if (ours.code === 0) git(root, ["checkout", "HEAD", "--", KEPT_WORKFLOW_PATH]);
+  for (const file of workflowPaths(root)) {
+    if (!isDroppedUpstreamWorkflow(file)) continue;
+    git(root, ["rm", "-f", "--ignore-unmatch", "--", file], true);
+    NodeFS.rmSync(NodePath.join(root, file), { force: true });
+  }
+}
+
+function workflowPaths(root: string): readonly string[] {
+  const paths = new Set<string>();
+  for (const file of git(root, ["ls-files", "-z", "--", ".github/workflows"]).stdout.split("\0")) {
+    if (file.length > 0) paths.add(file);
+  }
+  for (const record of git(root, ["ls-files", "-u", "-z", "--", ".github/workflows"]).stdout.split(
+    "\0",
+  )) {
+    if (record.length === 0) continue;
+    const tab = record.indexOf("\t");
+    const file = tab === -1 ? record : record.slice(tab + 1);
+    if (file.length > 0) paths.add(file);
+  }
+  return [...paths];
 }
 
 function writeBaseSha(root: string, sha: string): void {

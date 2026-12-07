@@ -9,6 +9,7 @@ import {
   DirtyWorktreeError,
   SyncConflictError,
   formatSyncResult,
+  isDroppedUpstreamWorkflow,
   parseSyncArgs,
   readBaseSha,
   syncT3Code,
@@ -54,9 +55,13 @@ function fixture(editBothSides: boolean): Fixture {
   write(origin, "a.txt", "base\n");
   write(origin, "b.txt", "base\n");
   write(origin, "d.txt", "base\n");
+  write(origin, ".github/workflows/release.yml", "release-base\n");
   const base = commitAll(origin, "base");
   write(origin, "a.txt", editBothSides ? "upstream-a\n" : "upstream\n");
   write(origin, "c.txt", "new\n");
+  write(origin, ".github/workflows/release.yml", "release-upstream\n");
+  write(origin, ".github/workflows/nightly.yml", "nightly\n");
+  write(origin, ".github/workflows/ci.yml", "upstream-ci\n");
   NodeFS.rmSync(NodePath.join(origin, "d.txt"));
   const target = commitAll(origin, "upstream edit");
 
@@ -64,6 +69,7 @@ function fixture(editBothSides: boolean): Fixture {
   write(dest, "a.txt", editBothSides ? "local-a\n" : "base\n");
   write(dest, "b.txt", "local\n");
   write(dest, "d.txt", "base\n");
+  write(dest, ".github/workflows/ci.yml", "our-ci\n");
   write(dest, "t3code-base", `${base}\n`);
   commitAll(dest, "local edit");
   return { root: dest, origin, base, target };
@@ -89,6 +95,12 @@ it("fetches the upstream ref without tags or a shallow boundary", () => {
   ]);
   expect(args.includes("--depth")).toBe(false);
   expect(args.includes("--filter")).toBe(false);
+});
+
+it("drops every upstream workflow except our CI workflow", () => {
+  expect(isDroppedUpstreamWorkflow(".github/workflows/release.yml")).toBe(true);
+  expect(isDroppedUpstreamWorkflow(".github/workflows/ci.yml")).toBe(false);
+  expect(isDroppedUpstreamWorkflow("apps/server/src/git.ts")).toBe(false);
 });
 
 it("parses sync flags", () => {
@@ -117,6 +129,11 @@ it("merges upstream onto local edits and stages the new baseline", () => {
   expect(NodeFS.readFileSync(NodePath.join(root, "b.txt"), "utf8")).toBe("local\n");
   expect(NodeFS.readFileSync(NodePath.join(root, "c.txt"), "utf8")).toBe("new\n");
   expect(NodeFS.existsSync(NodePath.join(root, "d.txt"))).toBe(false);
+  expect(NodeFS.existsSync(NodePath.join(root, ".github/workflows/release.yml"))).toBe(false);
+  expect(NodeFS.existsSync(NodePath.join(root, ".github/workflows/nightly.yml"))).toBe(false);
+  expect(NodeFS.readFileSync(NodePath.join(root, ".github/workflows/ci.yml"), "utf8")).toBe(
+    "our-ci\n",
+  );
   expect(readBaseSha(root)).toBe(target);
   expect(git(root, ["diff", "--name-only"])).toBe("");
   expect(git(root, ["show", ":t3code-base"]).trim()).toBe(target);
@@ -175,6 +192,11 @@ it("leaves content conflicts unmerged and records the upstream commit", () => {
   expect(conflicted).toContain("local-a");
   expect(conflicted).toContain("upstream-a");
   expect(NodeFS.existsSync(NodePath.join(root, "d.txt"))).toBe(false);
+  expect(NodeFS.existsSync(NodePath.join(root, ".github/workflows/release.yml"))).toBe(false);
+  expect(NodeFS.existsSync(NodePath.join(root, ".github/workflows/nightly.yml"))).toBe(false);
+  expect(NodeFS.readFileSync(NodePath.join(root, ".github/workflows/ci.yml"), "utf8")).toBe(
+    "our-ci\n",
+  );
   expect(NodeFS.readFileSync(NodePath.join(root, "c.txt"), "utf8")).toBe("new\n");
   expect(readBaseSha(root)).toBe(target);
   expect(git(root, ["status", "--porcelain"])).toContain("UU a.txt");
