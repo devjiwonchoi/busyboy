@@ -34,8 +34,13 @@ function write(dir: string, file: string, contents: string): void {
   NodeFS.writeFileSync(path, contents);
 }
 
-function commitAll(dir: string, message: string): string {
+const GITLINK = "e02e9d405b8848909f4f746b61b12a663f631c7c";
+
+function commitAll(dir: string, message: string, gitlinks: readonly string[] = []): string {
   git(dir, ["add", "-A"]);
+  for (const link of gitlinks) {
+    git(dir, ["update-index", "--add", "--cacheinfo", `160000,${GITLINK},${link}`]);
+  }
   git(dir, ["commit", "-qm", message]);
   return git(dir, ["rev-parse", "HEAD"]).trim();
 }
@@ -56,13 +61,14 @@ function fixture(editBothSides: boolean): Fixture {
   write(origin, "b.txt", "base\n");
   write(origin, "d.txt", "base\n");
   write(origin, ".github/workflows/release.yml", "release-base\n");
-  const base = commitAll(origin, "base");
+  const base = commitAll(origin, "base", ["vendor/lib"]);
   write(origin, "a.txt", editBothSides ? "upstream-a\n" : "upstream\n");
   write(origin, "c.txt", "new\n");
   write(origin, ".github/workflows/release.yml", "release-upstream\n");
   write(origin, ".github/workflows/nightly.yml", "nightly\n");
   write(origin, ".github/workflows/ci.yml", "upstream-ci\n");
   NodeFS.rmSync(NodePath.join(origin, "d.txt"));
+  git(origin, ["rm", "-f", "--", "vendor/lib"]);
   const target = commitAll(origin, "upstream edit");
 
   initRepo(dest);
@@ -71,7 +77,8 @@ function fixture(editBothSides: boolean): Fixture {
   write(dest, "d.txt", "base\n");
   write(dest, ".github/workflows/ci.yml", "our-ci\n");
   write(dest, "t3code-base", `${base}\n`);
-  commitAll(dest, "local edit");
+  commitAll(dest, "local edit", ["vendor/lib"]);
+  NodeFS.mkdirSync(NodePath.join(dest, "vendor/lib"), { recursive: true });
   return { root: dest, origin, base, target };
 }
 
@@ -134,6 +141,7 @@ it("merges upstream onto local edits and stages the new baseline", () => {
   expect(NodeFS.readFileSync(NodePath.join(root, ".github/workflows/ci.yml"), "utf8")).toBe(
     "our-ci\n",
   );
+  expect(git(root, ["ls-files", "--", "vendor/lib"])).toBe("");
   expect(readBaseSha(root)).toBe(target);
   expect(git(root, ["diff", "--name-only"])).toBe("");
   expect(git(root, ["show", ":t3code-base"]).trim()).toBe(target);
@@ -200,4 +208,6 @@ it("leaves content conflicts unmerged and records the upstream commit", () => {
   expect(NodeFS.readFileSync(NodePath.join(root, "c.txt"), "utf8")).toBe("new\n");
   expect(readBaseSha(root)).toBe(target);
   expect(git(root, ["status", "--porcelain"])).toContain("UU a.txt");
+  expect(git(root, ["diff", "--name-only", "--diff-filter=U"])).toBe("a.txt\n");
+  expect(git(root, ["ls-files", "--", "vendor/lib"])).toBe("");
 });

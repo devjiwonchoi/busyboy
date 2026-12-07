@@ -199,9 +199,10 @@ export function syncT3Code(options: SyncT3CodeOptions): SyncResult {
     git(root, ["read-tree", "--reset", "-u", merged.tree]);
   } else {
     applyConflict(root, base, target);
+    takeResolvedEntries(root, merged.tree, new Set(merged.conflicts));
   }
   applyWorkflowPolicy(root);
-  const conflicts = merged.conflicts.filter((file) => !file.startsWith(WORKFLOW_PREFIX));
+  const conflicts = unmergedPaths(root);
   writeBaseSha(root, target);
   if (conflicts.length > 0) throw new SyncConflictError(conflicts);
   return { base, target, commits, alreadyCurrent: false, dryRun: false };
@@ -273,6 +274,34 @@ function deletedInIndex(root: string): readonly string[] {
   return git(root, ["diff", "--name-only", "-z", "--diff-filter=D", "--cached", "HEAD"])
     .stdout.split("\0")
     .filter((file) => file.length > 0);
+}
+
+function unmergedPaths(root: string): readonly string[] {
+  const paths = new Set<string>();
+  for (const record of git(root, ["ls-files", "-u", "-z"]).stdout.split("\0")) {
+    if (record.length === 0) continue;
+    const tab = record.indexOf("\t");
+    const file = tab === -1 ? record : record.slice(tab + 1);
+    if (file.length > 0) paths.add(file);
+  }
+  return [...paths].sort();
+}
+
+function takeResolvedEntries(
+  root: string,
+  tree: string,
+  conflicts: ReadonlySet<string>,
+): void {
+  for (const file of unmergedPaths(root)) {
+    if (conflicts.has(file)) continue;
+    const present = git(root, ["cat-file", "-e", `${tree}:${file}`], true);
+    if (present.code === 0) {
+      git(root, ["checkout", tree, "--", file]);
+      continue;
+    }
+    git(root, ["rm", "-f", "--ignore-unmatch", "--", file], true);
+    NodeFS.rmSync(NodePath.join(root, file), { force: true });
+  }
 }
 
 function applyWorkflowPolicy(root: string): void {
