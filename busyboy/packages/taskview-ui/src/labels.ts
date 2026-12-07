@@ -56,4 +56,3 @@ export function agentStatusLine(todo: Todo, projectName: string | null): string 
 export function priorityLabel(priority: TodoPriority): string {
   return PRIORITY_LABELS[priority];
 }
-

@@ -139,12 +139,11 @@ describe("groupAndSort sections", () => {
       todo({ id: "none", title: "none", agentState: "working" }),
       todo({ id: "mid", title: "mid", priority: "medium", tags: ["a", "z"] }),
     ];
-    expect(groupAndSort(todos, settings("priority", "manual"), projects, TODAY).map((section) => section.label)).toEqual([
-      "높음",
-      "중간",
-      "낮음",
-      "없음",
-    ]);
+    expect(
+      groupAndSort(todos, settings("priority", "manual"), projects, TODAY).map(
+        (section) => section.label,
+      ),
+    ).toEqual(["높음", "중간", "낮음", "없음"]);
     expect(
       groupAndSort(todos, settings("agentState", "manual"), projects, TODAY).map(
         (section) => section.label,
