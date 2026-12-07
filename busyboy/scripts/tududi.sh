@@ -9,7 +9,32 @@ PROJECT=${BUSYBOY_PROJECT:-"$ROOT"}
 HOST=${BUSYBOY_TUDUDI_HOST:-127.0.0.1}
 PORT=${BUSYBOY_TUDUDI_PORT:-3002}
 ORIGIN="http://${HOST}:${PORT}"
-T3_HOME=${T3CODE_HOME:-"$HOME/.t3"}
+
+# The dev runner's home for a linked worktree is <worktree>/.t3, not ~/.t3.
+resolve_t3_home() {
+  if [ -n "${T3CODE_HOME:-}" ]; then
+    printf '%s\n' "$T3CODE_HOME"
+    return
+  fi
+  dir=$ROOT
+  while [ "$dir" != "/" ]; do
+    if [ -f "$dir/.git" ] && grep -q 'gitdir:.*[/\\]worktrees[/\\]' "$dir/.git"; then
+      printf '%s\n' "$dir/.t3"
+      return
+    fi
+    if [ -e "$dir/.git" ]; then
+      break
+    fi
+    next=$(dirname "$dir")
+    if [ "$next" = "$dir" ]; then
+      break
+    fi
+    dir=$next
+  done
+  printf '%s\n' "$HOME/.t3"
+}
+
+T3_HOME=$(resolve_t3_home)
 DATABASE_URL=${BUSYBOY_TUDUDI_DATABASE_URL:-"postgres://localhost:5432/tududi_dev"}
 CONFIG="$T3_HOME/busyboy/tududi.json"
 WORKFLOW_SRC="$ROOT/busyboy/workflows/develop-todo.ts"
@@ -19,7 +44,7 @@ usage() {
   cat <<EOF
 Usage: busyboy/scripts/tududi.sh <command>
 
-  setup             build the frontend, write env and ~/.t3/busyboy/tududi.json, link the workflow
+  setup             build the frontend, write env and <t3-home>/busyboy/tududi.json, link the workflow
   build             npm ci && frontend:build, copy dist/ to backend/dist
   env               ensure backend/.env has the local production settings
   config            write $CONFIG
@@ -34,7 +59,7 @@ Environment:
   BUSYBOY_TUDUDI_DATABASE_URL   Postgres URL (default: postgres://localhost:5432/tududi_dev)
   BUSYBOY_TUDUDI_HOST           bind address (default: 127.0.0.1)
   BUSYBOY_TUDUDI_PORT           port (default: 3002)
-  T3CODE_HOME                   T3 home (default: \$HOME/.t3)
+  T3CODE_HOME                   T3 home (default: this checkout's .t3 when it is a linked worktree, otherwise \$HOME/.t3)
 EOF
 }
 

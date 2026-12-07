@@ -13,4 +13,4 @@ Re-apply them if a sync conflicts.
 
 `pnpm-lock.yaml` changes because the workspace package was added. It is generated.
 
-The sidecar layer is a no-op until `~/.t3/busyboy/tududi.json` or `BUSYBOY_TUDUDI_DIR` names a tududi checkout. A normal T3 start does not spawn anything.
+The sidecar layer is a no-op until `<baseDir>/busyboy/tududi.json` or `BUSYBOY_TUDUDI_DIR` names a tududi checkout. `baseDir` is the server's T3 home (`ServerConfig.baseDir`): `~/.t3`, or `<worktree>/.t3` when dev starts from a linked worktree. A normal T3 start does not spawn anything.

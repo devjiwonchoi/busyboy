@@ -1,6 +1,6 @@
 // Develop one tududi task: draft a spec, ask a person to confirm, implement in a
 // worktree, ask for review, and mark the task done only after a person merges.
-// Installed by busyboy/scripts/tududi.sh into ~/.t3/workflows. Do not import effect.
+// Installed by busyboy/scripts/tududi.sh into <t3-home>/workflows. Do not import effect.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -85,8 +85,49 @@ function header(headers, name) {
   return typeof value === "string" ? value : "";
 }
 
+function isLinkedWorktreeGitFile(contents) {
+  const gitdir = String(contents)
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .find((line) => line.startsWith("gitdir:"))
+    ?.slice("gitdir:".length)
+    .trim();
+  if (!gitdir) return false;
+  const segments = gitdir
+    .replaceAll("\\", "/")
+    .split("/")
+    .filter((segment) => segment.length > 0);
+  return segments.length >= 3 && segments.at(-2) === "worktrees";
+}
+
+function linkedWorktreeRoot(start) {
+  let directory = NodePath.resolve(start);
+  for (;;) {
+    const gitPath = NodePath.join(directory, ".git");
+    let contents;
+    try {
+      if (!NodeFS.statSync(gitPath).isFile()) return undefined;
+      contents = NodeFS.readFileSync(gitPath, "utf8");
+    } catch {
+      contents = undefined;
+    }
+    if (contents !== undefined) return isLinkedWorktreeGitFile(contents) ? directory : undefined;
+    const parent = NodePath.dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
+}
+
+function t3Home() {
+  const fromEnv = process.env.T3CODE_HOME?.trim();
+  if (fromEnv) return fromEnv;
+  const worktree = linkedWorktreeRoot(process.cwd());
+  if (worktree) return NodePath.join(worktree, ".t3");
+  return NodePath.join(NodeOS.homedir(), ".t3");
+}
+
 function loadConfig() {
-  const home = process.env.T3CODE_HOME?.trim() || NodePath.join(NodeOS.homedir(), ".t3");
+  const home = t3Home();
   const path = NodePath.join(home, "busyboy", "tududi.json");
   let file = {};
   try {
@@ -241,7 +282,7 @@ const developTodo = workflow(
   Effect.fn(function* (todo) {
     const config = yield* step("config", { returns: BusyboyConfig }, Effect.sync(loadConfig));
     if (config.project.length === 0) {
-      return yield* stop("Set project in ~/.t3/busyboy/tududi.json or BUSYBOY_PROJECT.");
+      return yield* stop("Set project in <t3-home>/busyboy/tududi.json or BUSYBOY_PROJECT.");
     }
     const url = taskUrl(config, todo.uid);
     const addr = { project: config.project, url };

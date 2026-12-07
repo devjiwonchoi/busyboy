@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { resolveTududiConfig } from "./config.ts";
+import { isLinkedWorktreeGitFile, resolveTududiConfig, resolveTududiHome } from "./config.ts";
 
 describe("tududi sidecar config", () => {
   it("stays off until a checkout is configured", () => {
@@ -30,6 +30,35 @@ describe("tududi sidecar config", () => {
       databaseUrl: "postgres://localhost:5432/other",
       origin: "http://127.0.0.1:3010",
     });
+  });
+
+  it("uses the worktree .t3 when the server home is not in the environment", () => {
+    expect(
+      resolveTududiHome({
+        envHome: undefined,
+        worktreeRoot: "/Users/jiwon/code/busyboy/.worktrees/tududi",
+        homeDirectory: "/Users/jiwon",
+      }),
+    ).toBe("/Users/jiwon/code/busyboy/.worktrees/tududi/.t3");
+    expect(
+      resolveTududiHome({
+        envHome: " /tmp/explicit/.t3 ",
+        worktreeRoot: "/work",
+        homeDirectory: "/Users/jiwon",
+      }),
+    ).toBe("/tmp/explicit/.t3");
+    expect(
+      resolveTududiHome({
+        envHome: undefined,
+        worktreeRoot: undefined,
+        homeDirectory: "/Users/jiwon",
+      }),
+    ).toBe("/Users/jiwon/.t3");
+  });
+
+  it("recognizes a linked worktree gitdir", () => {
+    expect(isLinkedWorktreeGitFile("gitdir: /repo/.git/worktrees/tududi\n")).toBe(true);
+    expect(isLinkedWorktreeGitFile("gitdir: /repo/.git\n")).toBe(false);
   });
 
   it("turns off when asked, even if a directory is set", () => {

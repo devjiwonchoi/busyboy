@@ -12,7 +12,7 @@ tududi itself is not modified. It stays a separate checkout and is reached over 
 2. **Spec storage.** The confirmed spec is a tududi comment containing a `<!-- busyboy:spec -->` block, plus the workflow journal. No GitHub issue is filed. Workflows cannot rewrite an issue body, so the note is not the store.
 3. **Agent.** No provider or model is pinned. Drafting uses plan mode. Implementation uses a worktree. Both use the T3 project's default agent.
 4. **Concurrency.** One implementing agent: `within("builders", { limit: 1 })`.
-5. **Repos.** `project` in `~/.t3/busyboy/tududi.json` (default: this checkout). A spec's project must be that path, or another path in `allowedProjects`, and its `origin` must be `github.com/devjiwonchoi/...`.
+5. **Repos.** `project` in `<t3-home>/busyboy/tududi.json` (default: this checkout). A spec's project must be that path, or another path in `allowedProjects`, and its `origin` must be `github.com/devjiwonchoi/...`.
 6. **tududi sync.** No `sync-tududi.ts` in v1. Update the checkout with `git pull --ff-only`, then rebuild.
 7. **Sidecar.** The T3 server starts tududi when configured, attaches if port 3002 is already up, and stops only a process it spawned. Postgres stays the Homebrew service.
 8. **Ports and webhooks.** The server's default port is 3773. The desktop app can pick another. Workflow hooks are local HTTP routes, so a webhook URL on `127.0.0.1` does not need T3 Connect. tududi must be started with `CALDAV_ALLOW_PRIVATE_HOSTS=true` or it will refuse that URL.
@@ -39,7 +39,22 @@ export BUSYBOY_TUDUDI_DATABASE_URL="postgres://localhost:5432/tududi_dev"
 busyboy/scripts/tududi.sh setup
 ```
 
-`setup` builds the tududi frontend into `backend/dist` (gitignored), writes `backend/.env`, writes `~/.t3/busyboy/tududi.json` (mode 600), and symlinks `busyboy/workflows/develop-todo.ts` into `~/.t3/workflows/`.
+`setup` builds the tududi frontend into `backend/dist` (gitignored), writes `backend/.env`, writes `<t3-home>/busyboy/tududi.json` (mode 600), and symlinks `busyboy/workflows/develop-todo.ts` into `<t3-home>/workflows/`.
+
+### T3 home
+
+The sidecar and the workflow read `busyboy/tududi.json` from the T3 server's base directory, the same place workflows live.
+
+- The installed app and `t3` with no `--base-dir` use `~/.t3`.
+- `pnpm dev`, `pnpm dev:desktop`, and any server started from a linked git worktree use `<worktree>/.t3`. The dev runner sets `T3CODE_HOME` to that directory, and the desktop app passes it to the server as its base dir. A file written only under `~/.t3` is not read.
+- `busyboy/scripts/tududi.sh` follows the same rule: `T3CODE_HOME` if set, otherwise `<checkout>/.t3` when this checkout is a linked worktree, otherwise `~/.t3`.
+
+From a worktree, `setup` already targets `<worktree>/.t3`. To aim it by hand:
+
+```sh
+export T3CODE_HOME="$PWD/.t3"
+busyboy/scripts/tududi.sh setup
+```
 
 If the local Postgres role needs a password, put it in `BUSYBOY_TUDUDI_DATABASE_URL` before `setup`. `backend/.env` keeps a `DATABASE_URL` only when that line is not already there.
 
@@ -68,7 +83,7 @@ busyboy/scripts/tududi.sh status
 
 Open `http://127.0.0.1:3002` in T3's Browser tab, create the account from `TUDUDI_USER_EMAIL` / `TUDUDI_USER_PASSWORD` if you added those to `backend/.env` before the first start, or register in the UI. Then Profile → API Keys. Create two `tt_` tokens: one for the issue tracker, one for agent MCP. Tududi shows each token once.
 
-If the T3 server should own the process, leave launchd off (otherwise the server attaches and will not stop the login agent). Put this in `~/.t3/busyboy/tududi.json` (`setup` already writes it):
+If the T3 server should own the process, leave launchd off (otherwise the server attaches and will not stop the login agent). Put this in `<t3-home>/busyboy/tududi.json` (`setup` already writes it):
 
 ```json
 {
@@ -124,7 +139,7 @@ t3 workflow hooks
 
 Use the printed path for `develop-todo-webhook` / `tududi`. The URL is `http://127.0.0.1:<t3 port><path>`. The T3 port is 3773 unless the desktop app chose another; the hook line shows the path, and the server log shows the port.
 
-Secret: `webhookSecret` from `~/.t3/busyboy/tududi.json`.
+Secret: `webhookSecret` from `<t3-home>/busyboy/tududi.json`.
 
 `start.sh` must see `CALDAV_ALLOW_PRIVATE_HOSTS=true` or tududi will not post to loopback. `setup` writes that into `backend/.env`.
 

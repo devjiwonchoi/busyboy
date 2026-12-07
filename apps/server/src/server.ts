@@ -1402,11 +1402,19 @@ const layerMakeServer = Layer.unwrap(
   }),
 ).pipe(Layer.provide(ProcessRunner.layer));
 
+const layerTududiSidecar = Layer.unwrap(
+  Effect.gen(function* () {
+    const config = yield* ServerConfig.ServerConfig;
+    // Same directory the server is using, including a worktree's `.t3`.
+    return TududiSidecar.layerFor(config.baseDir);
+  }),
+);
+
 export const runServer = Layer.launch(
   // For the layers above whose spawner requirement is not met by one of them.
   layerMakeServer.pipe(
     Layer.provide(ProcessLauncher.layerServer.pipe(Layer.provide(layerSpawner))),
-    // No-op until ~/.t3/busyboy/tududi.json or BUSYBOY_TUDUDI_DIR names a checkout.
-    Layer.provideMerge(TududiSidecar.layer),
+    // No-op until <baseDir>/busyboy/tududi.json or BUSYBOY_TUDUDI_DIR names a checkout.
+    Layer.provideMerge(layerTududiSidecar),
   ),
 );

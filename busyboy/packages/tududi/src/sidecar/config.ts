@@ -26,6 +26,38 @@ export function tududiConfigPath(home: string): string {
   return `${home.replace(/\/+$/u, "")}/busyboy/tududi.json`;
 }
 
+/**
+ * The server's base directory. `T3CODE_HOME` wins. A linked git worktree with no
+ * env uses `<worktree>/.t3`, which is where `pnpm dev` and `pnpm dev:desktop` keep state.
+ */
+export function resolveTududiHome(input: {
+  readonly envHome: string | undefined;
+  readonly worktreeRoot: string | undefined;
+  readonly homeDirectory: string;
+}): string {
+  const envHome = input.envHome?.trim();
+  if (envHome) return envHome;
+  const worktree = input.worktreeRoot?.trim();
+  if (worktree) return `${worktree.replace(/\/+$/u, "")}/.t3`;
+  return `${input.homeDirectory.replace(/\/+$/u, "")}/.t3`;
+}
+
+/** A `.git` file that points at `…/.git/worktrees/<name>`, not a normal checkout directory. */
+export function isLinkedWorktreeGitFile(contents: string): boolean {
+  const gitdir = contents
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .find((line) => line.startsWith("gitdir:"))
+    ?.slice("gitdir:".length)
+    .trim();
+  if (gitdir === undefined || gitdir.length === 0) return false;
+  const segments = gitdir
+    .replaceAll("\\", "/")
+    .split("/")
+    .filter((segment) => segment.length > 0);
+  return segments.length >= 3 && segments.at(-2) === "worktrees";
+}
+
 export function parseTududiConfigFile(text: string): TududiConfigFile | null {
   try {
     const parsed = JSON.parse(text) as unknown;

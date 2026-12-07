@@ -9,24 +9,58 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import {
+  isLinkedWorktreeGitFile,
   parseTududiConfigFile,
   resolveTududiConfig,
+  resolveTududiHome,
   tududiConfigPath,
   type TududiSidecarConfig,
 } from "./config.ts";
+
+/**
+ * The T3 server's base directory. The server sets this from `ServerConfig.baseDir`.
+ * Without that, a linked worktree uses `<worktree>/.t3` and everything else uses `~/.t3`.
+ */
+export const TududiHome = Context.Reference<string>("@busyboy/tududi/TududiHome", {
+  defaultValue: () =>
+    resolveTududiHome({
+      envHome: process.env.T3CODE_HOME,
+      worktreeRoot: linkedWorktreeRoot(process.cwd()),
+      homeDirectory: NodeOS.homedir(),
+    }),
+});
 
 const STOP_AFTER_MS = 5_000;
 const HEALTH_PROBE_MS = 2_000;
 const READY_FOR_MS = 90_000;
 
-function loadConfig(): TududiSidecarConfig {
-  const path = tududiConfigPath(
-    process.env.T3CODE_HOME?.trim() || NodePath.join(NodeOS.homedir(), ".t3"),
-  );
+function linkedWorktreeRoot(start: string): string | undefined {
+  let directory = NodePath.resolve(start);
+  for (;;) {
+    const gitPath = NodePath.join(directory, ".git");
+    let contents: string | undefined;
+    try {
+      if (!NodeFS.statSync(gitPath).isFile()) return undefined;
+      contents = NodeFS.readFileSync(gitPath, "utf8");
+    } catch {
+      contents = undefined;
+    }
+    if (contents !== undefined) {
+      return isLinkedWorktreeGitFile(contents) ? directory : undefined;
+    }
+    const parent = NodePath.dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
+}
+
+function loadConfig(home: string): TududiSidecarConfig {
+  const path = tududiConfigPath(home);
   let text = "";
   try {
     text = NodeFS.readFileSync(path, "utf8");
@@ -37,7 +71,8 @@ function loadConfig(): TududiSidecarConfig {
 }
 
 const manage = Effect.gen(function* () {
-  const config = loadConfig();
+  const home = yield* TududiHome;
+  const config = loadConfig(home);
   if (!config.enabled || config.dir === null) {
     yield* Effect.logDebug("tududi sidecar is off");
     return;
@@ -48,13 +83,17 @@ const manage = Effect.gen(function* () {
     );
     return;
   }
-  const child = yield* spawnTududi(config);
+  const child = yield* spawnTududi(config, home);
   if (child === null) return;
   yield* Effect.addFinalizer(() => stopChild(child));
   yield* Effect.forkScoped(waitUntilReady(child, config));
 });
 
 export const layer = Layer.effectDiscard(manage);
+
+/** Pin the home to the server's base directory instead of guessing from the environment. */
+export const layerFor = (home: string) =>
+  Layer.effectDiscard(manage.pipe(Effect.provideService(TududiHome, home)));
 
 function healthy(config: TududiSidecarConfig) {
   return Effect.promise(async () => {
@@ -71,7 +110,7 @@ function healthy(config: TududiSidecarConfig) {
   });
 }
 
-function spawnTududi(config: TududiSidecarConfig) {
+function spawnTududi(config: TududiSidecarConfig, home: string) {
   const dir = config.dir;
   if (dir === null) return Effect.succeed(null);
   const backend = NodePath.join(dir, "backend");
@@ -79,7 +118,6 @@ function spawnTududi(config: TududiSidecarConfig) {
   if (!NodeFS.existsSync(start)) {
     return Effect.as(Effect.logWarning(`tududi sidecar did not start: ${start} is missing`), null);
   }
-  const home = process.env.T3CODE_HOME?.trim() || NodePath.join(NodeOS.homedir(), ".t3");
   const logPath = NodePath.join(NodePath.dirname(tududiConfigPath(home)), "tududi.log");
   return Effect.try({
     try: () => {
