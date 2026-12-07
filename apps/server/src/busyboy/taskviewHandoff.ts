@@ -24,7 +24,9 @@ import * as Workflows from "../workflows/Workflows.ts";
 
 const asError = <A, E>(effect: Effect.Effect<A, E>) =>
   effect.pipe(
-    Effect.mapError((error) => (error instanceof Error ? error : new Error("busyboy handoff failed"))),
+    Effect.catch((cause) =>
+      Effect.die(cause instanceof Error ? cause : new Error("busyboy handoff failed")),
+    ),
   );
 
 /** Replaces the task view stubs with the project-manager handoff. */
@@ -53,7 +55,8 @@ export const layer = Layer.unwrap(
       },
       milestones,
       notes: tududiNotePort({
-        task: (uid) => asError(tududi.task(uid)),
+        task: (uid) =>
+          asError(tududi.task(uid).pipe(Effect.map((task) => ({ note: task.note ?? null })))),
         updateTask: (uid, body) => asError(tududi.updateTask(uid, { note: body.note })),
       }),
       threads: managerThreadPort({
