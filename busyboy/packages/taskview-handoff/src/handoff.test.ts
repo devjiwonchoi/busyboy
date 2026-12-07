@@ -88,11 +88,13 @@ describe("task handoff", () => {
           agentState: "pr",
           prUrl: "https://github.com/acme/app/pull/9",
           managerThreadId: handed.managerThreadId,
+          spec: null,
         });
         expect(state.missing).toEqual({
           agentState: "none",
           prUrl: null,
           managerThreadId: null,
+          spec: null,
         });
         const mode = (await NodeFS.promises.stat(handoffRecordPath(home))).mode & 0o777;
         expect(mode).toBe(0o600);
@@ -160,6 +162,7 @@ describe("task handoff", () => {
           agentState: "pr",
           prUrl: "https://github.com/acme/app/pull/4",
           managerThreadId,
+          spec: null,
         });
         emit(fake, { type: "workflow.run_paused", workflowRunId: runId, threadId: null });
         expect((await state(wired, "task-3")).agentState).toBe("needs-you");
@@ -254,6 +257,7 @@ describe("task handoff", () => {
           get: () => Effect.fail(new MissingRun()),
           watch: Stream.never,
           stored: () => Effect.succeed([]),
+          answer: () => Effect.void,
         },
         milestones: {
           subscribe: () =>
@@ -263,7 +267,7 @@ describe("task handoff", () => {
             }),
         },
         threads: {
-          ensure: async () => undefined,
+          ensure: async (input) => ({ managerThreadId: managerThreadIdFor(input.todoId) }),
           read: async () => [],
         },
       });
@@ -329,8 +333,11 @@ function fakeEngine(options?: { readonly snapshot?: () => Promise<ReadonlyArray<
         return { runId: `run:${input.todoId}` };
       },
       ensureManagerThread: async (input) => {
-        ensures.push(input.threadId);
+        const managerThreadId = managerThreadIdFor(input.todoId);
+        ensures.push(managerThreadId);
+        return { managerThreadId };
       },
+      answerSpec: async () => undefined,
       snapshot: options?.snapshot ?? (async () => []),
       subscribe: (onEvent) => {
         listener = onEvent;

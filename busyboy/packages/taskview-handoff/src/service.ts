@@ -1,11 +1,11 @@
-import type { AgentStateSource, HandoffService } from "@busyboy/taskview/contract";
+import type { AgentSnapshot, AgentStateSource, HandoffService } from "@busyboy/taskview/contract";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { readBusyboyProjectConfig, taskUrl } from "./config.ts";
-import { developTodoKey, managerThreadIdFor } from "./ids.ts";
+import { developTodoKey } from "./ids.ts";
 import { createLinkStore, type HandoffLink } from "./links.ts";
 import { upsertHandoffMarker } from "./marker.ts";
 import {
@@ -43,12 +43,16 @@ export interface HandoffEngine {
     readonly subjectUrl: string;
   }) => Promise<{ readonly runId: string }>;
   readonly ensureManagerThread: (input: {
-    readonly threadId: string;
     readonly todoId: string;
     readonly runId: string;
     readonly subjectUrl: string;
     readonly title: string;
     readonly text: string;
+  }) => Promise<{ readonly managerThreadId: string }>;
+  readonly answerSpec: (input: {
+    readonly runId: string;
+    readonly choice: "확정" | "수정";
+    readonly reason?: string;
   }) => Promise<void>;
   readonly snapshot: (links: ReadonlyArray<HandoffLink>) => Promise<ReadonlyArray<TodoSnapshot>>;
   readonly subscribe: (onEvent: (event: HandoffEvent) => void) => () => void;
@@ -108,8 +112,13 @@ export function createTaskViewHandoff(input: {
     for (const link of links.values()) {
       const known = runtime.get(link.todoId)?.threads;
       if (runId !== undefined && runId === link.runId) found.push(link.todoId);
-      else if (threadId !== undefined && threadId === link.managerThreadId) found.push(link.todoId);
-      else if (threadId !== undefined && known?.[threadId] !== undefined) found.push(link.todoId);
+      else if (
+        threadId !== undefined &&
+        threadId !== link.managerThreadId &&
+        known?.[threadId] !== undefined
+      ) {
+        found.push(link.todoId);
+      }
     }
     return found;
   };
@@ -215,15 +224,14 @@ export function createTaskViewHandoff(input: {
     }
 
     const started = await input.engine.startDevelopTodo({ todoId, idempotencyKey, subjectUrl });
-    const managerThreadId = managerThreadIdFor(todoId);
-    await input.engine.ensureManagerThread({
-      threadId: managerThreadId,
+    const ensured = await input.engine.ensureManagerThread({
       todoId,
       runId: started.runId,
       subjectUrl,
       title: threadTitle(todoId),
       text: managerBrief({ todoId, subjectUrl, runId: started.runId }),
     });
+    const managerThreadId = ensured.managerThreadId;
     const link: HandoffLink = {
       todoId,
       managerThreadId,
@@ -245,6 +253,15 @@ export function createTaskViewHandoff(input: {
     return { managerThreadId };
   };
 
+  const requireLink = async (todoId: string) => {
+    await ready;
+    const link = links.get(todoId);
+    if (link === undefined) {
+      throw new TaskHandoffError({ detail: "이 할 일은 아직 매니저에게 넘기지 않았습니다." });
+    }
+    return link;
+  };
+
   const handoff: HandoffService = {
     handOff: (todoId) => {
       const id = todoId.trim();
@@ -259,26 +276,35 @@ export function createTaskViewHandoff(input: {
       inflight.set(id, run);
       return run;
     },
+    requestSpecChanges: async (todoId, text) => {
+      const note = text.trim();
+      if (note.length === 0) {
+        throw new TaskHandoffError({ detail: "수정할 내용을 적어 주세요." });
+      }
+      const link = await requireLink(todoId.trim());
+      await input.engine.answerSpec({ runId: link.runId, choice: "수정", reason: note });
+      await refresh().catch(() => undefined);
+    },
+    confirmSpec: async (todoId) => {
+      const link = await requireLink(todoId.trim());
+      await input.engine.answerSpec({ runId: link.runId, choice: "확정" });
+      await refresh().catch(() => undefined);
+    },
   };
 
   const agentState: AgentStateSource = {
     stateFor: async (todoIds) => {
       await ready;
-      const out: Record<
-        string,
-        {
-          agentState: "none" | "working" | "needs-you" | "pr";
-          prUrl: string | null;
-          managerThreadId: string | null;
-        }
-      > = {};
+      const out: Record<string, AgentSnapshot> = {};
       for (const todoId of todoIds) {
         const link = links.get(todoId);
-        const view = viewOf(runtime.get(todoId) ?? EMPTY_RUNTIME);
+        const known = runtime.get(todoId) ?? EMPTY_RUNTIME;
+        const view = viewOf(known);
         out[todoId] = {
           agentState: link === undefined ? "none" : view.agentState,
           prUrl: link === undefined ? null : view.prUrl,
           managerThreadId: link?.managerThreadId ?? null,
+          spec: link === undefined ? null : known.spec,
         };
       }
       return out;

@@ -18,7 +18,13 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 
 import { readBusyboyProjectConfig } from "./config.ts";
-import { handoffCommandId, handoffMessageId } from "./ids.ts";
+import {
+  handoffCommandId,
+  handoffMessageId,
+  projectManagerCommandId,
+  projectManagerThreadId,
+} from "./ids.ts";
+import { managerTitle, pickProjectManager, type ManagerCandidate } from "./manager.ts";
 import { TaskHandoffError } from "./service.ts";
 import { observeShell, type ShellView, type ThreadObservation } from "./t3.ts";
 
@@ -60,19 +66,31 @@ export interface ManagerThreadDeps {
   readonly shells: {
     readonly getThreadShell: (threadId: ThreadId) => Effect.Effect<ShellView | null, Error>;
   };
+  readonly projectThreads: (
+    projectId: ProjectId,
+  ) => Effect.Effect<ReadonlyArray<ManagerCandidate>, Error>;
+  readonly tagManager: (threadId: ThreadId) => Effect.Effect<void, Error>;
+  readonly deliver: (input: {
+    readonly threadId: ThreadId;
+    readonly projectId: ProjectId;
+    readonly commandId: CommandId;
+    readonly messageId: MessageId;
+    readonly text: string;
+    readonly modelSelection: ModelSelection;
+    readonly runtimeMode: RuntimeMode;
+  }) => Effect.Effect<void, Error>;
   readonly launch: (input: ManagerLaunch) => Effect.Effect<unknown, Error>;
 }
 
-/** Opens the project's manager thread, or returns the one this todo already has. */
+/** Opens the project's manager thread, or returns the one this project already has. */
 export function managerThreadPort(deps: ManagerThreadDeps): {
   readonly ensure: (input: {
-    readonly threadId: string;
     readonly todoId: string;
     readonly runId: string;
     readonly subjectUrl: string;
     readonly title: string;
     readonly text: string;
-  }) => Promise<void>;
+  }) => Promise<{ readonly managerThreadId: string }>;
   readonly read: (threadIds: ReadonlyArray<string>) => Promise<ReadonlyArray<ThreadObservation>>;
 } {
   const readShell = (threadId: string) => run(deps.shells.getThreadShell(ThreadId.make(threadId)));
@@ -88,8 +106,6 @@ export function managerThreadPort(deps: ManagerThreadDeps): {
       return found;
     },
     ensure: async (input) => {
-      const current = await readShell(input.threadId).catch(() => null);
-      if (current !== null && current.deletedAt == null) return;
       const project = await projectFor(deps);
       const settings = await run(deps.settings.getSettings);
       const providers = await run(deps.providers.getProviders);
@@ -107,11 +123,44 @@ export function managerThreadPort(deps: ManagerThreadDeps): {
           detail: `Project ${project.workspaceRoot} has no default model, so the manager thread cannot start.`,
         });
       }
+      const listed = await run(deps.projectThreads(project.id)).catch(() => []);
+      const picked = pickProjectManager(listed);
+      if (picked !== null) {
+        await run(
+          deps.deliver({
+            threadId: ThreadId.make(picked.id),
+            projectId: project.id,
+            commandId: CommandId.make(handoffCommandId(input.todoId)),
+            messageId: MessageId.make(handoffMessageId(input.todoId)),
+            text: input.text,
+            modelSelection: selection,
+            runtimeMode: resolved.defaultRuntimeMode,
+          }),
+        );
+        return { managerThreadId: picked.id };
+      }
+      const threadId = projectManagerThreadId(project.id);
+      const existing = await readShell(threadId).catch(() => null);
+      if (existing !== null && existing.deletedAt == null) {
+        await run(deps.tagManager(ThreadId.make(threadId))).catch(() => undefined);
+        await run(
+          deps.deliver({
+            threadId: ThreadId.make(threadId),
+            projectId: project.id,
+            commandId: CommandId.make(handoffCommandId(input.todoId)),
+            messageId: MessageId.make(handoffMessageId(input.todoId)),
+            text: input.text,
+            modelSelection: selection,
+            runtimeMode: resolved.defaultRuntimeMode,
+          }),
+        );
+        return { managerThreadId: threadId };
+      }
       const launch: ManagerLaunch = {
-        commandId: CommandId.make(handoffCommandId(input.todoId)),
-        threadId: ThreadId.make(input.threadId),
+        commandId: CommandId.make(projectManagerCommandId(project.id)),
+        threadId: ThreadId.make(threadId),
         projectId: project.id,
-        title: input.title,
+        title: managerTitle(project.title),
         titleRenamed: true,
         modelSelection: selection,
         runtimeMode: resolved.defaultRuntimeMode,
@@ -128,10 +177,11 @@ export function managerThreadPort(deps: ManagerThreadDeps): {
       try {
         await run(deps.launch(launch));
       } catch (error) {
-        const after = await readShell(input.threadId).catch(() => null);
-        if (after !== null && after.deletedAt == null) return;
-        throw error;
+        const after = await readShell(threadId).catch(() => null);
+        if (after === null || after.deletedAt != null) throw error;
       }
+      await run(deps.tagManager(ThreadId.make(threadId)));
+      return { managerThreadId: threadId };
     },
   };
 }

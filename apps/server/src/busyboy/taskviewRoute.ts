@@ -1,11 +1,14 @@
 import { AuthOrchestrationOperateScope, AuthOrchestrationReadScope } from "@t3tools/contracts";
 import {
   layerFor,
-  stubLayers,
   TaskView,
   TaskViewRpcGroup,
   taskViewHandlers,
 } from "@busyboy/taskview/server";
+
+import { layer as TududiApiLayer } from "@busyboy/tududi/server/TududiApi";
+
+import * as TaskViewHandoff from "./taskviewHandoff.ts";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -53,12 +56,18 @@ const handler = Effect.gen(function* () {
 
 export const layer = HttpRouter.add("GET", "/ws/busyboy/taskview", handler);
 
-// T-13 replaces `stubLayers` with the real AgentStates and Handoff layers.
 export const serviceLayer = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     return layerFor(config.baseDir).pipe(
-      Layer.provide(stubLayers),
+      Layer.provide(
+        TaskViewHandoff.layer.pipe(
+          Layer.provide(TududiApiLayer),
+          Layer.provide(IssueTrackerHostLive.layer),
+          Layer.provide(ServerSecretStore.layer),
+          Layer.provide(FetchHttpClient.layer),
+        ),
+      ),
       Layer.provide(IssueTrackerHostLive.layer),
       Layer.provide(ServerSecretStore.layer),
       Layer.provide(FetchHttpClient.layer),

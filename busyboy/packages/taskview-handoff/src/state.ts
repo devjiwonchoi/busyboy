@@ -1,4 +1,4 @@
-import type { AgentState } from "@busyboy/taskview/contract";
+import type { AgentState, TodoSpec } from "@busyboy/taskview/contract";
 
 export type RunPhase = "unknown" | "running" | "waiting" | "paused" | "ended";
 
@@ -13,6 +13,7 @@ export interface TodoRuntime {
   readonly openAsk: boolean;
   readonly runPrUrl: string | null;
   readonly threads: Readonly<Record<string, ThreadActivity>>;
+  readonly spec: TodoSpec | null;
 }
 
 export const EMPTY_RUNTIME: TodoRuntime = {
@@ -20,6 +21,7 @@ export const EMPTY_RUNTIME: TodoRuntime = {
   openAsk: false,
   runPrUrl: null,
   threads: {},
+  spec: null,
 };
 
 export interface TodoSnapshot {
@@ -28,6 +30,7 @@ export interface TodoSnapshot {
   readonly openAsk: boolean;
   readonly runPrUrl: string | null;
   readonly threads: Readonly<Record<string, ThreadActivity>>;
+  readonly spec?: TodoSpec | null;
 }
 
 /**
@@ -103,8 +106,17 @@ export function signalFromMilestone(event: MilestoneShape): HandoffSignal | null
 export function applySignal(runtime: TodoRuntime, signal: HandoffSignal): TodoRuntime {
   switch (signal.type) {
     case "workflow.running":
-    case "workflow.input_resolved":
       return { ...runtime, runStatus: "running", openAsk: false };
+    case "workflow.input_resolved":
+      return {
+        ...runtime,
+        runStatus: "running",
+        openAsk: false,
+        spec:
+          runtime.spec?.status === "draft"
+            ? { text: runtime.spec.text, status: "confirmed" }
+            : runtime.spec,
+      };
     case "workflow.needs_input":
       return { ...runtime, runStatus: "waiting", openAsk: true };
     case "workflow.run_paused":
@@ -177,7 +189,85 @@ export function runtimeFromSnapshot(snapshot: TodoSnapshot): TodoRuntime {
     openAsk: snapshot.openAsk,
     runPrUrl: snapshot.runPrUrl,
     threads: snapshot.threads,
+    spec: snapshot.spec ?? null,
   };
+}
+
+export function specFromRun(input: {
+  readonly questions: readonly unknown[];
+  readonly steps: ReadonlyArray<{ readonly kind: string; readonly result: unknown }>;
+  readonly confirmed: boolean;
+}): TodoSpec | null {
+  const draft = draftSpec(input.questions);
+  if (draft !== null) return draft;
+  if (!input.confirmed) return null;
+  return { text: confirmedSpecText(input.steps), status: "confirmed" };
+}
+
+function draftSpec(questions: readonly unknown[]): TodoSpec | null {
+  for (const question of questions) {
+    if (!isRecord(question)) continue;
+    const kind = question.kind;
+    const name = question.name;
+    const isSpec =
+      kind === "spec" || (typeof name === "string" && name.startsWith("confirm"));
+    if (!isSpec) continue;
+    return { text: specText(question.request), status: "draft" };
+  }
+  return null;
+}
+
+function confirmedSpecText(
+  steps: ReadonlyArray<{ readonly kind: string; readonly result: unknown }>,
+): string {
+  for (const step of [...steps].reverse()) {
+    if (step.kind !== "agent") continue;
+    const text = specText(step.result);
+    if (text !== "스펙 초안") return text;
+  }
+  return "확정된 스펙입니다.";
+}
+
+export function specText(value: unknown): string {
+  const data = isRecord(value) && isRecord(value.data) ? value.data : isRecord(value) ? value : null;
+  if (data === null) return "스펙 초안";
+  const title = typeof data.title === "string" ? data.title.trim() : "";
+  const goal = typeof data.goal === "string" ? data.goal.trim() : "";
+  const acceptance = Array.isArray(data.acceptance)
+    ? data.acceptance.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    : [];
+  const lines = [
+    title.length > 0 ? title : "",
+    goal,
+    acceptance.length > 0 ? acceptance.map((item) => `- ${item}`).join("\n") : "",
+  ].filter((line) => line.length > 0);
+  return lines.length > 0 ? lines.join("\n\n") : "스펙 초안";
+}
+
+export function isConfirmedPhase(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.phase !== "string") return false;
+  return value.phase === "ready" || value.phase === "in_progress" || value.phase === "review" || value.phase === "done";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+export function openSpecQuestion(
+  questions: readonly unknown[],
+): { readonly name: string; readonly choices: readonly string[] } | null {
+  for (const question of questions) {
+    if (!isRecord(question) || typeof question.name !== "string") continue;
+    const kind = question.kind;
+    const isSpec = kind === "spec" || question.name.startsWith("confirm");
+    if (!isSpec) continue;
+    const request = isRecord(question.request) ? question.request : null;
+    const choices = Array.isArray(request?.choices)
+      ? request.choices.filter((choice): choice is string => typeof choice === "string")
+      : [];
+    return { name: question.name, choices };
+  }
+  return null;
 }
 
 export function runPhase(status: string): RunPhase {

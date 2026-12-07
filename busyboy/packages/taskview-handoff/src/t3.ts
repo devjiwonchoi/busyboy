@@ -8,8 +8,11 @@ import * as Stream from "effect/Stream";
 import type { HandoffLink } from "./links.ts";
 import type { HandoffEngine, HandoffEvent, NotePort } from "./service.ts";
 import {
+  isConfirmedPhase,
+  openSpecQuestion,
   prUrlIn,
   runPhase,
+  specFromRun,
   signalFromMilestone,
   type TodoSnapshot,
   type ThreadActivity,
@@ -54,6 +57,7 @@ export interface WorkflowPort {
     },
     Error
   >;
+  readonly answer: (runId: string, name: string, value: unknown) => Effect.Effect<void, Error>;
   readonly watch: Stream.Stream<WorkflowRunsUpdate>;
   readonly stored: (
     prefix: string,
@@ -75,13 +79,12 @@ export interface ThreadObservation {
 
 export interface ManagerThreadPort {
   readonly ensure: (input: {
-    readonly threadId: string;
     readonly todoId: string;
     readonly runId: string;
     readonly subjectUrl: string;
     readonly title: string;
     readonly text: string;
-  }) => Promise<void>;
+  }) => Promise<{ readonly managerThreadId: string }>;
   readonly read: (threadIds: ReadonlyArray<string>) => Promise<ReadonlyArray<ThreadObservation>>;
 }
 
@@ -126,6 +129,8 @@ export function assembleSnapshot(input: {
   } | null;
   readonly threads: ReadonlyArray<ThreadObservation>;
   readonly storedPrUrl: string | null;
+  readonly questions?: readonly unknown[];
+  readonly confirmed?: boolean;
 }): TodoSnapshot {
   const threads: Record<string, ThreadActivity> = {};
   for (const thread of input.threads) {
@@ -159,6 +164,11 @@ export function assembleSnapshot(input: {
     openAsk,
     runPrUrl,
     threads,
+    spec: specFromRun({
+      questions: input.questions ?? [],
+      steps: input.run?.steps ?? [],
+      confirmed: input.confirmed === true,
+    }),
   };
 }
 
@@ -190,6 +200,22 @@ export function t3HandoffEngine(deps: {
       return { runId: started.runId };
     },
     ensureManagerThread: (input) => deps.threads.ensure(input),
+    answerSpec: async (input) => {
+      const detail = await Effect.runPromise(deps.workflows.get(input.runId));
+      const question = openSpecQuestion(detail.questions);
+      if (question === null) {
+        throw new Error("확인할 스펙 질문이 없습니다.");
+      }
+      if (input.choice === "수정" && !question.choices.includes("수정")) {
+        throw new Error("스펙 수정 요청을 받을 단계가 아닙니다.");
+      }
+      await Effect.runPromise(
+        deps.workflows.answer(input.runId, question.name, {
+          choice: input.choice,
+          ...(input.reason === undefined ? {} : { reason: input.reason }),
+        }),
+      );
+    },
     snapshot: (links) => snapshotOf(deps, links),
     subscribe: (onEvent) => subscribeTo(deps, onEvent),
   };
@@ -212,25 +238,31 @@ async function snapshotOf(
 ): Promise<ReadonlyArray<TodoSnapshot>> {
   const stored = await Effect.runPromise(deps.workflows.stored("task/")).catch(() => []);
   const prByTodo = new Map<string, string>();
+  const storedByTodo = new Map<string, unknown>();
   for (const entry of stored) {
     const todoId = entry.key.startsWith("task/") ? entry.key.slice("task/".length) : "";
+    if (todoId.length === 0) continue;
+    storedByTodo.set(todoId, entry.value);
     const prUrl = prUrlIn(entry.value);
-    if (todoId.length > 0 && prUrl !== null) prByTodo.set(todoId, prUrl);
+    if (prUrl !== null) prByTodo.set(todoId, prUrl);
   }
   const facts: TodoSnapshot[] = [];
   for (const link of links) {
     const run = await readRun(deps.workflows, link.runId);
-    const threadIds = [
-      link.managerThreadId,
-      ...(run?.steps.flatMap((step) => (step.threadId === null ? [] : [step.threadId])) ?? []),
-    ];
-    const threads = await deps.threads.read([...new Set(threadIds)]);
+    const workerIds = (
+      run?.steps.flatMap((step) =>
+        step.threadId === null || step.threadId === link.managerThreadId ? [] : [step.threadId],
+      ) ?? []
+    ).filter((id, index, all) => all.indexOf(id) === index);
+    const threads = await deps.threads.read(workerIds);
     facts.push(
       assembleSnapshot({
         todoId: link.todoId,
         run,
         threads,
         storedPrUrl: prByTodo.get(link.todoId) ?? null,
+        questions: run?.asks ?? [],
+        confirmed: isConfirmedPhase(storedByTodo.get(link.todoId)),
       }),
     );
   }
@@ -243,6 +275,7 @@ async function readRun(
 ): Promise<{
   readonly status: string;
   readonly questions: number;
+  readonly asks: readonly unknown[];
   readonly steps: ReadonlyArray<{
     readonly kind: string;
     readonly status: string;
@@ -255,6 +288,7 @@ async function readRun(
     return {
       status: detail.run.status,
       questions: detail.questions.length,
+      asks: detail.questions,
       steps: detail.steps,
     };
   } catch (error) {

@@ -10,6 +10,19 @@ export function developTodoKey(todoId: string): string {
  * Stable across processes. A handoff that died after creating the thread
  * computes this again and finds the thread instead of opening a second one.
  */
+/** Stable id for a project's manager when none is tagged yet. A retry finds this thread. */
+export function projectManagerThreadId(projectId: string): string {
+  const digest = NodeCrypto.createHash("sha256")
+    .update(`busyboy:manager:${projectId}`)
+    .digest("hex")
+    .slice(0, 32);
+  return `bbmgr_${digest}`;
+}
+
+export function projectManagerCommandId(projectId: string): string {
+  return `bbmgrcmd_${projectManagerThreadId(projectId).slice("bbmgr_".length)}`;
+}
+
 export function managerThreadIdFor(todoId: string): string {
   const digest = NodeCrypto.createHash("sha256")
     .update(`busyboy:todo:${todoId}`)
