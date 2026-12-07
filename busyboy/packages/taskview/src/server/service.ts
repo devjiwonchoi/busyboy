@@ -393,19 +393,18 @@ const make = Effect.gen(function* () {
     });
   });
 
-  const presentTodo = (id: string) =>
-    Effect.gen(function* () {
-      const rows = yield* loadTasks();
-      const row = rows.find((item) => item.id === id);
-      if (row === undefined) {
-        return yield* new TaskViewError({ message: "That task is not in tududi." });
-      }
-      const [todo] = yield* decorate([row]);
-      if (todo === undefined) {
-        return yield* new TaskViewError({ message: "That task is not in tududi." });
-      }
-      return todo;
-    });
+  const presentTodo = Effect.fn("TaskView.presentTodo")(function* (id: string) {
+    const rows = yield* loadTasks();
+    const row = rows.find((item) => item.id === id);
+    if (row === undefined) {
+      return yield* new TaskViewError({ message: "That task is not in tududi." });
+    }
+    const [todo] = yield* decorate([row]);
+    if (todo === undefined) {
+      return yield* new TaskViewError({ message: "That task is not in tududi." });
+    }
+    return todo;
+  });
 
   const requestSpecChanges: TaskView["Service"]["requestSpecChanges"] = Effect.fn(
     "TaskView.requestSpecChanges",
