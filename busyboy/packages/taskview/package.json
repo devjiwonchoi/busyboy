@@ -13,14 +13,36 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
+    },
+    "./contract": {
+      "types": "./src/contract.ts",
+      "import": "./src/contract.ts"
+    },
+    "./grouping": {
+      "types": "./src/grouping.ts",
+      "import": "./src/grouping.ts"
+    },
+    "./client": {
+      "types": "./src/client.ts",
+      "import": "./src/client.ts"
+    },
+    "./server": {
+      "types": "./src/server/index.ts",
+      "import": "./src/server/index.ts"
     }
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit",
     "test": "vp test run --config ../../../vite.config.ts --dir ."
   },
+  "dependencies": {
+    "@busyboy/tududi": "workspace:*",
+    "effect": "catalog:"
+  },
   "devDependencies": {
+    "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
+    "@t3tools/source-control-core": "workspace:*",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }

@@ -1,17 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { addDays } from "./dates.ts";
-import { groupAndSort, needsYouCount } from "./grouping.ts";
-import type { Todo, TodoProject } from "./contract.ts";
+import { DEFAULT_VIEW_SETTINGS, type Todo, type TodoProject } from "./contract.ts";
+import { groupAndSort } from "./grouping.ts";
 
-const TODAY = "2026-12-07";
-const projects: readonly TodoProject[] = [
-  { id: "blog", name: "blog", openCount: 0 },
-  { id: "busyboy", name: "busyboy", openCount: 0 },
-  { id: "skills", name: "skills", openCount: 0 },
-];
+const today = "2026-12-09";
 
-function todo(partial: Partial<Todo> & Pick<Todo, "id" | "title">): Todo {
+function todo(fields: Partial<Todo> & Pick<Todo, "id" | "title">): Todo {
   return {
     note: "",
     projectId: null,
@@ -27,196 +21,186 @@ function todo(partial: Partial<Todo> & Pick<Todo, "id" | "title">): Todo {
     agentState: "none",
     prUrl: null,
     managerThreadId: null,
-    ...partial,
+    spec: null,
+    ...fields,
   };
 }
 
-function ids(sections: readonly { todos: readonly Todo[] }[]): string[][] {
-  return sections.map((section) => section.todos.map((item) => item.id));
-}
+const projects: readonly TodoProject[] = [
+  { id: "p2", name: "Zed", openCount: 1 },
+  { id: "p1", name: "Alpha", openCount: 1 },
+];
 
 describe("groupAndSort", () => {
-  it("keeps one section and does not mutate the input", () => {
-    const todos = [
-      todo({ id: "b", title: "b", order: 2 }),
-      todo({ id: "a", title: "a", order: 1 }),
-    ];
-    const before = todos.map((item) => item.id);
-    const sections = groupAndSort(todos, {
-      groupBy: "none",
-      sortBy: "manual",
+  const rows = [
+    todo({ id: "past", title: "Past", dueDate: "2026-12-08", priority: "low", order: 2 }),
+    todo({
+      id: "today",
+      title: "Today",
+      dueDate: "2026-12-09",
+      priority: "high",
+      tags: ["agent"],
+      order: 1,
+    }),
+    todo({
+      id: "tomorrow",
+      title: "Tomorrow",
+      dueDate: "2026-12-10",
+      projectId: "p1",
+      agentState: "needs-you",
+    }),
+    todo({
+      id: "week",
+      title: "Friday",
+      dueDate: "2026-12-11",
+      projectId: "p2",
+      tags: ["agent", "home"],
+    }),
+    todo({
+      id: "later",
+      title: "Later",
+      dueDate: "2026-12-20",
+      priority: "medium",
+      agentState: "working",
+    }),
+    todo({
+      id: "none-date",
+      title: "Someday",
+      agentState: "pr",
+      prUrl: "https://github.com/x/y/pull/1",
+    }),
+    todo({ id: "unknown", title: "Orphan", projectId: "missing", tags: [] }),
+    todo({
+      id: "done",
+      title: "Done",
+      dueDate: "2026-12-09",
+      completed: true,
+      completedAt: "2026-12-09T01:00:00.000Z",
+      tags: ["agent"],
+      projectId: "p1",
+    }),
+  ];
+
+  it("builds date sections and hides empty ones", () => {
+    const groups = groupAndSort(
+      rows,
+      { ...DEFAULT_VIEW_SETTINGS, groupBy: "date", sortBy: "manual" },
       projects,
-      today: TODAY,
-    });
-    expect(sections.map((section) => section.id)).toEqual(["all"]);
-    expect(ids(sections)).toEqual([["a", "b"]]);
-    expect(todos.map((item) => item.id)).toEqual(before);
+      today,
+    );
+    expect(groups.map((group) => [group.label, group.todos.map((item) => item.id)])).toEqual([
+      ["지난 날짜", ["past"]],
+      ["오늘", ["today"]],
+      ["내일", ["tomorrow"]],
+      ["이번 주", ["week"]],
+      ["나중에", ["later"]],
+      ["날짜 없음", ["none-date", "unknown"]],
+    ]);
   });
 
-  it("builds date sections in order and drops empty ones", () => {
-    const sunday = "2026-12-13";
-    const todos = [
-      todo({ id: "later", title: "later", dueDate: "2026-12-20" }),
-      todo({ id: "today", title: "today", dueDate: TODAY }),
-      todo({ id: "overdue", title: "overdue", dueDate: "2026-12-01" }),
-      todo({ id: "tomorrow", title: "tomorrow", dueDate: addDays(TODAY, 1) }),
-      todo({ id: "week", title: "week", dueDate: "2026-12-10" }),
-      todo({ id: "none", title: "none" }),
-    ];
-    const sections = groupAndSort(todos, {
-      groupBy: "date",
-      sortBy: "manual",
+  it("puts completed todos only in the final group", () => {
+    const groups = groupAndSort(
+      rows,
+      { ...DEFAULT_VIEW_SETTINGS, groupBy: "tag", sortBy: "title", showCompleted: true },
       projects,
-      today: TODAY,
-    });
-    expect(sections.map((section) => section.id)).toEqual([
-      "overdue",
-      "today",
-      "tomorrow",
+      today,
+    );
+    expect(groups.map((group) => group.label)).toEqual(["agent", "home", "태그 없음", "완료"]);
+    expect(groups.find((group) => group.label === "agent")?.todos.map((item) => item.id)).toEqual([
       "week",
-      "later",
-      "undated",
+      "today",
     ]);
-    expect(ids(sections)).toEqual([
-      ["overdue"],
-      ["today"],
-      ["tomorrow"],
-      ["week"],
-      ["later"],
-      ["none"],
+    expect(groups.at(-1)?.todos.map((item) => item.id)).toEqual(["done"]);
+  });
+
+  it("orders priority high to none and agent state by the fixed sections", () => {
+    const priority = groupAndSort(
+      rows,
+      { ...DEFAULT_VIEW_SETTINGS, groupBy: "priority", sortBy: "priority" },
+      projects,
+      today,
+    );
+    expect(priority.map((group) => group.label)).toEqual(["높음", "중간", "낮음", "없음"]);
+    const agent = groupAndSort(
+      rows,
+      { ...DEFAULT_VIEW_SETTINGS, groupBy: "agentState", sortBy: "title" },
+      projects,
+      today,
+    );
+    expect(agent.map((group) => group.label)).toEqual([
+      "확인 필요",
+      "작업 중",
+      "PR 있음",
+      "아직 안 넘김",
     ]);
+  });
 
-    const onSunday = groupAndSort(
-      [
-        todo({ id: "sun", title: "sun", dueDate: sunday }),
-        todo({ id: "mon", title: "mon", dueDate: addDays(sunday, 1) }),
-        todo({ id: "later", title: "later", dueDate: addDays(sunday, 2) }),
-      ],
-      { groupBy: "date", sortBy: "manual", projects, today: sunday },
+  it("ends project groups with no project and sorts by the chosen key", () => {
+    const groups = groupAndSort(
+      rows,
+      { ...DEFAULT_VIEW_SETTINGS, sortBy: "title" },
+      projects,
+      today,
     );
-    expect(onSunday.map((section) => section.id)).toEqual(["today", "tomorrow", "later"]);
-  });
-
-  it("follows project order and leaves unassigned last", () => {
-    const sections = groupAndSort(
+    expect(groups.map((group) => group.label)).toEqual([
+      "Alpha",
+      "Zed",
+      "missing",
+      "프로젝트 없음",
+    ]);
+    const dated = groupAndSort(
       [
-        todo({ id: "inbox", title: "inbox" }),
-        todo({ id: "skills", title: "skills", projectId: "skills" }),
-        todo({ id: "busyboy", title: "busyboy", projectId: "busyboy" }),
-        todo({ id: "extra", title: "extra", projectId: "zzz" }),
+        todo({ id: "b", title: "B", dueDate: "2026-12-12", order: 0 }),
+        todo({ id: "a", title: "A", dueDate: null, order: 5 }),
+        todo({ id: "c", title: "C", dueDate: "2026-12-10", order: 9 }),
       ],
-      { groupBy: "project", sortBy: "manual", projects, today: TODAY },
+      { ...DEFAULT_VIEW_SETTINGS, groupBy: "none", sortBy: "date" },
+      projects,
+      today,
     );
-    expect(sections.map((section) => section.id)).toEqual(["busyboy", "skills", "zzz", "none"]);
+    expect(dated[0]?.todos.map((item) => item.id)).toEqual(["c", "b", "a"]);
+    const manual = groupAndSort(
+      [
+        todo({ id: "second", title: "Second", order: 2 }),
+        todo({ id: "first", title: "First", order: 1 }),
+      ],
+      { ...DEFAULT_VIEW_SETTINGS, groupBy: "none", sortBy: "manual" },
+      [],
+      today,
+    );
+    expect(manual[0]?.todos.map((item) => item.id)).toEqual(["first", "second"]);
   });
 
-  it("orders priority, agent state, and the first tag", () => {
-    const todos = [
-      todo({ id: "low", title: "low", priority: "low", agentState: "pr", tags: ["z", "a"] }),
-      todo({ id: "high", title: "high", priority: "high", agentState: "needs-you" }),
-      todo({ id: "none", title: "none", agentState: "working" }),
-      todo({ id: "mid", title: "mid", priority: "medium", tags: ["a", "z"] }),
-    ];
-    expect(
-      groupAndSort(todos, {
-        groupBy: "priority",
-        sortBy: "manual",
-        projects,
-        today: TODAY,
-      }).map((section) => section.id),
-    ).toEqual(["high", "medium", "low", "none"]);
-    expect(
-      groupAndSort(todos, {
-        groupBy: "agentState",
-        sortBy: "manual",
-        projects,
-        today: TODAY,
-      }).map((section) => section.id),
-    ).toEqual(["needs-you", "working", "pr", "none"]);
-    expect(
-      groupAndSort(todos, { groupBy: "tag", sortBy: "manual", projects, today: TODAY }).map(
-        (section) => section.id,
-      ),
-    ).toEqual(["a", "z", "none"]);
-    expect(
-      groupAndSort(todos, { groupBy: "tag", sortBy: "manual", projects, today: TODAY })
-        .find((section) => section.id === "z")
-        ?.todos.map((item) => item.id),
-    ).toEqual(["low"]);
-  });
-
-  it("sorts inside the section", () => {
-    const todos = [
+  it("sorts newest created and modified first", () => {
+    const items = [
       todo({
-        id: "late",
-        title: "나",
-        projectId: "busyboy",
-        dueDate: "2026-12-09",
-        priority: "low",
-        order: 0,
-        createdAt: "2026-12-02T00:00:00.000Z",
+        id: "old",
+        title: "Old",
+        createdAt: "2026-12-01T00:00:00.000Z",
         updatedAt: "2026-12-03T00:00:00.000Z",
       }),
       todo({
-        id: "soon",
-        title: "가",
-        projectId: "busyboy",
-        dueDate: null,
-        priority: "high",
-        order: 2,
-        createdAt: "2026-12-05T00:00:00.000Z",
-        updatedAt: "2026-12-01T00:00:00.000Z",
-      }),
-      todo({
-        id: "mid",
-        title: "다",
-        projectId: "busyboy",
-        dueDate: "2026-12-08",
-        priority: "none",
-        order: 1,
-        createdAt: "2026-12-04T00:00:00.000Z",
-        updatedAt: "2026-12-06T00:00:00.000Z",
-      }),
-      todo({
-        id: "other",
-        title: "other",
-        projectId: "skills",
-        dueDate: "2026-12-01",
-        order: 5,
+        id: "new",
+        title: "New",
+        createdAt: "2026-12-02T00:00:00.000Z",
+        updatedAt: "2026-12-02T00:00:00.000Z",
       }),
     ];
-    const sort = (sortBy: "manual" | "date" | "created" | "modified" | "title" | "priority") => {
-      const section = groupAndSort(todos, {
-        groupBy: "project",
-        sortBy,
-        projects,
-        today: TODAY,
-      }).find((item) => item.id === "busyboy");
-      return section?.todos.map((item) => item.id);
-    };
-    expect(sort("manual")).toEqual(["late", "mid", "soon"]);
-    expect(sort("date")).toEqual(["mid", "late", "soon"]);
-    expect(sort("created")).toEqual(["soon", "mid", "late"]);
-    expect(sort("modified")).toEqual(["mid", "late", "soon"]);
-    expect(sort("title")).toEqual(["soon", "late", "mid"]);
-    expect(sort("priority")).toEqual(["soon", "late", "mid"]);
     expect(
-      groupAndSort(todos, {
-        groupBy: "project",
-        sortBy: "date",
-        projects,
-        today: TODAY,
-      })[0]?.id,
-    ).toBe("busyboy");
-  });
-
-  it("counts open items that need you", () => {
+      groupAndSort(
+        items,
+        { ...DEFAULT_VIEW_SETTINGS, groupBy: "none", sortBy: "created" },
+        [],
+        today,
+      )[0]?.todos.map((item) => item.id),
+    ).toEqual(["new", "old"]);
     expect(
-      needsYouCount([
-        todo({ id: "a", title: "a", agentState: "needs-you" }),
-        todo({ id: "b", title: "b", agentState: "needs-you", completed: true }),
-        todo({ id: "c", title: "c", agentState: "working" }),
-      ]),
-    ).toBe(1);
+      groupAndSort(
+        items,
+        { ...DEFAULT_VIEW_SETTINGS, groupBy: "none", sortBy: "modified" },
+        [],
+        today,
+      )[0]?.todos.map((item) => item.id),
+    ).toEqual(["old", "new"]);
   });
 });

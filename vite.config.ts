@@ -216,6 +216,8 @@ export default defineConfig({
       "apps/mobile-nitro/Modules/T3Highlights/lexer/Vendor/**",
       "apps/mobile-nitro/Modules/T3Highlights/lexer/generated/**",
       "*.icon/**",
+      // Shared by parallel task-view agents. Formatting it would make the merge nontrivial.
+      "busyboy/packages/taskview/src/contract.ts",
     ],
     sortPackageJson: {},
     overrides: [

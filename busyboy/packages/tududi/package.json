@@ -10,6 +10,10 @@
   },
   "type": "module",
   "exports": {
+    "./server/TududiApi": {
+      "types": "./src/server/TududiApi.ts",
+      "import": "./src/server/TududiApi.ts"
+    },
     "./server/driver": {
       "types": "./src/server/driver.ts",
       "import": "./src/server/driver.ts"
