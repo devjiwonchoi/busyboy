@@ -15,9 +15,7 @@ export interface ManagerCandidate {
 }
 
 /** Oldest tagged manager, matching the shell's pick. */
-export function pickProjectManager(
-  threads: readonly ManagerCandidate[],
-): ManagerCandidate | null {
+export function pickProjectManager(threads: readonly ManagerCandidate[]): ManagerCandidate | null {
   const tagged = threads.filter(
     (thread) => !thread.archived && !thread.deleted && thread.tags.includes(MANAGER_TAG),
   );

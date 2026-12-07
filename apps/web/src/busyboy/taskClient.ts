@@ -32,7 +32,8 @@ export function createResilientTaskViewClient(): TaskViewClient {
     setViewSettings: (list, settings) =>
       resolve().then((client) => client.setViewSettings(list, settings)),
     handOff: (id) => resolve().then((client) => client.handOff(id)),
-    requestSpecChanges: (id, text) => resolve().then((client) => client.requestSpecChanges(id, text)),
+    requestSpecChanges: (id, text) =>
+      resolve().then((client) => client.requestSpecChanges(id, text)),
     confirmSpec: (id) => resolve().then((client) => client.confirmSpec(id)),
     subscribe: (onChange) => {
       let stop: () => void = () => undefined;

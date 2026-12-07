@@ -62,7 +62,8 @@ export const layer = Layer.unwrap(
       threads: managerThreadPort({
         homeDir: config.baseDir,
         projects: {
-          getByWorkspaceRoot: (workspaceRoot) => asError(projects.getByWorkspaceRoot(workspaceRoot)),
+          getByWorkspaceRoot: (workspaceRoot) =>
+            asError(projects.getByWorkspaceRoot(workspaceRoot)),
           getById: (projectId) => asError(projects.getById(projectId)),
         },
         settings: { getSettings: asError(settings.getSettings) },

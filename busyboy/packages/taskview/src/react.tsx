@@ -14,8 +14,12 @@ export function TaskViewProvider({
   return <TaskViewContext value={client}>{children}</TaskViewContext>;
 }
 
+export function useOptionalTaskViewClient(): TaskViewClient | null {
+  return useContext(TaskViewContext);
+}
+
 export function useTaskViewClient(): TaskViewClient {
-  const client = useContext(TaskViewContext);
+  const client = useOptionalTaskViewClient();
   if (!client) throw new Error("TaskViewProvider is missing");
   return client;
 }

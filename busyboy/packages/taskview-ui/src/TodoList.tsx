@@ -35,12 +35,7 @@ export function TodoList({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const open = todos.filter((todo) => !todo.completed);
   const completed = todos.filter((todo) => todo.completed);
-  const sections = groupAndSort(
-    open,
-    { ...settings, showCompleted: false },
-    projects,
-    today,
-  );
+  const sections = groupAndSort(open, { ...settings, showCompleted: false }, projects, today);
   const canReorder = settings.groupBy === "project" && settings.sortBy === "manual";
 
   return (

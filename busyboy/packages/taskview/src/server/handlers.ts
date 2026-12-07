@@ -30,8 +30,10 @@ export function taskViewHandlers(view: TaskView["Service"], canWrite: boolean) {
       readonly settings: Parameters<TaskView["Service"]["setViewSettings"]>[1];
     }) => write(view.setViewSettings(input.list, input.settings)),
     [TASKVIEW_METHODS.handOff]: (input: { readonly id: string }) => write(view.handOff(input.id)),
-    [TASKVIEW_METHODS.requestSpecChanges]: (input: { readonly id: string; readonly text: string }) =>
-      write(view.requestSpecChanges(input.id, input.text)),
+    [TASKVIEW_METHODS.requestSpecChanges]: (input: {
+      readonly id: string;
+      readonly text: string;
+    }) => write(view.requestSpecChanges(input.id, input.text)),
     [TASKVIEW_METHODS.confirmSpec]: (input: { readonly id: string }) =>
       write(view.confirmSpec(input.id)),
     [TASKVIEW_METHODS.subscribe]: () =>
