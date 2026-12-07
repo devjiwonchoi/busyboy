@@ -286,6 +286,8 @@ parentPort.on("message", (request) => {
       if (pendingBatch) Atomics.wait(received, 0, 0);
       parentPort.postMessage({ id, rows });
     } else {
+      // A discarded result is read as BigInt: see the same line in the in-process client.
+      if (!raw) statement.setReadBigInts(true);
       const result = statement.run(...params);
       parentPort.postMessage({ id, rows: raw ? result : [] });
     }
@@ -321,7 +323,6 @@ type WorkerStartup =
   | ({ readonly type: "unavailable" } & WorkerFailure);
 
 type WorkerReply =
-  // oxlint-disable-next-line typescript/no-explicit-any -- SqlClient's row transforms take ReadonlyArray<any>, which unknown rows do not satisfy
   | { readonly id: number; readonly rows: ReadonlyArray<any>; readonly more?: boolean }
   | {
       readonly id: number;
@@ -445,7 +446,6 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     worker.on("exit", (code) => stop(`${label} exited with code ${code}`));
 
     const request = (input: WorkerRequest) =>
-      // oxlint-disable-next-line typescript/no-explicit-any -- SqlClient's row transforms take ReadonlyArray<any>, which unknown rows do not satisfy
       Effect.withFiber<ReadonlyArray<any>, SqlError>((fiber) => {
         // A COMMIT that never reached a writer must fail; only its ROLLBACK is moot.
         const endsTransaction = readOnly
@@ -457,7 +457,6 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
             : Effect.fail(failedWith({ message: stoppedMessage }, "execute"));
         }
         const safeIntegers = Boolean(Context.get(fiber.context, Client.SafeIntegers));
-        // oxlint-disable-next-line typescript/no-explicit-any -- SqlClient's row transforms take ReadonlyArray<any>, which unknown rows do not satisfy
         const reply = Effect.callback<ReadonlyArray<any>, SqlError>((resume) => {
           const id = nextRequestId++;
           const received = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
@@ -847,7 +846,6 @@ const make = Effect.fn("makeWithDatabase")(function* (
       params: ReadonlyArray<unknown>,
       mode: "rows" | "raw" | "values" = "rows",
     ) =>
-      // oxlint-disable-next-line typescript/no-explicit-any -- SqlClient's row transforms take ReadonlyArray<any>, which unknown rows do not satisfy
       Effect.withFiber<ReadonlyArray<any>, SqlError>((fiber) => {
         let arrays = false;
         let result: Exit.Exit<ReadonlyArray<unknown>, SqlError>;
@@ -856,11 +854,13 @@ const make = Effect.fn("makeWithDatabase")(function* (
           if (hasRows(statement)) {
             arrays = mode === "values";
             if (arrays) statement.setReturnArrays(true);
-            result = Exit.succeed(
-              statement.all(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>)),
-            );
+            result = Exit.succeed(statement.all(...(params as any)));
           } else {
-            const value = statement.run(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>));
+            // `run` reports the connection's last insert rowid even for BEGIN. One above 2^53
+            // throws on conversion after the statement already took effect, so a discarded
+            // result is read as BigInt.
+            if (mode !== "raw") statement.setReadBigInts(true);
+            const value = statement.run(...(params as any));
             result = Exit.succeed(
               mode === "raw" ? (value as unknown as ReadonlyArray<unknown>) : [],
             );

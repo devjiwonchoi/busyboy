@@ -2,29 +2,51 @@ import { useEffect, useRef, useState, type ComponentProps, type SyntheticEvent }
 import { isHeicImageFile } from "../../lib/imageCompression";
 
 type AttachmentImageProps = ComponentProps<"img"> & {
-  alt: string;
   name: string;
   mimeType?: string | undefined;
+  allowLargeFile?: boolean;
+  onDecodeError?: (cause: unknown) => void;
 };
 
 // Keep import expressions outside hooks until React Compiler supports them.
 const loadImageDecoder = () => import("../files/decodeImagePreview");
 
-export function AttachmentImage({ alt, name, mimeType, ...props }: AttachmentImageProps) {
+export function AttachmentImage({
+  name,
+  mimeType,
+  allowLargeFile = false,
+  onDecodeError,
+  ...props
+}: AttachmentImageProps) {
   const fallback =
     isHeicImageFile({ name, type: mimeType ?? "" }) ||
     /\.tiff?$/i.test(name) ||
     /^image\/tiff$/i.test(mimeType ?? "");
   return fallback ? (
-    <DecodedImage key={props.src} {...props} alt={alt} name={name} mimeType={mimeType} />
+    <DecodedImage
+      key={JSON.stringify([props.src, allowLargeFile])}
+      {...props}
+      name={name}
+      mimeType={mimeType}
+      allowLargeFile={allowLargeFile}
+      {...(onDecodeError ? { onDecodeError } : {})}
+    />
   ) : (
-    <img {...props} alt={alt} />
+    <img {...props} />
   );
 }
 
 type DecodeAttempt = { readonly controller: AbortController; objectUrl?: string };
 
-function DecodedImage({ alt, name, mimeType, src, onError, ...props }: AttachmentImageProps) {
+function DecodedImage({
+  name,
+  mimeType,
+  src,
+  onError,
+  allowLargeFile,
+  onDecodeError,
+  ...props
+}: AttachmentImageProps) {
   const [previewUrl, setPreviewUrl] = useState<string>();
   // One decode per mount; the parent keys this component by src.
   const decodeRef = useRef<DecodeAttempt | null>(null);
@@ -42,13 +64,16 @@ function DecodedImage({ alt, name, mimeType, src, onError, ...props }: Attachmen
           src,
           /\.hei[cf]$/i.test(name) || /^image\/hei[cf]$/i.test(mimeType ?? ""),
           signal,
+          allowLargeFile,
         );
         if (signal.aborted) return;
         attempt.objectUrl = URL.createObjectURL(blob);
         setPreviewUrl(attempt.objectUrl);
       })
-      .catch(() => {
-        if (!signal.aborted) onError?.(event);
+      .catch((cause: unknown) => {
+        if (signal.aborted) return;
+        if (onDecodeError) onDecodeError(cause);
+        else onError?.(event);
       });
   };
 
@@ -63,5 +88,5 @@ function DecodedImage({ alt, name, mimeType, src, onError, ...props }: Attachmen
     [],
   );
 
-  return <img {...props} alt={alt} src={previewUrl ?? src} onError={decode} />;
+  return <img {...props} src={previewUrl ?? src} onError={decode} />;
 }
