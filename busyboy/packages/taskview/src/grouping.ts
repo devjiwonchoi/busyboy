@@ -186,6 +186,14 @@ function groupsOf(
  * Completed todos are omitted unless `showCompleted`, and then they are only in the final 완료 group.
  * `today` is YYYY-MM-DD in the viewer's zone. Empty sections are left out.
  */
+export function needsYouCount(todos: readonly Todo[]): number {
+  let count = 0;
+  for (const todo of todos) {
+    if (!todo.completed && todo.agentState === "needs-you") count += 1;
+  }
+  return count;
+}
+
 export function groupAndSort(
   todos: readonly Todo[],
   settings: ListViewSettings,

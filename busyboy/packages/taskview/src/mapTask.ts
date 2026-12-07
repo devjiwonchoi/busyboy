@@ -1,4 +1,4 @@
-import type { Todo, TodoPriority } from "./contract.ts";
+import type { AgentSnapshot, Todo, TodoPriority } from "./contract.ts";
 import type { TududiTask } from "@busyboy/tududi/server/TududiApi";
 
 const EPOCH = "1970-01-01T00:00:00.000Z";
@@ -48,7 +48,9 @@ export function completedFromStatus(status: string | number): boolean {
   return text === "2" || text === "done";
 }
 
-export function mapTask(task: TududiTask): Omit<Todo, "agentState" | "prUrl" | "managerThreadId"> {
+export function mapTask(
+  task: TududiTask,
+): Omit<Todo, "agentState" | "prUrl" | "managerThreadId" | "spec"> {
   const createdAt = text(task.created_at, text(task.updated_at, EPOCH));
   const updatedAt = text(task.updated_at, createdAt);
   const completed = completedFromStatus(task.status);
@@ -74,19 +76,14 @@ export function mapTask(task: TududiTask): Omit<Todo, "agentState" | "prUrl" | "
 }
 
 export function withAgent(
-  todo: Omit<Todo, "agentState" | "prUrl" | "managerThreadId">,
-  state:
-    | {
-        readonly agentState: Todo["agentState"];
-        readonly prUrl: string | null;
-        readonly managerThreadId: string | null;
-      }
-    | undefined,
+  todo: Omit<Todo, "agentState" | "prUrl" | "managerThreadId" | "spec">,
+  state: AgentSnapshot | undefined,
 ): Todo {
   return {
     ...todo,
     agentState: state?.agentState ?? "none",
     prUrl: state?.prUrl ?? null,
     managerThreadId: state?.managerThreadId ?? null,
+    spec: state?.spec ?? null,
   };
 }

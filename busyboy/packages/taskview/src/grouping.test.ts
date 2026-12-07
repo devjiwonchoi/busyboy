@@ -21,6 +21,7 @@ function todo(fields: Partial<Todo> & Pick<Todo, "id" | "title">): Todo {
     agentState: "none",
     prUrl: null,
     managerThreadId: null,
+    spec: null,
     ...fields,
   };
 }

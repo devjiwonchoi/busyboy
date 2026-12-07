@@ -13,6 +13,8 @@ export const TASKVIEW_METHODS = {
   getViewSettings: "busyboy.taskview.getViewSettings",
   setViewSettings: "busyboy.taskview.setViewSettings",
   handOff: "busyboy.taskview.handOff",
+  requestSpecChanges: "busyboy.taskview.requestSpecChanges",
+  confirmSpec: "busyboy.taskview.confirmSpec",
   subscribe: "busyboy.taskview.subscribe",
 } as const;
 
@@ -25,6 +27,12 @@ export class TaskViewError extends Schema.TaggedError<
 
 const TodoPriority = Schema.Literals(["none", "low", "medium", "high"]);
 const AgentState = Schema.Literals(["none", "working", "needs-you", "pr"]);
+const TodoSpec = Schema.NullOr(
+  Schema.Struct({
+    text: Schema.String,
+    status: Schema.Literals(["draft", "confirmed"]),
+  }),
+);
 const GroupBy = Schema.Literals(["none", "date", "project", "priority", "agentState", "tag"]);
 const SortBy = Schema.Literals(["manual", "date", "created", "modified", "title", "priority"]);
 const ViewKind = Schema.Literals(["list", "kanban", "timeline"]);
@@ -48,6 +56,7 @@ export const TodoSchema = Schema.Struct({
   agentState: AgentState,
   prUrl: Day,
   managerThreadId: Day,
+  spec: TodoSpec,
 });
 
 export const TodoProjectSchema = Schema.Struct({
@@ -121,6 +130,16 @@ export const TaskViewRpcGroup = RpcGroup.make(
   Rpc.make(TASKVIEW_METHODS.handOff, {
     payload: Schema.Struct({ id: Schema.String }),
     success: Schema.Struct({ managerThreadId: Schema.String }),
+    error: TaskViewError,
+  }),
+  Rpc.make(TASKVIEW_METHODS.requestSpecChanges, {
+    payload: Schema.Struct({ id: Schema.String, text: Schema.String }),
+    success: TodoSchema,
+    error: TaskViewError,
+  }),
+  Rpc.make(TASKVIEW_METHODS.confirmSpec, {
+    payload: Schema.Struct({ id: Schema.String }),
+    success: TodoSchema,
     error: TaskViewError,
   }),
   Rpc.make(TASKVIEW_METHODS.subscribe, {

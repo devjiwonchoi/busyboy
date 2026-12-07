@@ -133,6 +133,7 @@ describe("TaskView", () => {
                   agentState: "pr" as const,
                   prUrl: "https://github.com/devjiwonchoi/busyboy/pull/1",
                   managerThreadId: "thread-1",
+                  spec: null,
                 },
               ]),
           ),

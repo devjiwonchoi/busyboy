@@ -20,6 +20,8 @@ export const stubAgentStates = Layer.succeed(AgentStates, {
 
 export const stubHandoff = Layer.succeed(Handoff, {
   handOff: () => Promise.reject(new Error("not wired yet")),
+  requestSpecChanges: () => Promise.reject(new Error("not wired yet")),
+  confirmSpec: () => Promise.reject(new Error("not wired yet")),
 });
 
 export const stubLayers = Layer.merge(stubAgentStates, stubHandoff);

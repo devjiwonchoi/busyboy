@@ -1,5 +1,6 @@
 export {
   DEFAULT_VIEW_SETTINGS,
+  type AgentSnapshot,
   type AgentState,
   type AgentStateSource,
   type GroupBy,
@@ -11,8 +12,9 @@ export {
   type TaskViewClient,
   type Todo,
   type TodoPatch,
+  type TodoSpec,
   type TodoPriority,
   type TodoProject,
   type ViewKind,
 } from "./contract.ts";
-export { groupAndSort, type TodoGroup } from "./grouping.ts";
+export { groupAndSort, needsYouCount, type TodoGroup } from "./grouping.ts";

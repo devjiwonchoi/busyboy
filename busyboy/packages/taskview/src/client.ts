@@ -126,6 +126,10 @@ export function createTaskViewClient(options?: TaskViewClientOptions): TaskViewC
         () => undefined,
       ),
     handOff: (id: string) => call((client) => client[TASKVIEW_METHODS.handOff]({ id })),
+    requestSpecChanges: (id: string, text: string) =>
+      call((client) => client[TASKVIEW_METHODS.requestSpecChanges]({ id, text })).then(asTodo),
+    confirmSpec: (id: string) =>
+      call((client) => client[TASKVIEW_METHODS.confirmSpec]({ id })).then(asTodo),
     subscribe: (onChange: () => void) => {
       listeners.add(onChange);
       startStream();

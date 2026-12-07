@@ -124,6 +124,8 @@ export class TaskView extends Context.Service<
     readonly handOff: (
       id: string,
     ) => Effect.Effect<{ readonly managerThreadId: string }, TaskViewError>;
+    readonly requestSpecChanges: (id: string, text: string) => Effect.Effect<Todo, TaskViewError>;
+    readonly confirmSpec: (id: string) => Effect.Effect<Todo, TaskViewError>;
     readonly changes: PubSub.PubSub<number>;
     readonly revision: Effect.Effect<number>;
     readonly retain: Effect.Effect<void>;
@@ -391,6 +393,40 @@ const make = Effect.gen(function* () {
     });
   });
 
+  const presentTodo = (id: string) =>
+    Effect.gen(function* () {
+      const rows = yield* loadTasks();
+      const row = rows.find((item) => item.id === id);
+      if (row === undefined) {
+        return yield* new TaskViewError({ message: "That task is not in tududi." });
+      }
+      const [todo] = yield* decorate([row]);
+      if (todo === undefined) {
+        return yield* new TaskViewError({ message: "That task is not in tududi." });
+      }
+      return todo;
+    });
+
+  const requestSpecChanges: TaskView["Service"]["requestSpecChanges"] = Effect.fn(
+    "TaskView.requestSpecChanges",
+  )(function* (id, text) {
+    yield* Effect.tryPromise({
+      try: () => handoff.requestSpecChanges(id, text),
+      catch: (error) => failure(error, "스펙 수정 요청에 실패했습니다."),
+    });
+    return yield* presentTodo(id);
+  });
+
+  const confirmSpecTodo: TaskView["Service"]["confirmSpec"] = Effect.fn("TaskView.confirmSpec")(
+    function* (id) {
+      yield* Effect.tryPromise({
+        try: () => handoff.confirmSpec(id),
+        catch: (error) => failure(error, "스펙 확정에 실패했습니다."),
+      });
+      return yield* presentTodo(id);
+    },
+  );
+
   yield* Effect.acquireRelease(
     Effect.sync(() => agent.subscribe(() => bump())),
     (stop) => Effect.sync(() => stop()),
@@ -419,6 +455,8 @@ const make = Effect.gen(function* () {
     getViewSettings,
     setViewSettings,
     handOff: handOffTodo,
+    requestSpecChanges,
+    confirmSpec: confirmSpecTodo,
     changes,
     revision: Effect.sync(() => revision),
     retain: Ref.update(listeners, (count) => count + 1),
