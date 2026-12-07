@@ -4,18 +4,18 @@ busyboy syncs T3 Code by squash 3-way merge (`t3code-base`, `scripts/sync-t3code
 Custom code lives under `busyboy/`. These are the only upstream files v1 changes.
 Re-apply them if a sync conflicts.
 
-| File                                            | Change                                                                                                                                                                        |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm-workspace.yaml`                           | workspace glob `busyboy/packages/*`                                                                                                                                           |
-| `knip.jsonc`                                    | `busyboy/packages/*` keeps package entry exports, so task view packages are not flagged before the server imports them                                                        |
-| `vite.config.ts`                                | formatter ignores `busyboy/packages/taskview/src/contract.ts` so the shared contract stays byte-for-byte                                                                      |
-| `apps/server/package.json`                      | dependencies `@busyboy/tududi`, `@busyboy/taskview`, and `@busyboy/taskview-handoff`                                                                                          |
-| `apps/server/src/issue/IssueTrackerRegistry.ts` | `STANDALONE_TRACKERS` entry for `tududi`                                                                                                                                      |
-| `apps/server/src/server.ts`                     | import `@busyboy/tududi/sidecar`, `Layer.provideMerge` it on `runServer`, and a second layer that turns workflows on once and connects the tududi tracker after `/api/health` |
-| `apps/server/src/server.ts`                     | import `./busyboy/taskviewRoute.ts`, merge `BusyboyTaskView.layer` into `layerMakeRoutes`, and `Layer.provideMerge(BusyboyTaskView.serviceLayer)` on the server layer         |
+| File                                            | Change                                                                                                                                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm-workspace.yaml`                           | workspace glob `busyboy/packages/*`                                                                                                                                            |
+| `knip.jsonc`                                    | `busyboy/packages/*` keeps package entry exports, so task view packages are not flagged before the server imports them                                                         |
+| `vite.config.ts`                                | formatter ignores `busyboy/packages/taskview/src/contract.ts` so the shared contract stays byte-for-byte                                                                       |
+| `apps/server/package.json`                      | dependencies `@busyboy/tududi`, `@busyboy/taskview`, and `@busyboy/taskview-handoff`                                                                                           |
+| `apps/server/src/issue/IssueTrackerRegistry.ts` | `STANDALONE_TRACKERS` entry for `tududi`                                                                                                                                       |
+| `apps/server/src/server.ts`                     | import `@busyboy/tududi/sidecar`, `Layer.provideMerge` it on `runServer`, and a second layer that turns workflows on once and connects the tududi tracker after `/api/health`  |
+| `apps/server/src/server.ts`                     | import `./busyboy/taskviewRoute.ts`, merge `BusyboyTaskView.layer` into `layerMakeRoutes`, and `Layer.provideMerge(BusyboyTaskView.serviceLayer)` on the server layer          |
 | `apps/server/src/busyboy/taskviewRoute.ts`      | new file. GET `/ws/busyboy/taskview`, same websocket auth as `/ws`, Effect RPC methods `busyboy.taskview.*`. `serviceLayer` uses `wireTaskViewHandoff` instead of `stubLayers` |
-| `apps/server/src/busyboy/taskviewHandoff.ts`    | new file. Builds the handoff layer: project `busyboy:manager` thread, develop-todo, and spec ask answers                                                                     |
-| `apps/server/src/server.ts`                     | `BusyboyTaskView.serviceLayer` is provided with the runtime so handoff can see workflows, threads, and milestones                                                            |
+| `apps/server/src/busyboy/taskviewHandoff.ts`    | new file. Builds the handoff layer: project `busyboy:manager` thread, develop-todo, and spec ask answers                                                                       |
+| `apps/server/src/server.ts`                     | `BusyboyTaskView.serviceLayer` is provided with the runtime so handoff can see workflows, threads, and milestones                                                              |
 
 `apps/server/src/busyboy/taskviewRoute.ts` is new rather than an edit of an upstream file. It is listed because a T3 sync will not recreate it, and `server.ts` will not compile without it.
 
