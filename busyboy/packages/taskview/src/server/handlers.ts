@@ -14,8 +14,7 @@ export function taskViewHandlers(view: TaskView["Service"], canWrite: boolean) {
   return TaskViewRpcGroup.toLayer({
     [TASKVIEW_METHODS.listProjects]: () => view.listProjects(),
     [TASKVIEW_METHODS.listTodos]: (list: ListRef) => view.listTodos(list),
-    [TASKVIEW_METHODS.createTodo]: (input: { readonly text: string; readonly list: ListRef }) =>
-      write(view.createTodo(input)),
+    [TASKVIEW_METHODS.createTodo]: (input) => write(view.createTodo(input)),
     [TASKVIEW_METHODS.updateTodo]: (input: {
       readonly id: string;
       readonly patch: Parameters<typeof asPatch>[0];

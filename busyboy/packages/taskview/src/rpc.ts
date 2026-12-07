@@ -103,7 +103,11 @@ export const TaskViewRpcGroup = RpcGroup.make(
     error: TaskViewError,
   }),
   Rpc.make(TASKVIEW_METHODS.createTodo, {
-    payload: Schema.Struct({ text: Schema.String, list: ListRefSchema }),
+    payload: Schema.Struct({
+      text: Schema.String,
+      list: ListRefSchema,
+      projectTitle: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
     success: TodoSchema,
     error: TaskViewError,
   }),
