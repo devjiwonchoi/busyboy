@@ -32,6 +32,12 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const SettingsDocument = Schema.Record(Schema.String, Schema.Unknown);
 const decodeSettingsDocument = Schema.decodeUnknownOption(Schema.fromJsonString(SettingsDocument));
 const encodeSettingsDocument = Schema.encodeEffect(Schema.fromJsonString(SettingsDocument));
+const LinksDocument = Schema.Struct({
+  links: Schema.Record(Schema.String, Schema.String),
+});
+const decodeLinksDocument = Schema.decodeUnknownOption(Schema.fromJsonString(LinksDocument));
+const encodeLinksDocument = Schema.encodeEffect(Schema.fromJsonString(LinksDocument));
+type ProjectLinks = Readonly<Record<string, string>>;
 const isTaskViewError = Schema.is(TaskViewError);
 
 const GROUPS = new Set(["none", "date", "project", "priority", "agentState", "tag"]);
@@ -113,6 +119,7 @@ export class TaskView extends Context.Service<
     readonly createTodo: (input: {
       readonly text: string;
       readonly list: ListRef;
+      readonly projectTitle?: string | null | undefined;
     }) => Effect.Effect<Todo, TaskViewError>;
     readonly updateTodo: (id: string, patch: TodoPatch) => Effect.Effect<Todo, TaskViewError>;
     readonly setCompleted: (id: string, completed: boolean) => Effect.Effect<Todo, TaskViewError>;
@@ -141,7 +148,9 @@ const make = Effect.gen(function* () {
   const agent = yield* Seams.AgentStates;
   const handoff = yield* Seams.Handoff;
   const settingsFile = path.join(config.baseDir, "busyboy", "taskview-settings.json");
+  const linksFile = path.join(config.baseDir, "busyboy", "project-links.json");
   const settingsLock = yield* Semaphore.make(1);
+  const linksLock = yield* Semaphore.make(1);
   const settingsCache = yield* Ref.make<StoredSettings | null>(null);
   const listeners = yield* Ref.make(0);
   const seen = yield* Ref.make<string | null>(null);
@@ -279,19 +288,79 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const loadLinks = Effect.fn("TaskView.loadProjectLinks")(function* () {
+    const exists = yield* fileSystem.exists(linksFile).pipe(Effect.orElseSucceed(() => false));
+    if (!exists) return {} satisfies ProjectLinks;
+    const text = yield* fileSystem.readFileString(linksFile).pipe(Effect.orElseSucceed(() => ""));
+    return Option.getOrElse(decodeLinksDocument(text), () => null)?.links ?? {};
+  });
+
+  const saveLinks = Effect.fn("TaskView.saveProjectLinks")(
+    function* (links: ProjectLinks) {
+      yield* fileSystem.makeDirectory(path.dirname(linksFile), { recursive: true });
+      const encoded = yield* encodeLinksDocument({ links: { ...links } });
+      const temporary = `${linksFile}.tmp`;
+      yield* fileSystem.writeFileString(temporary, `${encoded}\n`);
+      yield* fileSystem.rename(temporary, linksFile);
+    },
+    Effect.mapError((error) => failure(error, "The project link could not be saved.")),
+  );
+
+  const resolveProject = Effect.fn("TaskView.resolveProject")(function* (
+    rawId: string,
+    create: boolean,
+    projectTitle?: string | null | undefined,
+  ) {
+    const id = rawId.trim();
+    if (id.length === 0 || id.includes("/") || id.includes("\n")) {
+      if (!create) return null;
+      return yield* new TaskViewError({ message: "That list is not valid." });
+    }
+    const projects = yield* catchTududi(api.projects(), "tududi projects could not be loaded.");
+    if (projects.some((project) => project.uid === id)) return id;
+    const links = yield* loadLinks();
+    const known = links[id];
+    if (known !== undefined && projects.some((project) => project.uid === known)) return known;
+    if (!create) return null;
+    const name = projectTitle?.trim() || id;
+    const created = yield* catchTududi(
+      api.createProject(name),
+      "tududi could not create the project.",
+    );
+    yield* saveLinks({ ...links, [id]: created.uid });
+    return created.uid;
+  });
+
+  const projectUidForList = (
+    id: string,
+    create: boolean,
+    projectTitle?: string | null | undefined,
+  ) => linksLock.withPermits(1)(resolveProject(id, create, projectTitle));
+
   const listTodos: TaskView["Service"]["listTodos"] = Effect.fn("TaskView.listTodos")(
     function* (list) {
       const rows = yield* loadTasks();
       const today = localDay(yield* DateTime.now);
-      return yield* decorate(rows.filter((row) => inList(row, list, today)));
+      if (list.kind !== "project") {
+        return yield* decorate(rows.filter((row) => inList(row, list, today)));
+      }
+      const uid = yield* projectUidForList(list.id, false);
+      if (uid === null) return [];
+      return yield* decorate(rows.filter((row) => row.projectId === uid));
     },
   );
 
   const projectUidFor = Effect.fn("TaskView.projectUidFor")(function* (
     name: string | null,
     list: ListRef,
+    projectTitle?: string | null | undefined,
   ) {
-    if (name === null) return list.kind === "project" ? list.id : null;
+    if (name === null) {
+      if (list.kind !== "project") return null;
+      const uid = yield* projectUidForList(list.id, true, projectTitle);
+      if (uid === null) return yield* new TaskViewError({ message: "That list is not valid." });
+      return uid;
+    }
     const projects = yield* catchTududi(api.projects(), "tududi projects could not be loaded.");
     const found = projects.find(
       (project) => project.name.trim().toLowerCase() === name.trim().toLowerCase(),
@@ -304,16 +373,18 @@ const make = Effect.gen(function* () {
 
   const createTodo: TaskView["Service"]["createTodo"] = Effect.fn("TaskView.createTodo")(
     function* (input) {
-      const parsed = parseQuickAdd(input.text);
+      const today = localDay(yield* DateTime.now);
+      const parsed = parseQuickAdd(input.text, today);
       if (parsed.title.length === 0) {
         return yield* new TaskViewError({ message: "A task needs a name." });
       }
-      const projectUid = yield* projectUidFor(parsed.projectName, input.list);
+      const projectUid = yield* projectUidFor(parsed.projectName, input.list, input.projectTitle);
       const created = yield* catchTududi(
         api.createTask({
           name: parsed.title,
           ...(parsed.tags.length === 0 ? {} : { tags: [...parsed.tags] }),
           ...(projectUid === null ? {} : { project_uid: projectUid }),
+          ...(parsed.dueDate === null ? {} : { due_date: parsed.dueDate }),
         }),
         "tududi could not create the task.",
       );
