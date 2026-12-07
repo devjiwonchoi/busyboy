@@ -209,8 +209,7 @@ function draftSpec(questions: readonly unknown[]): TodoSpec | null {
     if (!isRecord(question)) continue;
     const kind = question.kind;
     const name = question.name;
-    const isSpec =
-      kind === "spec" || (typeof name === "string" && name.startsWith("confirm"));
+    const isSpec = kind === "spec" || (typeof name === "string" && name.startsWith("confirm"));
     if (!isSpec) continue;
     return { text: specText(question.request), status: "draft" };
   }
@@ -229,12 +228,15 @@ function confirmedSpecText(
 }
 
 export function specText(value: unknown): string {
-  const data = isRecord(value) && isRecord(value.data) ? value.data : isRecord(value) ? value : null;
+  const data =
+    isRecord(value) && isRecord(value.data) ? value.data : isRecord(value) ? value : null;
   if (data === null) return "스펙 초안";
   const title = typeof data.title === "string" ? data.title.trim() : "";
   const goal = typeof data.goal === "string" ? data.goal.trim() : "";
   const acceptance = Array.isArray(data.acceptance)
-    ? data.acceptance.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    ? data.acceptance.filter(
+        (item): item is string => typeof item === "string" && item.trim().length > 0,
+      )
     : [];
   const lines = [
     title.length > 0 ? title : "",
@@ -246,7 +248,12 @@ export function specText(value: unknown): string {
 
 export function isConfirmedPhase(value: unknown): boolean {
   if (!isRecord(value) || typeof value.phase !== "string") return false;
-  return value.phase === "ready" || value.phase === "in_progress" || value.phase === "review" || value.phase === "done";
+  return (
+    value.phase === "ready" ||
+    value.phase === "in_progress" ||
+    value.phase === "review" ||
+    value.phase === "done"
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
