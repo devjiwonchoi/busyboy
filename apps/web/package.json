@@ -14,14 +14,14 @@
     "i18n:translate": "gt translate"
   },
   "dependencies": {
-    "@busyboy/shell": "workspace:*",
-    "@busyboy/taskview": "workspace:*",
     "@base-ui/react": "^1.9.0",
     "@betteroffice/docx": "0.6.1",
     "@betteroffice/fonts": "0.5.0",
     "@betteroffice/fonts-cjk": "0.5.0",
     "@betteroffice/pptx": "0.6.1",
     "@betteroffice/xlsx": "0.6.1",
+    "@busyboy/shell": "workspace:*",
+    "@busyboy/taskview": "workspace:*",
     "@clerk/clerk-js": "catalog:",
     "@clerk/electron": "catalog:",
     "@clerk/react": "catalog:",
