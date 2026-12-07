@@ -1,4 +1,3 @@
-import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import {
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
@@ -10,7 +9,6 @@ import {
   type ServerProvider,
   type ServerSettings,
 } from "@t3tools/contracts";
-import { type ClientSettings, UnifiedSettings } from "@t3tools/contracts/settings";
 import {
   type CustomModelDefinition,
   createModelSelection,
@@ -18,21 +16,12 @@ import {
   readCustomModelEntries,
   resolveSelectableModel,
 } from "@t3tools/shared/model";
+import { getComposerProviderState } from "./components/chat/composerProviderState";
+import { type ClientSettings, UnifiedSettings } from "@t3tools/contracts/settings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import * as Arr from "effect/Array";
 import * as Equal from "effect/Equal";
 import * as Result from "effect/Result";
-
-import { getComposerProviderState } from "./components/chat/composerProviderState";
-import { ModelEsque } from "./components/chat/providerIconUtils";
-import { sortModelsForProviderInstance } from "./modelOrdering";
-import {
-  type ProviderInstanceEntry,
-  deriveProviderInstanceEntries,
-  NO_PROVIDER_MODEL_SELECTION,
-  resolveDefaultProviderModelSelection,
-  resolveProjectDefaultProviderModelSelection,
-} from "./providerInstances";
 import {
   getDefaultServerModel,
   getProviderModels,
@@ -40,6 +29,16 @@ import {
   isRuntimeModelDefaultAlias,
   resolveSelectableProvider,
 } from "./providerModels";
+import { ModelEsque } from "./components/chat/providerIconUtils";
+import {
+  type ProviderInstanceEntry,
+  deriveProviderInstanceEntries,
+  NO_PROVIDER_MODEL_SELECTION,
+  resolveDefaultProviderModelSelection,
+  resolveProjectDefaultProviderModelSelection,
+} from "./providerInstances";
+import { sortModelsForProviderInstance } from "./modelOrdering";
+import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 
 export const MAX_CUSTOM_MODEL_LENGTH = 256;
 const DEFAULT_TEXT_GENERATION_INSTANCE_ID = ProviderInstanceId.make("codex");

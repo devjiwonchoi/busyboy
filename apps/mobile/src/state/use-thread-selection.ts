@@ -1,13 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useRoute, type RouteProp } from "@react-navigation/native";
-import {
-  presentThreadShell,
-  type EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import {
-  deriveLatestThreadRun,
-  deriveThreadRuntime,
-} from "@t3tools/client-runtime/state/thread-execution";
+import { useState } from "react";
 import {
   EnvironmentId,
   ThreadId,
@@ -16,11 +9,19 @@ import {
   type ScopedProjectRef,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import {
+  presentThreadShell,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
+import {
+  deriveLatestThreadRun,
+  deriveThreadRuntime,
+} from "@t3tools/client-runtime/state/thread-execution";
 import * as Option from "effect/Option";
-import { useState } from "react";
 
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { useProject, useQuietThreadShell } from "./entities";
+import { useEnvironmentThread } from "./threads";
 import {
   resolvePendingThreadCreation,
   pendingThreadCreationOutcomesAtom,
@@ -28,7 +29,6 @@ import {
   selectThreadCreationDetail,
   type PendingThreadCreation,
 } from "./pending-thread-creation";
-import { useEnvironmentThread } from "./threads";
 import {
   useRemoteEnvironmentRuntime,
   useSavedRemoteConnection,

@@ -1,5 +1,8 @@
 import type { CodexSettings } from "@t3tools/contracts";
-import type { UsageTokenTotals } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+
 import {
   parseTimestampMs,
   type ProviderUsageReader,
@@ -7,9 +10,7 @@ import {
   type UsageRecord,
   type UsageSpeed,
 } from "@t3tools/provider-core/server/usage";
-import * as Effect from "effect/Effect";
-import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
+import type { UsageTokenTotals } from "@t3tools/contracts";
 
 import * as CodexUsageHistory from "../../usage/CodexUsageHistory.ts";
 import { resolveCodexHomeLayout } from "./CodexHomeLayout.ts";

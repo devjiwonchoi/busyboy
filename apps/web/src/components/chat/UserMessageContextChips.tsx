@@ -1,15 +1,48 @@
-import { FileDiff } from "@pierre/diffs/react";
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { COMPOSER_CONTEXT_KINDS } from "@t3tools/contracts";
-import type { ComposerContextId, KnownComposerContextRecord } from "@t3tools/contracts";
-import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
-import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
-import { isSvgAttachment } from "@t3tools/shared/image";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
-import { use, type ReactNode } from "react";
-
 import type { MessageResolver } from "~/i18n/messages";
+import { useNativeFileDrag } from "../../useNativeFileDrag";
+import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
+import { documentChipKindForFileName } from "~/pierre-icons";
+import { isSvgAttachment } from "@t3tools/shared/image";
+import { useRenderedAppearance } from "../../hooks/useTheme";
+import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { COMPOSER_CONTEXT_KINDS } from "@t3tools/contracts";
+import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { use, type ReactNode } from "react";
+import { FileDiff } from "@pierre/diffs/react";
+import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
+import {
+  type ChatFileAttachment,
+  type ChatImageAttachment,
+  isImageAttachment,
+  isVideoAttachment,
+} from "../../types";
+import {
+  getRenderablePatch,
+  resolveDiffThemeName,
+  resolveFileDiffPath,
+} from "../../lib/diffRendering";
+import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
+import ChatMarkdown from "../ChatMarkdown";
+import { EnvironmentContextChip } from "../EnvironmentContextChip";
+import { ThreadContextChip } from "../ThreadContextChip";
+import { ResponseReplyCard } from "./AssistantCitationChip";
+import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
+import type { ComposerContextId, KnownComposerContextRecord } from "@t3tools/contracts";
+import { buildExpandedImagePreview } from "./ExpandedImagePreview";
+import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
+import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import {
+  ContextChipPopover as UserMessageContextPopover,
+  FileChip,
+  ImageChipButton,
+  PULL_REQUEST_CHIP_KINDS,
+  PullRequestChip,
+  UnresolvedChip,
+} from "../contextChipParts";
 import {
   isPullRequestSummaryContext,
   previewAnnotationTargetText,
@@ -19,58 +52,23 @@ import {
   reviewCommentRangeText,
   reviewCommentSectionText,
 } from "~/lib/composerContextRecords";
-import { documentChipKindForFileName } from "~/pierre-icons";
-import { useRightPanelStore } from "~/rightPanelStore";
-
-import { formatWorkspaceRelativePath } from "../../filePathDisplay";
-import { useRenderedAppearance } from "../../hooks/useTheme";
-import {
-  getRenderablePatch,
-  resolveDiffThemeName,
-  resolveFileDiffPath,
-} from "../../lib/diffRendering";
-import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
-import {
-  buildReviewCommentRenderablePatch,
-  formatReviewCommentFence,
-  type ReviewCommentContext,
-} from "../../reviewCommentContext";
-import {
-  type ChatFileAttachment,
-  type ChatImageAttachment,
-  isImageAttachment,
-  isVideoAttachment,
-} from "../../types";
-import { useNativeFileDrag } from "../../useNativeFileDrag";
-import ChatMarkdown from "../ChatMarkdown";
-import type { ChatMarkdownContextReference } from "../ChatMarkdown";
+import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { ContextChip, ContextChipLabel, type ContextChipKind } from "../ContextChip";
-import {
-  ContextChipPopover as UserMessageContextPopover,
-  FileChip,
-  ImageChipButton,
-  PULL_REQUEST_CHIP_KINDS,
-  PullRequestChip,
-  UnresolvedChip,
-} from "../contextChipParts";
 import { createContextPresentationRegistry } from "../contextPresentationRegistry";
-import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
-import { EnvironmentContextChip } from "../EnvironmentContextChip";
-import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
-import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { ThreadContextChip } from "../ThreadContextChip";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { ResponseReplyCard } from "./AssistantCitationChip";
-import { buildExpandedImagePreview } from "./ExpandedImagePreview";
+import type { ChatMarkdownContextReference } from "../ChatMarkdown";
 import {
   SkillChipPopover,
   skillInstructionsOpener,
   skillPopoverDescription,
 } from "./SkillInlineText";
-import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
+import { formatWorkspaceRelativePath } from "../../filePathDisplay";
+import {
+  buildReviewCommentRenderablePatch,
+  formatReviewCommentFence,
+  type ReviewCommentContext,
+} from "../../reviewCommentContext";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { userMessageFileLabel } from "./TimelineUserMessageRow.logic";
-import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
 
 function UserMessageMentionChip(props: {
   record: Extract<KnownComposerContextRecord, { kind: "mention" }>;

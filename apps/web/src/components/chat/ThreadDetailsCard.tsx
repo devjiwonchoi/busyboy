@@ -1,5 +1,5 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
+import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
   useLayoutEffect,
   useState,
@@ -7,19 +7,18 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-
-import { observeResize } from "../../lib/observeResize";
-import { cn } from "../../lib/utils";
-import { workspaceAreaProps } from "../../lib/workspaceFocus";
-import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
-import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
-import { Popover, PopoverPopup, PopoverCreateHandle } from "../ui/popover";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ScrollArea } from "../ui/scroll-area";
+import { cn } from "../../lib/utils";
+import { Popover, PopoverPopup, PopoverCreateHandle } from "../ui/popover";
+import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { useChatCanvas } from "./ChatCanvasContext";
 import {
   THREAD_DETAILS_CARD_GAP,
   resolveThreadDetailsCardDensity,
 } from "./threadDetailsCardLayout";
+import { observeResize } from "../../lib/observeResize";
+import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 
 export function ThreadDetailsCard({
   threadRef,

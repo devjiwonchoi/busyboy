@@ -1,13 +1,13 @@
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import type { IssueState, IssueTrackerKind } from "@t3tools/contracts";
+import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { CircleCheckIcon, CircleDotIcon, CircleSlashIcon, TicketIcon } from "lucide-react";
 
-import { LinearIcon, type Icon } from "~/components/Icons";
 import { cn } from "~/lib/utils";
+import { LinearIcon, type Icon } from "~/components/Icons";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
 
-import { PULL_REQUEST_STATE_PRESENTATION } from "../pullRequest/pullRequestIcons";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { PULL_REQUEST_STATE_PRESENTATION } from "../pullRequest/pullRequestIcons";
 
 export const IssueGlyph = { issue: CircleDotIcon } as const;
 

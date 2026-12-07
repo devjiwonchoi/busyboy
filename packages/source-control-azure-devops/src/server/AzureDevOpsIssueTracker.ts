@@ -1,15 +1,3 @@
-import {
-  IssueTrackerKind,
-  type IssueCapabilities,
-  type IssueEvent,
-  type IssueInvolvement,
-  type IssueLinkedPullRequest,
-  type IssueViewerPermissions,
-} from "@t3tools/contracts";
-import {
-  IssueTrackerError,
-  type IssueTrackerApi,
-} from "@t3tools/source-control-core/server/IssueTracker";
 /**
  * Azure DevOps work items as an issue tracker, over `az`. Work items belong to a project, so the
  * scope is `organization/project` and every call names the organization. Listing is a WIQL
@@ -22,6 +10,18 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import {
+  IssueTrackerKind,
+  type IssueCapabilities,
+  type IssueEvent,
+  type IssueInvolvement,
+  type IssueLinkedPullRequest,
+  type IssueViewerPermissions,
+} from "@t3tools/contracts";
+import {
+  IssueTrackerError,
+  type IssueTrackerApi,
+} from "@t3tools/source-control-core/server/IssueTracker";
 
 import * as AzureDevOpsCli from "./AzureDevOpsCli.ts";
 import {

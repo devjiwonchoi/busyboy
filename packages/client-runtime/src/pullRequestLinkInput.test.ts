@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { parsePullRequestReference, resolveLinkPullRequestInput } from "./pullRequestLinkInput.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
+
+import { parsePullRequestReference, resolveLinkPullRequestInput } from "./pullRequestLinkInput.ts";
 
 const changeRequestWebUrl = (kind: string, host: string, repository: string, number: number) =>
   sourceControlClients.get(kind).changeRequestUrl({ host, repository, number });

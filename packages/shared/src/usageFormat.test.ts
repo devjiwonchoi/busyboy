@@ -1,7 +1,6 @@
 // @effect-diagnostics globalDate:off -- A fixed instant keeps calendar-window assertions deterministic.
-
-import type { UsageSource } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
+import type { UsageSource } from "@t3tools/contracts";
 
 import { formatHourShort, formatTokens, makeWindow, usageSourceMessages } from "./usageFormat.ts";
 

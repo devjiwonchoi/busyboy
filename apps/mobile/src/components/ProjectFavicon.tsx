@@ -1,25 +1,19 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useGT } from "gt-react-native";
+import { SymbolView } from "./ui/AppSymbol";
+import { AppText } from "./ui/AppText";
+import { Image } from "expo-image";
+import { memo, useLayoutEffect, useMemo, useState } from "react";
+import { View } from "react-native";
 import type { EnvironmentId, ProjectIconOverride } from "@t3tools/contracts";
 import {
   getProjectFaviconCacheKey,
   getProjectFaviconResourceKey,
   isProjectFaviconFallbackUrl,
 } from "@t3tools/shared/projectFavicon";
+import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { Image } from "expo-image";
-import { useGT } from "gt-react-native";
-import { memo, useLayoutEffect, useMemo, useState } from "react";
-import { View } from "react-native";
-
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
-import { resolveProjectFaviconColorScheme } from "../lib/projectFaviconColorScheme";
-import {
-  beginProjectFaviconRequest,
-  createProjectFaviconRequest,
-  hasLoadedProjectFavicon,
-  markProjectFaviconFailed,
-  markProjectFaviconLoaded,
-} from "../lib/projectFaviconRequests";
+import { projectFaviconUrlAtom } from "../state/assets";
 import {
   countGlyphs,
   projectAutoMonogram,
@@ -28,9 +22,15 @@ import {
   resolveProjectIconSymbol,
   type ProjectIconGlyph,
 } from "../lib/projectIcon";
-import { projectFaviconUrlAtom } from "../state/assets";
-import { SymbolView } from "./ui/AppSymbol";
-import { AppText } from "./ui/AppText";
+import { resolveProjectFaviconColorScheme } from "../lib/projectFaviconColorScheme";
+
+import {
+  beginProjectFaviconRequest,
+  createProjectFaviconRequest,
+  hasLoadedProjectFavicon,
+  markProjectFaviconFailed,
+  markProjectFaviconLoaded,
+} from "../lib/projectFaviconRequests";
 
 const EMPTY_FAVICON_URL = Atom.make<string | null>(null);
 

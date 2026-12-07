@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { mcpToolPresentation } from "./mcpToolPresentation.ts";
 
 describe("mcpToolPresentation", () => {

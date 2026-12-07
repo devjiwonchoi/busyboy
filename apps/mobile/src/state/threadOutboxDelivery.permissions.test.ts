@@ -1,4 +1,3 @@
-import { attachmentUploadError } from "@t3tools/client-runtime/state/attachment-uploads";
 import {
   AuthOrchestrationOperateScope,
   CommandId,
@@ -8,11 +7,11 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
+import { attachmentUploadError } from "@t3tools/client-runtime/state/attachment-uploads";
 import * as Effect from "effect/Effect";
+import * as Cause from "effect/Cause";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-
 import { threadOutboxRetryDelayMs, type QueuedThreadMessage } from "./thread-outbox-model";
 
 const state = vi.hoisted(() => ({

@@ -1,8 +1,7 @@
 import * as NodeWorkerThreads from "node:worker_threads";
 
-import type { Element } from "@crowecawcaw/xa11y";
-
 import type { WindowsForegroundFocusTarget } from "./WindowsForegroundFocusThread.ts";
+import type { Element } from "@crowecawcaw/xa11y";
 
 type FocusRequest = {
   readonly type: "prepare" | "focus";

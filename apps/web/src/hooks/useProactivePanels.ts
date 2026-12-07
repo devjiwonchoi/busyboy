@@ -1,14 +1,6 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { RunId, ScopedThreadRef, ThreadLinkedPullRequest } from "@t3tools/contracts";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useEffect, useRef } from "react";
-
-import {
-  observeProactivePanelUserChoice,
-  resolveProactiveTurnDiffAction,
-  shouldOpenProactivePullRequest,
-  shouldOpenProactiveTurnDiff,
-  shouldRetargetThreadPullRequestPanel,
-} from "../components/ChatView.logic";
 import { useDiffPanelStore } from "../diffPanelStore";
 import {
   selectActiveRightPanelSurface,
@@ -16,6 +8,13 @@ import {
   useRightPanelStore,
 } from "../rightPanelStore";
 import type { TurnDiffSummary } from "../types";
+import {
+  observeProactivePanelUserChoice,
+  resolveProactiveTurnDiffAction,
+  shouldOpenProactivePullRequest,
+  shouldOpenProactiveTurnDiff,
+  shouldRetargetThreadPullRequestPanel,
+} from "../components/ChatView.logic";
 
 // Settings and drafts unmount ChatView; remember links until the page reloads.
 const observedThreadPullRequests = new Map<string, ThreadLinkedPullRequest | null>();

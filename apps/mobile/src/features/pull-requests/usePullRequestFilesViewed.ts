@@ -1,11 +1,10 @@
-import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { usePullRequestConnected } from "./usePullRequestConnected";
+import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { PullRequestDetail } from "@t3tools/contracts";
 import { msg } from "gt-react-native";
 import { use, useState } from "react";
-
-import { m } from "../../i18n/messages";
 import {
   composerPullRequests,
   filesViewedReadsFamily,
@@ -13,10 +12,10 @@ import {
 } from "../../state/pull-requests";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { viewedOverlay, type ViewedState } from "./pullRequestFilesViewed";
-import { pullRequestReviewKey } from "./pullRequestReviewDrafts";
-import { usePullRequestConnected } from "./usePullRequestConnected";
 import { pullRequestTarget, type PullRequestParams } from "./usePullRequestDiff";
+import { pullRequestReviewKey } from "./pullRequestReviewDrafts";
+import { viewedOverlay, type ViewedState } from "./pullRequestFilesViewed";
+import { m } from "../../i18n/messages";
 
 export function usePullRequestFilesViewed(params: PullRequestParams, pr: PullRequestDetail | null) {
   const registry = use(RegistryContext);

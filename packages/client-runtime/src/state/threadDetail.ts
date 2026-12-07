@@ -6,23 +6,15 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
+import { AsyncResult, Atom } from "effect/reactivity";
 
-import { arrayElementsEqual, parseThreadKey, threadKey } from "./entities.ts";
-import type {
-  EnvironmentThread,
-  EnvironmentThreadStructure,
-  ThreadStructure,
-  ThreadStructureThread,
-  ThreadStructureTurnItem,
-  ThreadStructureVisibleTurnItem,
-} from "./models.ts";
-import { getProjectionArrayReplacementIndex } from "./orchestrationV2Projection.ts";
 import {
-  deriveThreadCheckpointSummaries,
-  type ThreadCheckpointSummary,
-} from "./threadCheckpoints.ts";
+  deriveThreadQueueWorkflowState,
+  getUserQueuedThreadRuns,
+  type ThreadQueueWorkflowState,
+} from "./threadWorkflows.ts";
+import { deriveThreadTurnSubagents, type ThreadTurnSubagents } from "./threadSubagents.ts";
 import {
   deriveUsageLimitNoticeRows,
   presentRunStop,
@@ -31,17 +23,25 @@ import {
   type UsageLimitNoticeRows,
 } from "./threadExecution.ts";
 import {
+  deriveThreadCheckpointSummaries,
+  type ThreadCheckpointSummary,
+} from "./threadCheckpoints.ts";
+import type {
+  EnvironmentThread,
+  EnvironmentThreadStructure,
+  ThreadStructure,
+  ThreadStructureThread,
+  ThreadStructureTurnItem,
+  ThreadStructureVisibleTurnItem,
+} from "./models.ts";
+import { EMPTY_ENVIRONMENT_THREAD_STATE, type EnvironmentThreadState } from "./threadState.ts";
+import {
   createQuestionHistoryProjector,
   derivePendingThreadRequests,
   type PendingThreadRequests,
 } from "./threadRequests.ts";
-import { EMPTY_ENVIRONMENT_THREAD_STATE, type EnvironmentThreadState } from "./threadState.ts";
-import { deriveThreadTurnSubagents, type ThreadTurnSubagents } from "./threadSubagents.ts";
-import {
-  deriveThreadQueueWorkflowState,
-  getUserQueuedThreadRuns,
-  type ThreadQueueWorkflowState,
-} from "./threadWorkflows.ts";
+import { arrayElementsEqual, parseThreadKey, threadKey } from "./entities.ts";
+import { getProjectionArrayReplacementIndex } from "./orchestrationV2Projection.ts";
 
 const EMPTY_VISIBLE_TURN_ITEMS: OrchestrationV2ThreadProjection["visibleTurnItems"] = Object.freeze(
   [],

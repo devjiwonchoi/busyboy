@@ -7,8 +7,9 @@ import {
   type TextProps as RNTextProps,
 } from "react-native";
 
-import { cn } from "../../lib/cn";
 import { MOBILE_TEXT_CLASSES } from "../../lib/typography";
+
+import { cn } from "../../lib/cn";
 
 export type AppTextProps = RNTextProps & {
   readonly className?: string;

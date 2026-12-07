@@ -4,11 +4,11 @@ import * as Haptics from "expo-haptics";
 import { useRef } from "react";
 import { View } from "react-native";
 
-import { SymbolView } from "./AppSymbol";
 import { AppText as Text } from "./AppText";
+import { SymbolView } from "./AppSymbol";
 import { NativeThemeHost } from "./NativeThemeHost.android";
-import type { SliderRowProps } from "./SliderRow.types";
 import { useControlTheme } from "./useControlTheme";
+import type { SliderRowProps } from "./SliderRow.types";
 
 export function SliderRow(props: SliderRowProps) {
   const { colors } = useControlTheme();

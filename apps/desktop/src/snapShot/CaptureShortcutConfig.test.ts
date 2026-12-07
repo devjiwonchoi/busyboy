@@ -1,12 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Isolated config fixtures, never the user's desktop.
 import * as NodeFSP from "node:fs/promises";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-
+import * as NodeOS from "node:os";
 import { afterEach, beforeEach, expect, it as test, vi } from "vite-plus/test";
-
-import { captureConfigBinding } from "./captureConfigEdit.ts";
 import { CaptureShortcutConfig } from "./CaptureShortcutConfig.ts";
+import { captureConfigBinding } from "./captureConfigEdit.ts";
 
 // oxlint-disable-next-line t3code/no-global-process-runtime -- Test collection checks the host before starting these Linux-native filesystem tests.
 const it = test.runIf(process.platform === "linux");

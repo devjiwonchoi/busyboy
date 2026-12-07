@@ -1,5 +1,5 @@
-import type { NavigationContainerRef } from "@react-navigation/native";
 import { expect, it, vi } from "vite-plus/test";
+import type { NavigationContainerRef } from "@react-navigation/native";
 
 vi.mock("@react-navigation/native", () => ({
   createNavigationContainerRef: () => ({

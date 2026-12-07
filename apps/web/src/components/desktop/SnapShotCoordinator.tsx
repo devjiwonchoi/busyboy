@@ -1,4 +1,3 @@
-import { scopedProjectKey } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   type DesktopBridge,
@@ -11,6 +10,8 @@ import {
 import { msg } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { m } from "../../i18n/messages";
+
 import {
   type DraftId,
   type PersistedComposerImageAttachment,
@@ -21,12 +22,12 @@ import {
   lastUsedProjectKeySchema,
   useHandleNewThread,
 } from "../../hooks/useHandleNewThread";
+import { scopedProjectKey } from "@t3tools/client-runtime/environment";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { getClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { m } from "../../i18n/messages";
+import { getClientSettings, useClientSettings } from "../../hooks/useSettings";
+import { readThreadShell } from "../../state/entities";
 import { resolveThreadActionProjectRef } from "../../lib/chatThreadActions";
-import { dispatchSnapShotComposerFocus, getDesktopSnapShotBridge } from "../../lib/desktopSnapShot";
 import {
   beginSnapShotAnimation,
   dismissAllSnapShotAnimations,
@@ -36,15 +37,15 @@ import {
   updateSnapShotAnimationSource,
   waitForSnapShotAnimationDestination,
 } from "../../lib/snapShotAnimation";
-import { playSnapShotSound } from "../../lib/snapShotSound";
 import { resizeSnapShotSource } from "../../lib/snapShotSource";
+import { playSnapShotSound } from "../../lib/snapShotSound";
+import { dispatchSnapShotComposerFocus, getDesktopSnapShotBridge } from "../../lib/desktopSnapShot";
 import {
   countQuestionRequestAttachments,
   openQuestionAttachmentDraft,
 } from "../../questionAttachments";
-import { readThreadShell } from "../../state/entities";
-import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
 
 type CaptureTarget = DraftId | ScopedThreadRef;
 type CaptureFailure = "missing-project" | "delivery";

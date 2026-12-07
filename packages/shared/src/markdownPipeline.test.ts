@@ -1,11 +1,10 @@
-import type { Link, Root, RootContent } from "mdast";
+import { expect, it } from "vite-plus/test";
+import { type PluggableList, unified } from "unified";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
-import { type PluggableList, unified } from "unified";
-import { expect, it } from "vite-plus/test";
-
+import type { Link, Root, RootContent } from "mdast";
 import {
   CHAT_MARKDOWN_REHYPE_PLUGINS,
   CHAT_MARKDOWN_REMARK_PLUGINS,

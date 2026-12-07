@@ -1,4 +1,3 @@
-import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type {
   EnvironmentId,
   PreviewAppearancePreference,
@@ -9,6 +8,7 @@ import type {
   PreviewZoomFactor,
   ScopedThreadRef,
 } from "@t3tools/contracts";
+import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 

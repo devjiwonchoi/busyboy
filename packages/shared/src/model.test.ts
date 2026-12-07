@@ -1,5 +1,5 @@
-import { ProviderInstanceId, type ModelCapabilities } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
+import { ProviderInstanceId, type ModelCapabilities } from "@t3tools/contracts";
 
 import {
   applyClaudePromptEffortPrefix,

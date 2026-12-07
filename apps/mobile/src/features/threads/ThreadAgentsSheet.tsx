@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
@@ -13,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
@@ -21,17 +21,18 @@ import { useMemo } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AppText as Text } from "../../components/ui/AppText";
-import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetHeader } from "../../components/ui/SheetHeader";
-import { useEnvironments } from "../../state/environments";
+import { AppText as Text } from "../../components/ui/AppText";
 import { environmentThreadDetails } from "../../state/threads";
+import { useEnvironments } from "../../state/environments";
 import { SubagentRow } from "./SubagentRow";
-import { SubagentStopButton } from "./SubagentStopButton";
-import { useOpenThreadInspector } from "./thread-inspector-navigation";
-import { subagentThreadTarget } from "./threadAgentsPresentation";
-import { ThreadWorkflowGroup } from "./ThreadWorkflowGroup";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
+import { SubagentStopButton } from "./SubagentStopButton";
+import { ThreadWorkflowGroup } from "./ThreadWorkflowGroup";
+import { ScreenContent } from "../../components/ui/ScreenContent";
+import { subagentThreadTarget } from "./threadAgentsPresentation";
+
+import { useOpenThreadInspector } from "./thread-inspector-navigation";
 
 type AgentsTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 

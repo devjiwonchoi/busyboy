@@ -1,5 +1,10 @@
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { T, useGT, Var } from "gt-react-native";
+
+import { Button } from "./ui/Button";
+import * as Dialog from "./ui/Dialog";
+import { useOpenPullRequest } from "../native/useOpenPullRequest";
+import { SourceFileSurface } from "../features/files/SourceFileSurface";
+import { filePreviewKind } from "@t3tools/shared/filePreview";
 import type {
   ComposerContextRecord,
   ElementContextSource,
@@ -7,32 +12,27 @@ import type {
   ProjectId,
   ScopedThreadRef,
 } from "@t3tools/contracts";
-import { filePreviewKind } from "@t3tools/shared/filePreview";
+import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
+import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { changeRequestTermKind } from "../lib/changeRequestTerm";
 import { videoMimeType } from "@t3tools/shared/video";
-import { T, useGT, Var } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-import { SourceFileSurface } from "../features/files/SourceFileSurface";
-import { ReviewCommentCard, useReviewCommentColors } from "../features/review/ReviewCommentCard";
 import { REVIEW_MONO_FONT_FAMILY } from "../features/review/reviewDiffRendering";
-import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
-import { getMobileTerminalTheme } from "../features/terminal/terminalTheme";
-import { changeRequestTermKind } from "../lib/changeRequestTerm";
+import { ReviewCommentCard, useReviewCommentColors } from "../features/review/ReviewCommentCard";
 import {
   composerAttachmentInlineUri,
   isFileBackedComposerAttachment,
   type DraftComposerAttachment,
 } from "../lib/composerImages";
 import { contextImageGallery } from "../lib/contextImageGallery";
-import { useOpenPullRequest } from "../native/useOpenPullRequest";
+import { FilePreviewModal } from "./ui/FilePreviewModal";
+import { VideoPreviewModal } from "./ui/VideoPreviewModal";
 import { ComposerContextAttachment } from "./ComposerContextAttachment";
 import { AppText as Text } from "./ui/AppText";
-import { Button } from "./ui/Button";
-import * as Dialog from "./ui/Dialog";
-import { FilePreviewModal } from "./ui/FilePreviewModal";
 import { Sheet } from "./ui/Sheet";
-import { VideoPreviewModal } from "./ui/VideoPreviewModal";
+import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
+import { getMobileTerminalTheme } from "../features/terminal/terminalTheme";
 
 function ContextField(props: {
   label: string;

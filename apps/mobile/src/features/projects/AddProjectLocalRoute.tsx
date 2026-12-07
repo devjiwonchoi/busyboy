@@ -1,5 +1,4 @@
 import type { StaticScreenProps } from "@react-navigation/native";
-
 import { AddProjectLocalFolderScreen } from "./AddProjectScreen";
 
 type AddProjectLocalRouteParams = {

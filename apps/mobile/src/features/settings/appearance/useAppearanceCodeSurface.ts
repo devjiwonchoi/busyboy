@@ -4,8 +4,8 @@ import {
   resolveMobileCodeSurface,
   type ResolvedMobileCodeSurface,
 } from "../../../lib/appearancePreferences";
-import { createNativeSourceStyle } from "../../files/nativeSourceFileAdapter";
 import { createNativeReviewDiffStyle } from "../../review/nativeReviewDiffAdapter";
+import { createNativeSourceStyle } from "../../files/nativeSourceFileAdapter";
 import { useAppearancePreferences } from "./AppearancePreferencesProvider";
 
 export function useAppearanceCodeSurface(): {

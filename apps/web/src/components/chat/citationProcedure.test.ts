@@ -1,6 +1,5 @@
 import { MessageId, RunId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
-
 import type { TimelineEntry } from "../../session-logic";
 import {
   type CitedThreadSnapshot,

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vite-plus/test";
-
 import { getMobileThemeVariables, MOBILE_THEME_OPTIONS } from "./mobileTheme";
 import { createNativeThemeColors } from "./nativeTheme";
 

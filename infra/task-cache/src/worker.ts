@@ -1,19 +1,18 @@
 import * as Axiom from "@alchemy.run/axiom";
+import { Observability } from "./observability.ts";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Admission from "./Admission.ts";
 import * as Cache from "./Cache.ts";
 import * as Cleanup from "./Cleanup.ts";
 import * as NativeClients from "./NativeClients.ts";
-import { Observability } from "./observability.ts";
+import * as Savings from "./Savings.ts";
 import type { ProtocolBindings } from "./protocolTypes.ts";
 import * as Resources from "./resources.ts";
-import * as Savings from "./Savings.ts";
 
 // oxlint-disable-next-line typescript/no-empty-object-type -- Alchemy's Worker takes `{}` for a worker with no extra bindings
 export class Worker extends Cloudflare.Worker<Worker, {}>()("Cache") {}

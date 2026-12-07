@@ -1,3 +1,8 @@
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { providerProbeEnvironment } from "@t3tools/provider-core/server/snapshotProbe";
@@ -9,14 +14,9 @@ import {
   type UsageRecord,
 } from "@t3tools/provider-core/server/usage";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
-
 import type { MuseSettings } from "../settings.ts";
-import * as MuseUsageHome from "./MuseUsageHome.ts";
 import { makeMuseEnvironment } from "./sdk.ts";
+import * as MuseUsageHome from "./MuseUsageHome.ts";
 
 const Entry = Schema.Struct({
   schema_version: Schema.Literal(1),

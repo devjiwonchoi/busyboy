@@ -1,8 +1,6 @@
 import type { ProjectIconColor } from "@t3tools/contracts";
-
-import { cn } from "~/lib/utils";
-
 import { projectIconColorClassName } from "../projectIconColors";
+import { cn } from "~/lib/utils";
 
 const monogramSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 

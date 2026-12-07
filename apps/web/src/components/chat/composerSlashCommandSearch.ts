@@ -4,8 +4,8 @@ import {
   scoreQueryMatch,
 } from "@t3tools/shared/searchRanking";
 
-import { scoreProviderSkill } from "../../providerSkillSearch";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
+import { scoreProviderSkill } from "../../providerSkillSearch";
 
 type SlashSearchItem = Extract<
   ComposerCommandItem,

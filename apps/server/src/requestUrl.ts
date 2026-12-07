@@ -1,5 +1,5 @@
-import { HttpServerRequest } from "effect/http";
 import * as Option from "effect/Option";
+import { HttpServerRequest } from "effect/http";
 
 /**
  * `HttpServerRequest.toURL` that honors `X-Forwarded-Proto: https`. Effect 4.1

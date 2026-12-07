@@ -1,13 +1,13 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, RuntimeMode } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages } from "gt-react";
 
 import { shortcutLabelForCommand } from "../keybindings";
 import { useManagedPolicy } from "../state/managedPolicy";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { ComposerControl } from "./chat/ComposerControl";
-import { useComposerMenuProps } from "./chat/composerEventScope";
 import { ComposerPermissionsSection } from "./chat/ComposerFooterControls";
+import { useComposerMenuProps } from "./chat/composerEventScope";
 import {
   resolveCompatibleRuntimeMode,
   resolveRuntimeModeOptions,

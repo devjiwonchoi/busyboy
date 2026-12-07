@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { observeResize } from "../lib/observeResize";
 import { type ResizableWidthHandlers, useResizableWidth } from "./useResizableWidth";
+import { observeResize } from "../lib/observeResize";
 
 export interface PreviewPanelInlineSize {
   readonly width: number;

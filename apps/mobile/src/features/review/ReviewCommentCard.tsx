@@ -1,17 +1,15 @@
-import { getFiletypeFromFileName } from "@pierre/diffs/utils/getFiletypeFromFileName";
 import { useMessages } from "gt-react-native";
 import { memo, useMemo, useState } from "react";
+import { getFiletypeFromFileName } from "@pierre/diffs/utils/getFiletypeFromFileName";
 import { ScrollView, StyleSheet, Text as NativeText, View, type ColorValue } from "react-native";
-
-import { SymbolView } from "../../components/ui/AppSymbol";
-import { AppText as Text } from "../../components/ui/AppText";
-import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
-import { resolveNativeReviewDiffView } from "../diffs/nativeReviewDiffSurface";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
+import { AppText as Text } from "../../components/ui/AppText";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
-import { useMarkdownCodeHighlight } from "../threads/markdownCodeHighlightState";
+import { resolveNativeReviewDiffView } from "../diffs/nativeReviewDiffSurface";
 import {
   buildNativeReviewDiffData,
   buildNativeReviewSnippetRows,
@@ -20,9 +18,10 @@ import {
   NATIVE_REVIEW_DIFF_CONTENT_WIDTH,
   reviewCommentDiffText,
 } from "./nativeReviewDiffAdapter";
-import type { ReviewInlineComment } from "./reviewCommentSelection";
-import { REVIEW_MONO_FONT_FAMILY } from "./reviewDiffRendering";
 import { buildReviewParsedDiff } from "./reviewModel";
+import { REVIEW_MONO_FONT_FAMILY } from "./reviewDiffRendering";
+import type { ReviewInlineComment } from "./reviewCommentSelection";
+import { useMarkdownCodeHighlight } from "../threads/markdownCodeHighlightState";
 
 export interface ReviewCommentColors {
   readonly background: ColorValue;

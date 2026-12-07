@@ -1,11 +1,10 @@
-import { Platform } from "react-native";
-
 import { isDuoDevice } from "../../../lib/device-type";
+import { Platform } from "react-native";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../../native/native-glass";
-import { useDeviceType, useNativeLayoutMetrics } from "../../../native/native-layout-metrics";
 import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
-import { workspaceUsesColumns } from "./workspace-tabs-state";
+import { useDeviceType, useNativeLayoutMetrics } from "../../../native/native-layout-metrics";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
+import { workspaceUsesColumns } from "./workspace-tabs-state";
 
 function useWorkspacePage() {
   const workspace = useWorkspaceTabs();

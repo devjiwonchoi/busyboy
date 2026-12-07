@@ -1,7 +1,6 @@
 import { createContext, useContext } from "react";
-
-import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import type { FilePreviewItem, FilePreviewSource } from "./FilePreviewModal.types";
+import { filePreviewGallery } from "../../lib/filePreviewGallery";
 
 export const FilePreviewGallery = createContext<readonly FilePreviewItem[]>([]);
 
