@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off -- Git sync shells out and reads the baseline file.
+// @effect-diagnostics nodeBuiltinImport:off extendsNativeError:off -- CLI git sync, not an Effect failure.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -119,13 +119,7 @@ export function isDroppedUpstreamWorkflow(path: string): boolean {
 }
 
 export function upstreamFetchArgs(remote: string, ref: string): readonly string[] {
-  return [
-    "fetch",
-    "--no-tags",
-    "--no-write-fetch-head",
-    remote,
-    `${ref}:${T3_CODE_UPSTREAM_REF}`,
-  ];
+  return ["fetch", "--no-tags", "--no-write-fetch-head", remote, `${ref}:${T3_CODE_UPSTREAM_REF}`];
 }
 
 export function readBaseSha(root: string): string {
@@ -287,11 +281,7 @@ function unmergedPaths(root: string): readonly string[] {
   return [...paths].sort();
 }
 
-function takeResolvedEntries(
-  root: string,
-  tree: string,
-  conflicts: ReadonlySet<string>,
-): void {
+function takeResolvedEntries(root: string, tree: string, conflicts: ReadonlySet<string>): void {
   for (const file of unmergedPaths(root)) {
     if (conflicts.has(file)) continue;
     const present = git(root, ["cat-file", "-e", `${tree}:${file}`], true);
