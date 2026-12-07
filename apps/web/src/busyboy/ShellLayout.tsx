@@ -16,7 +16,6 @@ import {
   CommandId,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
-  IssueTrackerKind,
   ORCHESTRATION_V2_WS_METHODS,
   ProjectId,
   ScheduledTaskId,
@@ -25,8 +24,10 @@ import {
   type ScheduledTask,
 } from "@t3tools/contracts";
 import type { EnvironmentProject as ClientProject } from "@t3tools/client-runtime/state/shell";
-import { createMemoryTaskViewClient } from "@busyboy/taskview/client";
+import { needsYouCount } from "@busyboy/taskview";
 import { TaskViewProvider } from "@busyboy/taskview/react";
+
+import { createResilientTaskViewClient } from "./taskClient";
 import {
   MANAGER_GREETING,
   MANAGER_TAG,
@@ -75,7 +76,6 @@ import {
   useThreadShells,
   waitForProject,
 } from "../state/entities";
-import { issueEnvironment } from "../state/issues";
 import { issueTrackerEnvironment } from "../state/issueTrackers";
 import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { projectEnvironment } from "../state/projects";
@@ -297,7 +297,6 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   const startClone = useAtomCommand(sourceControlEnvironment.startProjectClone, {
     reportFailure: false,
   });
-  const createIssue = useAtomCommand(issueEnvironment.create, { reportFailure: false });
   const setTaskEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     label: "busyboy routine",
     reportFailure: false,
@@ -306,7 +305,6 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     createThread,
     startTurn,
     tagThread,
-    createIssue,
     setTaskEnabled,
     updateProject,
     archiveThreadCmd,
@@ -412,7 +410,6 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       createThread,
       startTurn,
       tagThread,
-      createIssue,
       setTaskEnabled,
       updateProject,
       archiveThreadCmd,
@@ -468,27 +465,25 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     });
   };
 
-  const taskClient = useState(() => createMemoryTaskViewClient())[0];
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the task client's create hook pointed at the live tududi issue command
+  const taskClient = useState(createResilientTaskViewClient)[0];
+  const [taskBadge, setTaskBadge] = useState<number | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the rail badge follows the task socket, which is outside React state
   useEffect(() => {
-    taskClient.setOnCreate((todo) => {
-      const project = projectsRef.current.find((item) => item.id === todo.projectId);
-      if (!project) return;
-      const key = projectKey(project.environmentId, project.id);
-      void commands.current.createIssue({
-        environmentId: project.environmentId,
-        input: {
-          projectId: project.id,
-          tracker: IssueTrackerKind.make("tududi"),
-          scope: prefsRef.current.tududiScope[key] ?? "all",
-          title: todo.title.slice(0, 1024),
-          body: "",
-          labels: [],
-          assignees: [],
-        },
+    let alive = true;
+    const load = () => {
+      void taskClient.listTodos({ kind: "smart", id: "all" }).then((todos) => {
+        if (!alive) return;
+        const count = needsYouCount(todos);
+        setTaskBadge(count > 0 ? count : null);
       });
-    });
-  });
+    };
+    load();
+    const stop = taskClient.subscribe(load);
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [taskClient]);
 
   const host: ShellHost = {
     pathname,
@@ -505,7 +500,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     folderChanges,
     preparing,
     prefs,
-    taskBadge: null,
+    taskBadge,
     navigate: go,
     openSearch: () => dispatchCommandPalette({ _tag: "SetOpen", open: true }),
     pickFolder: async () => (await createLocalApi().dialogs.pickFolder()) ?? null,
@@ -621,6 +616,11 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         environmentId: project.environmentId,
         input: { projectId: project.id, pinned: project.pinnedAt == null },
       });
+    },
+    openManagerThread: (threadId) => {
+      const thread = threadsRef.current.find((item) => item.id === threadId);
+      if (!thread) return;
+      go({ kind: "manager", projectId: thread.projectId });
     },
     openWorkerTool: (environment, thread, tool) => {
       const ref = scopeThreadRef(EnvironmentId.make(environment), ThreadId.make(thread));

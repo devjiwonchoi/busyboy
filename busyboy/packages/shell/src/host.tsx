@@ -55,6 +55,7 @@ export interface ShellHost {
   archiveProject(projectKey: string, archived: boolean): void;
   togglePin(projectKey: string): void;
   openWorkerTool(environmentId: string, threadId: string, tool: WorkerTool): void;
+  openManagerThread(threadId: string): void;
 }
 
 export type PrefsPatch = {

@@ -1,21 +1,25 @@
 import type { TaskViewClient } from "@busyboy/taskview";
-import { createContext, use } from "react";
+import { TaskViewProvider, useTaskViewClient as useProvidedTaskViewClient } from "@busyboy/taskview/react";
 import type { ReactNode } from "react";
 
 import { sharedMockTaskViewClient } from "./mockClient.ts";
 
-const TaskViewClientContext = createContext<TaskViewClient | null>(null);
+export const TaskViewClientProvider = TaskViewProvider;
 
-export function TaskViewClientProvider({
+export function useTaskViewClient(): TaskViewClient {
+  try {
+    return useProvidedTaskViewClient();
+  } catch {
+    return sharedMockTaskViewClient();
+  }
+}
+
+export function TaskViewClientBoundary({
   client,
   children,
 }: {
   readonly client: TaskViewClient;
   readonly children: ReactNode;
 }) {
-  return <TaskViewClientContext value={client}>{children}</TaskViewClientContext>;
-}
-
-export function useTaskViewClient(): TaskViewClient {
-  return use(TaskViewClientContext) ?? sharedMockTaskViewClient();
+  return <TaskViewProvider client={client}>{children}</TaskViewProvider>;
 }
