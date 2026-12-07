@@ -155,7 +155,6 @@ mkdirSync(dirname(path), { recursive: true });
 writeFileSync(path, `${JSON.stringify(next, null, 2)}\n`);
 chmodSync(path, 0o600);
 console.log(path);
-console.log(`webhookSecret=${next.webhookSecret}`);
 EOF
 }
 

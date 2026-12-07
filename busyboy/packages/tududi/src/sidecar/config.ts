@@ -6,6 +6,8 @@ export interface TududiSidecarConfig {
   readonly port: number;
   readonly databaseUrl: string | null;
   readonly origin: string;
+  /** T3 project folder to bind, when the owner named one. */
+  readonly project: string | null;
 }
 
 export interface TududiConfigFile {
@@ -81,6 +83,7 @@ export function resolveTududiConfig(
   const port = portOf(env.BUSYBOY_TUDUDI_PORT) ?? portOf(file?.port) ?? 3002;
   const databaseUrl =
     nonEmpty(env.BUSYBOY_TUDUDI_DATABASE_URL) ?? nonEmpty(file?.databaseUrl) ?? null;
+  const project = nonEmpty(env.BUSYBOY_PROJECT) ?? nonEmpty(file?.project) ?? null;
   const flagged = env.BUSYBOY_TUDUDI_ENABLED?.trim().toLowerCase();
   const enabled =
     flagged !== undefined && flagged.length > 0
@@ -95,6 +98,7 @@ export function resolveTududiConfig(
     port,
     databaseUrl,
     origin: `http://${host}:${port}`,
+    project,
   };
 }
 

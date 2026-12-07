@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetchInEffect:off globalDateInEffect:off globalTimersInEffect:off unknownInEffectCatch:off effectSucceedWithUndefined:off -- This owns an OS process: spawn, a log file, a health probe, and SIGTERM.
+// @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalFetchInEffect:off globalDateInEffect:off globalTimersInEffect:off unknownInEffectCatch:off effectSucceedWithUndefined:off effectFnOpportunity:off -- This owns an OS process: spawn, a log file, a health probe, and SIGTERM.
 /**
  * Runs the owner's unmodified tududi checkout beside the T3 server.
  * If port 3002 is already up, the server attaches and leaves that process alone.
@@ -10,6 +10,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -21,6 +22,9 @@ import {
   tududiConfigPath,
   type TududiSidecarConfig,
 } from "./config.ts";
+import { ensureTududiAccess as ensureAccess, prepareAccount } from "../provision/ensure.ts";
+import { markWorkflowsDefaulted, workflowsDefaultPending } from "../provision/workflows.ts";
+import type { ProvisionFetch } from "../provision/mint.ts";
 
 /**
  * The T3 server's base directory. The server sets this from `ServerConfig.baseDir`.
@@ -70,30 +74,77 @@ function loadConfig(home: string): TududiSidecarConfig {
   return resolveTududiConfig(process.env, text.length === 0 ? null : parseTududiConfigFile(text));
 }
 
-const manage = Effect.gen(function* () {
+export interface TududiReady {
+  readonly home: string;
+  readonly origin: string;
+  readonly dir: string;
+  readonly databaseUrl: string | null;
+  readonly project: string | null;
+}
+
+export interface TududiHooks {
+  /** Runs once tududi answers /api/health. */
+  readonly onReady?: (ready: TududiReady) => Effect.Effect<void>;
+}
+
+function runReady(hooks: TududiHooks | undefined, ready: TududiReady) {
+  return hooks?.onReady?.(ready) ?? Effect.void;
+}
+
+function readyFrom(home: string, config: TududiSidecarConfig): TududiReady {
+  return {
+    home,
+    origin: config.origin,
+    dir: config.dir ?? "",
+    databaseUrl: config.databaseUrl,
+    project: config.project,
+  };
+}
+
+const manage = Effect.fn("TududiSidecar.manage")(function* (hooks?: TududiHooks) {
   const home = yield* TududiHome;
   const config = loadConfig(home);
   if (!config.enabled || config.dir === null) {
     yield* Effect.logDebug("tududi sidecar is off");
     return;
   }
+  const ready = runReady(hooks, readyFrom(home, config));
   if (yield* healthy(config)) {
     yield* Effect.logInfo(
       `tududi is already listening on ${config.origin}; the server will not stop it`,
     );
+    yield* Effect.forkScoped(ready);
     return;
   }
-  const child = yield* spawnTududi(config, home);
+  const account = prepareAccount(home, config.dir);
+  const child = yield* spawnTududi(config, home, account);
   if (child === null) return;
   yield* Effect.addFinalizer(() => stopChild(child));
-  yield* Effect.forkScoped(waitUntilReady(child, config));
+  yield* Effect.forkScoped(waitUntilReady(child, config, ready));
 });
 
-export const layer = Layer.effectDiscard(manage);
+export const layer = Layer.effectDiscard(manage());
+
+/** Completed when tududi answers /api/health, so the server can connect the tracker. */
+export const tududiBecameReady: Deferred.Deferred<TududiReady> = Deferred.makeUnsafe();
+
+const fetchImpl: ProvisionFetch = (url, init) => fetch(url, init);
+
+export function ensureTududiAccess(input: {
+  readonly home: string;
+  readonly origin: string;
+  readonly tududiDir: string;
+  readonly databaseUrl: string | null;
+  readonly fetch?: ProvisionFetch;
+}): Promise<{ readonly token: string; readonly baseUrl: string; readonly email: string }> {
+  return ensureAccess({ ...input, fetch: input.fetch ?? fetchImpl });
+}
+
+export { markWorkflowsDefaulted, workflowsDefaultPending };
 
 /** Pin the home to the server's base directory instead of guessing from the environment. */
-export const layerFor = (home: string) =>
-  Layer.effectDiscard(manage.pipe(Effect.provideService(TududiHome, home)));
+export const layerFor = (home: string, hooks?: TududiHooks) =>
+  Layer.effectDiscard(manage(hooks).pipe(Effect.provideService(TududiHome, home)));
 
 function healthy(config: TududiSidecarConfig) {
   return Effect.promise(async () => {
@@ -110,7 +161,11 @@ function healthy(config: TududiSidecarConfig) {
   });
 }
 
-function spawnTududi(config: TududiSidecarConfig, home: string) {
+function spawnTududi(
+  config: TududiSidecarConfig,
+  home: string,
+  account: { readonly email: string; readonly password: string },
+) {
   const dir = config.dir;
   if (dir === null) return Effect.succeed(null);
   const backend = NodePath.join(dir, "backend");
@@ -125,7 +180,7 @@ function spawnTududi(config: TududiSidecarConfig, home: string) {
       const log = NodeFS.openSync(logPath, "a");
       const child = NodeChildProcess.spawn("sh", ["cmd/start.sh"], {
         cwd: backend,
-        env: childEnv(config, readEnvFile(NodePath.join(backend, ".env"))),
+        env: childEnv(config, readEnvFile(NodePath.join(backend, ".env")), account),
         stdio: ["ignore", log, log],
       });
       let closed = false;
@@ -149,6 +204,7 @@ function spawnTududi(config: TududiSidecarConfig, home: string) {
 function childEnv(
   config: TududiSidecarConfig,
   file: Readonly<Record<string, string>>,
+  account: { readonly email: string; readonly password: string },
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...file };
   env.NODE_ENV = "production";
@@ -161,6 +217,8 @@ function childEnv(
   env.COOKIE_SECURE = "false";
   env.CALDAV_ALLOW_PRIVATE_HOSTS ??= "true";
   if (config.databaseUrl !== null) env.DATABASE_URL = config.databaseUrl;
+  env.TUDUDI_USER_EMAIL = account.email;
+  env.TUDUDI_USER_PASSWORD = account.password;
   return env;
 }
 
@@ -191,7 +249,11 @@ function readEnvFile(path: string): Record<string, string> {
   return env;
 }
 
-function waitUntilReady(child: NodeChildProcess.ChildProcess, config: TududiSidecarConfig) {
+function waitUntilReady(
+  child: NodeChildProcess.ChildProcess,
+  config: TududiSidecarConfig,
+  ready: Effect.Effect<void>,
+) {
   const attempts = Math.ceil(READY_FOR_MS / 2_000);
   return Effect.gen(function* () {
     for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -203,6 +265,7 @@ function waitUntilReady(child: NodeChildProcess.ChildProcess, config: TududiSide
       }
       if (yield* healthy(config)) {
         yield* Effect.logInfo(`tududi is ready at ${config.origin}`);
+        yield* ready;
         return;
       }
       yield* Effect.sleep("2 seconds");

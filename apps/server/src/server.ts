@@ -20,7 +20,7 @@ import * as NodeHttp from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { EnvironmentHttpApi, type RepositoryIdentity } from "@t3tools/contracts";
+import { EnvironmentHttpApi, IssueTrackerKind, type RepositoryIdentity } from "@t3tools/contracts";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
@@ -142,6 +142,7 @@ import * as ServerOwnership from "./serverOwnership.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
 import * as ServerSettings from "./serverSettings.ts";
+import * as ProjectService from "./project/ProjectService.ts";
 import * as ManagedLimits from "./policy/managedLimits.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
@@ -927,6 +928,87 @@ const layerCommandReadiness = HttpRouter.middleware(
   { global: true },
 );
 
+const layerTududiConnect = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const config = yield* ServerConfig.ServerConfig;
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const connections = yield* IssueTrackerConnections.IssueTrackerConnections;
+    const projects = yield* ProjectService.ProjectService;
+    const home = config.baseDir;
+
+    yield* Effect.forkScoped(
+      Effect.gen(function* () {
+        yield* settings.ready;
+        if (!TududiSidecar.workflowsDefaultPending(home)) return;
+        const current = yield* settings.getSettings;
+        if (!current.workflowsEnabled) {
+          yield* settings.updateSettings({ workflowsEnabled: true });
+        }
+        TududiSidecar.markWorkflowsDefaulted(home);
+      }).pipe(Effect.catch((error) => Effect.logWarning(`busyboy workflows: ${error.message}`))),
+    );
+
+    yield* Effect.forkScoped(
+      Deferred.await(TududiSidecar.tududiBecameReady).pipe(
+        Effect.flatMap((ready) =>
+          Effect.tryPromise({
+            try: () =>
+              TududiSidecar.ensureTududiAccess({
+                home: ready.home,
+                origin: ready.origin,
+                tududiDir: ready.dir,
+                databaseUrl: ready.databaseUrl,
+              }),
+            catch: (cause) => busyboyFailure("tududi", cause),
+          }).pipe(
+            Effect.flatMap((access) =>
+              connections.connect({
+                tracker: IssueTrackerKind.make("tududi"),
+                token: access.token,
+                fields: { baseUrl: access.baseUrl },
+              }),
+            ),
+            Effect.tap(() => Effect.logInfo("busyboy connected the tududi issue tracker")),
+            Effect.flatMap(() => {
+              const projectRoot = ready.project;
+              if (projectRoot === null) return Effect.void;
+              return Effect.gen(function* () {
+                for (let attempt = 0; attempt < 15; attempt += 1) {
+                  const found = yield* projects.getByWorkspaceRoot(projectRoot);
+                  if (Option.isSome(found)) {
+                    yield* connections.bindProject({
+                      projectId: found.value.id,
+                      binding: {
+                        tracker: IssueTrackerKind.make("tududi"),
+                        scope: "all",
+                      },
+                    });
+                    yield* Effect.logInfo("busyboy bound the project to tududi");
+                    return;
+                  }
+                  yield* Effect.sleep("1 second");
+                }
+                yield* Effect.logInfo(
+                  "busyboy connected tududi; the project folder is not registered yet",
+                );
+              });
+            }),
+            Effect.asVoid,
+          ),
+        ),
+        Effect.catch((error) =>
+          Effect.logWarning(typeof error === "string" ? error : busyboyFailure("tududi", error)),
+        ),
+      ),
+    );
+  }),
+);
+
+function busyboyFailure(label: string, error: unknown): string {
+  const message = error instanceof Error ? error.message : "failed";
+  return message.includes("tt_") ? `busyboy ${label} failed` : `busyboy ${label}: ${message}`;
+}
+
 const layerMakeRoutes = Layer.mergeAll(
   Layer.mergeAll(
     HttpApiBuilder.layer(EnvironmentHttpApi).pipe(
@@ -954,6 +1036,8 @@ const layerMakeRoutes = Layer.mergeAll(
     PreviewTunnel.routeLayer,
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer,
+    // Turns workflows on once, and connects tududi after it answers /api/health.
+    layerTududiConnect,
     speechStreamRouteLayer,
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
   ),
@@ -1001,7 +1085,7 @@ const layerMakeRoutes = Layer.mergeAll(
   // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.
   Layer.provide(layerPullRequestService),
   Layer.provide(layerThreadIssueService),
-  Layer.provide(layerIssueService),
+  Layer.provide(layerIssueService.pipe(Layer.provideMerge(RuntimeLayer.layerProjectService))),
   // The same activity instance RunExecutionService reports to, by layer memoization.
   Layer.provide(
     ServerBrowser.layer.pipe(
@@ -1406,7 +1490,10 @@ const layerTududiSidecar = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     // Same directory the server is using, including a worktree's `.t3`.
-    return TududiSidecar.layerFor(config.baseDir);
+    return TududiSidecar.layerFor(config.baseDir, {
+      onReady: (ready) =>
+        Deferred.succeed(TududiSidecar.tududiBecameReady, ready).pipe(Effect.ignore),
+    });
   }),
 );
 

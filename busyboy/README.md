@@ -21,7 +21,7 @@ tududi itself is not modified. It stays a separate checkout and is reached over 
 
 ## Mac setup
 
-Homebrew `postgresql@16` is already running. Node 22 or newer is required by tududi. This repo's toolchain is newer; either is fine for the helper.
+Postgres, then `setup`, then launch the app. There is no token to create and nothing to paste into Settings.
 
 ```sh
 brew services start postgresql@16
@@ -39,7 +39,11 @@ export BUSYBOY_TUDUDI_DATABASE_URL="postgres://localhost:5432/tududi_dev"
 busyboy/scripts/tududi.sh setup
 ```
 
-`setup` builds the tududi frontend into `backend/dist` (gitignored), writes `backend/.env`, writes `<t3-home>/busyboy/tududi.json` (mode 600), and symlinks `busyboy/workflows/develop-todo.ts` into `<t3-home>/workflows/`.
+Then launch busyboy (`pnpm dev:desktop`, or the installed app). The server starts tududi, creates the local login if `backend/.env` does not already have `TUDUDI_USER_EMAIL` and `TUDUDI_USER_PASSWORD`, stores an API token under `<t3-home>/busyboy/credentials.json` (mode 600), and connects the issue tracker. Tududi tasks show on the project's Issues page. Workflows are turned on the first time. A later switch in Settings is left as you set it.
+
+`setup` builds the tududi frontend into `backend/dist` (gitignored), writes `backend/.env`, writes `<t3-home>/busyboy/tududi.json` (mode 600), and symlinks `busyboy/workflows/develop-todo.ts` into `<t3-home>/workflows/`. Node 22 or newer is required by tududi. This repo's toolchain is newer; either is fine for the helper.
+
+The folder in `BUSYBOY_PROJECT` has to be a T3 project. At startup the server waits a few seconds for that project, then binds Issues to all tududi tasks.
 
 ### T3 home
 
@@ -81,9 +85,7 @@ busyboy/scripts/tududi.sh status
 # {"status":"ok",...}
 ```
 
-Open `http://127.0.0.1:3002` in T3's Browser tab, create the account from `TUDUDI_USER_EMAIL` / `TUDUDI_USER_PASSWORD` if you added those to `backend/.env` before the first start, or register in the UI. Then Profile → API Keys. Create two `tt_` tokens: one for the issue tracker, one for agent MCP. Tududi shows each token once.
-
-If the T3 server should own the process, leave launchd off (otherwise the server attaches and will not stop the login agent). Put this in `<t3-home>/busyboy/tududi.json` (`setup` already writes it):
+Leave launchd off if the T3 server should own the process (otherwise the server attaches and will not stop the login agent). `setup` writes `<t3-home>/busyboy/tududi.json`:
 
 ```json
 {
@@ -95,7 +97,7 @@ If the T3 server should own the process, leave launchd off (otherwise the server
   "project": "/Users/you/code/busyboy",
   "allowedProjects": ["/Users/you/code/busyboy"],
   "url": "http://127.0.0.1:3002",
-  "webhookSecret": "from setup output"
+  "webhookSecret": "written by setup"
 }
 ```
 
@@ -103,31 +105,7 @@ Env overrides, if the process that launches T3 can see them: `BUSYBOY_TUDUDI_ENA
 
 Restart T3 after changing the json. With `enabled` and `dir` set, the server spawns tududi when `http://127.0.0.1:3002/api/health` is down, and leaves an existing listener alone.
 
-### Connect the tracker
-
-In T3, add the busyboy checkout as a project if it is not one already.
-
-Settings → Source control & issues → tududi:
-
-- API token: the first `tt_` token
-- tududi URL: `http://127.0.0.1:3002`
-
-Bind the project to **All tasks**, or to one tududi project. The Issues page then lists those tasks. A task URL looks like `http://127.0.0.1:3002/task/<uid>`.
-
-Settings → Labs → Workflows: on.
-
-Settings → Tools, for the agent MCP (second token). The header value can be `${BUSYBOY_TUDUDI_MCP_TOKEN}` if that variable is in the environment that launches T3, or a Secret entered in the form:
-
-```json
-{
-  "mcpServers": {
-    "tududi": {
-      "url": "http://127.0.0.1:3002/api/v1/mcp",
-      "headers": { "Authorization": "Bearer ${BUSYBOY_TUDUDI_MCP_TOKEN}" }
-    }
-  }
-}
-```
+A task URL looks like `http://127.0.0.1:3002/task/<uid>`. The Issues page lists every open task (`scope` `all`).
 
 ### Webhook
 
