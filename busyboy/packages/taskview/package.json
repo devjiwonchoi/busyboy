@@ -1,0 +1,25 @@
+{
+  "name": "@busyboy/taskview",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/devjiwonchoi/busyboy",
+    "directory": "busyboy/packages/taskview"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/contract.ts",
+      "import": "./src/contract.ts"
+    },
+    "./contract": {
+      "types": "./src/contract.ts",
+      "import": "./src/contract.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  }
+}

@@ -7,11 +7,13 @@ Re-apply them if a sync conflicts.
 | File                                            | Change                                                                                                                                                                        |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm-workspace.yaml`                           | workspace glob `busyboy/packages/*`                                                                                                                                           |
+| `knip.jsonc`                                    | `busyboy/packages/*` keeps package entry exports, so task view packages are not flagged before the server imports them                                                        |
+| `vite.config.ts`                                | formatter ignores `busyboy/packages/taskview/src/contract.ts` so the shared contract stays byte-for-byte                                                                      |
 | `apps/server/package.json`                      | dependency `@busyboy/tududi`                                                                                                                                                  |
 | `apps/server/src/issue/IssueTrackerRegistry.ts` | `STANDALONE_TRACKERS` entry for `tududi`                                                                                                                                      |
 | `apps/server/src/server.ts`                     | import `@busyboy/tududi/sidecar`, `Layer.provideMerge` it on `runServer`, and a second layer that turns workflows on once and connects the tududi tracker after `/api/health` |
 
-`pnpm-lock.yaml` changes because the workspace package was added. It is generated.
+`pnpm-lock.yaml` changes because workspace packages were added (`@busyboy/tududi`, `@busyboy/taskview`, `@busyboy/taskview-handoff`). It is generated.
 
 The sidecar layer is a no-op until `<baseDir>/busyboy/tududi.json` or `BUSYBOY_TUDUDI_DIR` names a tududi checkout. `baseDir` is the server's T3 home (`ServerConfig.baseDir`): `~/.t3`, or `<worktree>/.t3` when dev starts from a linked worktree. A normal T3 start does not spawn tududi.
 
