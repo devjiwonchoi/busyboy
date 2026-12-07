@@ -10,6 +10,11 @@ Re-apply them if a sync conflicts.
 | `apps/server/package.json`                      | dependency `@busyboy/tududi`                                                                                                                                                  |
 | `apps/server/src/issue/IssueTrackerRegistry.ts` | `STANDALONE_TRACKERS` entry for `tududi`                                                                                                                                      |
 | `apps/server/src/server.ts`                     | import `@busyboy/tududi/sidecar`, `Layer.provideMerge` it on `runServer`, and a second layer that turns workflows on once and connects the tududi tracker after `/api/health` |
+| `apps/web/package.json`                         | dependency `@busyboy/taskview-ui`                                                                                                                                             |
+| `apps/web/src/index.css`                        | `@source` so Tailwind keeps classes from `busyboy/packages/taskview-ui`                                                                                                       |
+| `apps/web/src/routes/tasks.tsx`                 | `/tasks` renders `@busyboy/taskview-ui`                                                                                                                                       |
+| `apps/web/src/routeTree.gen.ts`                 | generated registration for `/tasks`                                                                                                                                           |
+| `vite.config.ts`                                | formatter ignores `busyboy/packages/taskview/src/contract.ts` so the shared contract stays byte-for-byte                                                                      |
 
 `pnpm-lock.yaml` changes because the workspace package was added. It is generated.
 

@@ -1,0 +1,266 @@
+import type { Todo, TodoPatch, TodoPriority, TodoProject } from "@busyboy/taskview";
+import { Calendar, Check, ChevronRight, MoreHorizontal, X } from "lucide-react";
+import { useState } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+
+import { agentStatusLine, dueLabel, priorityLabel, projectColor } from "./labels.ts";
+import { MenuFrame } from "./Menus.tsx";
+import { PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
+
+const PRIORITIES: readonly TodoPriority[] = ["high", "medium", "low", "none"];
+
+export function DetailPanel({
+  todo,
+  projects,
+  today,
+  onClose,
+  onToggle,
+  onUpdate,
+  onHandOff,
+  onOpenManagerThread,
+  onRequestSpecChanges,
+  onConfirmSpec,
+}: {
+  readonly todo: Todo;
+  readonly projects: readonly TodoProject[];
+  readonly today: string;
+  readonly onClose: () => void;
+  readonly onToggle: (completed: boolean) => void;
+  readonly onUpdate: (patch: TodoPatch) => void;
+  readonly onHandOff: () => Promise<void>;
+  readonly onOpenManagerThread?: ((threadId: string) => void) | undefined;
+  readonly onRequestSpecChanges?: ((todoId: string) => void) | undefined;
+  readonly onConfirmSpec?: ((todoId: string) => void) | undefined;
+}) {
+  const project = projects.find((item) => item.id === todo.projectId) ?? null;
+  const [handingOff, setHandingOff] = useState(false);
+  return (
+    <aside className="flex w-[380px] shrink-0 flex-col border-l border-border bg-background">
+      <div className="flex items-center justify-end gap-1 px-3 pt-3">
+        <DetailMenu todo={todo} onUpdate={onUpdate} onToggle={() => onToggle(!todo.completed)} />
+        <button
+          type="button"
+          aria-label="닫기"
+          onClick={onClose}
+          className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+      <div className="flex items-start gap-3 px-4 pt-1">
+        <PriorityCheckbox
+          priority={todo.priority}
+          completed={todo.completed}
+          label={`${todo.title} 완료`}
+          onToggle={() => onToggle(!todo.completed)}
+        />
+        <input
+          key={`${todo.id}:${todo.updatedAt}:title`}
+          defaultValue={todo.title}
+          aria-label="제목"
+          onBlur={(event) => {
+            const title = event.currentTarget.value.trim();
+            if (title.length === 0) {
+              event.currentTarget.value = todo.title;
+              return;
+            }
+            if (title !== todo.title) onUpdate({ title });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+          className="w-full bg-transparent text-xl font-semibold text-foreground outline-none"
+        />
+      </div>
+      <div className="mt-4 space-y-2 px-4 text-sm">
+        <div className="flex items-center gap-2">
+          <Calendar className="size-4 text-muted-foreground" />
+          <span>{dueLabel(todo.dueDate, today) ?? "날짜 없음"}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <ProjectSwatch color={projectColor(projects, todo.projectId)} />
+          <span>{project?.name ?? "프로젝트 없음"}</span>
+        </div>
+      </div>
+      <textarea
+        key={`${todo.id}:${todo.updatedAt}:note`}
+        defaultValue={todo.note}
+        aria-label="메모"
+        placeholder="메모"
+        onBlur={(event) => {
+          if (event.currentTarget.value !== todo.note)
+            onUpdate({ note: event.currentTarget.value });
+        }}
+        className="mt-4 min-h-28 w-full resize-none bg-transparent px-4 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+      />
+      <AgentSection
+        key={`${todo.id}:${todo.managerThreadId ?? ""}`}
+        todo={todo}
+        projectName={project?.name ?? null}
+      />
+      <div className="mt-auto flex items-center justify-end gap-2 px-4 pt-4 pb-4">
+        <AgentActions
+          todo={todo}
+          pending={handingOff}
+          onHandOff={() => {
+            setHandingOff(true);
+            void onHandOff().finally(() => setHandingOff(false));
+          }}
+          onOpenManagerThread={onOpenManagerThread}
+          onRequestSpecChanges={onRequestSpecChanges}
+          onConfirmSpec={onConfirmSpec}
+        />
+      </div>
+    </aside>
+  );
+}
+
+function DetailMenu({
+  todo,
+  onUpdate,
+  onToggle,
+}: {
+  readonly todo: Todo;
+  readonly onUpdate: (patch: TodoPatch) => void;
+  readonly onToggle: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <MenuFrame
+      label="더보기"
+      open={open}
+      onOpenChange={setOpen}
+      icon={<MoreHorizontal className="size-4" />}
+    >
+      {PRIORITIES.map((priority) => (
+        <button
+          key={priority}
+          type="button"
+          role="menuitemradio"
+          aria-checked={todo.priority === priority}
+          onClick={() => {
+            onUpdate({ priority });
+            setOpen(false);
+          }}
+          className={`flex w-full items-center justify-between gap-6 rounded-lg px-3 py-1.5 text-left ${todo.priority === priority ? "text-primary" : "hover:bg-accent"}`}
+        >
+          <span>{priorityLabel(priority)}</span>
+          {todo.priority === priority ? <Check className="size-4" /> : <span className="size-4" />}
+        </button>
+      ))}
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onToggle();
+          setOpen(false);
+        }}
+        className="mt-1 flex w-full rounded-lg border-t border-border px-3 py-2 text-left hover:bg-accent"
+      >
+        {todo.completed ? "완료 해제" : "완료로 표시"}
+      </button>
+    </MenuFrame>
+  );
+}
+
+function AgentSection({
+  todo,
+  projectName,
+}: {
+  readonly todo: Todo;
+  readonly projectName: string | null;
+}) {
+  const handedOff = todo.managerThreadId !== null;
+  const [open, setOpen] = useState(handedOff);
+  const status = agentStatusLine(todo, projectName);
+  return (
+    <section className="mx-4 mt-2 border-t border-border pt-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-center gap-2 text-left text-sm"
+      >
+        <ChevronRight className={`size-3.5 text-muted-foreground ${open ? "rotate-90" : ""}`} />
+        <span>에이전트</span>
+        {handedOff ? (
+          <span className="ml-auto text-xs text-muted-foreground">
+            {projectName ?? "받은 할 일"} 매니저
+          </span>
+        ) : null}
+      </button>
+      {open && status ? <p className="mt-2 text-sm text-foreground/90">{status}</p> : null}
+    </section>
+  );
+}
+
+function AgentActions({
+  todo,
+  pending,
+  onHandOff,
+  onOpenManagerThread,
+  onRequestSpecChanges,
+  onConfirmSpec,
+}: {
+  readonly todo: Todo;
+  readonly pending: boolean;
+  readonly onHandOff: () => void;
+  readonly onOpenManagerThread?: ((threadId: string) => void) | undefined;
+  readonly onRequestSpecChanges?: ((todoId: string) => void) | undefined;
+  readonly onConfirmSpec?: ((todoId: string) => void) | undefined;
+}) {
+  if (todo.managerThreadId === null) {
+    return (
+      <PrimaryButton disabled={pending} onClick={onHandOff}>
+        에이전트에게 넘기기
+      </PrimaryButton>
+    );
+  }
+  if (todo.agentState === "needs-you" && todo.prUrl === null) {
+    return (
+      <>
+        <QuietButton onClick={() => onRequestSpecChanges?.(todo.id)}>수정 요청</QuietButton>
+        <PrimaryButton onClick={() => onConfirmSpec?.(todo.id)}>스펙 확정</PrimaryButton>
+      </>
+    );
+  }
+  return (
+    <PrimaryButton
+      onClick={() => {
+        if (todo.managerThreadId) onOpenManagerThread?.(todo.managerThreadId);
+      }}
+    >
+      매니저 대화에서 보기
+    </PrimaryButton>
+  );
+}
+
+function PrimaryButton({
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { readonly children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+    >
+      {children}
+    </button>
+  );
+}
+
+function QuietButton({
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { readonly children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className="rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+    >
+      {children}
+    </button>
+  );
+}

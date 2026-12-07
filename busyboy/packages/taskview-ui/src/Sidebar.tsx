@@ -1,0 +1,101 @@
+import { needsYouCount, todoInList } from "@busyboy/taskview";
+import type { ListRef, Todo, TodoProject } from "@busyboy/taskview";
+
+import { listLabel, projectColor } from "./labels.ts";
+import { ProjectSwatch } from "./marks.tsx";
+
+const SMART_LISTS: readonly ListRef[] = [
+  { kind: "smart", id: "all" },
+  { kind: "smart", id: "today" },
+];
+
+export function TaskSidebar({
+  projects,
+  todos,
+  today,
+  list,
+  onSelect,
+}: {
+  readonly projects: readonly TodoProject[];
+  readonly todos: readonly Todo[];
+  readonly today: string;
+  readonly list: ListRef;
+  readonly onSelect: (list: ListRef) => void;
+}) {
+  return (
+    <nav
+      aria-label="할 일 목록"
+      className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 py-3"
+    >
+      {SMART_LISTS.map((item) => (
+        <ListRow
+          key={item.id}
+          label={listLabel(item, projects)}
+          active={sameList(item, list)}
+          attention={needsAttention(todos, item, today)}
+          onSelect={() => onSelect(item)}
+        />
+      ))}
+      <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">프로젝트</p>
+      {projects.map((project) => {
+        const item: ListRef = { kind: "project", id: project.id };
+        return (
+          <ListRow
+            key={project.id}
+            label={project.name}
+            count={project.openCount}
+            color={projectColor(projects, project.id)}
+            active={sameList(item, list)}
+            attention={needsAttention(todos, item, today)}
+            onSelect={() => onSelect(item)}
+          />
+        );
+      })}
+    </nav>
+  );
+}
+
+function ListRow({
+  label,
+  active,
+  attention,
+  count,
+  color,
+  onSelect,
+}: {
+  readonly label: string;
+  readonly active: boolean;
+  readonly attention: boolean;
+  readonly count?: number;
+  readonly color?: string;
+  readonly onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={active ? "page" : undefined}
+      onClick={onSelect}
+      className={`flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm ${active ? "bg-accent text-foreground" : "text-foreground/85 hover:bg-accent/70"}`}
+    >
+      {color ? <ProjectSwatch color={color} /> : null}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="flex items-center gap-2">
+        {attention ? (
+          <span aria-label="확인 필요" className="size-1.5 rounded-full bg-yellow-400" />
+        ) : null}
+        {count !== undefined ? (
+          <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+        ) : null}
+      </span>
+    </button>
+  );
+}
+
+function sameList(left: ListRef, right: ListRef): boolean {
+  return left.kind === right.kind && left.id === right.id;
+}
+
+function needsAttention(todos: readonly Todo[], list: ListRef, today: string): boolean {
+  if (today.length === 0) return false;
+  return needsYouCount(todos.filter((todo) => todoInList(todo, list, today))) > 0;
+}
