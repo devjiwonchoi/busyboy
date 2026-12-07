@@ -1,3 +1,4 @@
+import * as TududiSidecar from "@busyboy/tududi/sidecar";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as DatabaseMigrationProgress from "./persistence/DatabaseMigrationProgress.ts";
 import type { RelayManagedEndpointRuntimeConfig } from "@t3tools/contracts/relay";
@@ -1405,5 +1406,7 @@ export const runServer = Layer.launch(
   // For the layers above whose spawner requirement is not met by one of them.
   layerMakeServer.pipe(
     Layer.provide(ProcessLauncher.layerServer.pipe(Layer.provide(layerSpawner))),
+    // No-op until ~/.t3/busyboy/tududi.json or BUSYBOY_TUDUDI_DIR names a checkout.
+    Layer.provideMerge(TududiSidecar.layer),
   ),
 );

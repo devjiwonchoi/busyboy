@@ -1,0 +1,154 @@
+# busyboy × tududi
+
+v1 turns a tududi task into an agent task inside this T3 Code fork.
+
+A person dumps a todo in tududi. busyboy drafts a spec, waits for a confirm, then one agent works in a worktree and opens a pull request. A person reviews and merges. busyboy marks the tududi task done.
+
+tududi itself is not modified. It stays a separate checkout and is reached over its REST API, env, and MCP.
+
+## Decisions
+
+1. **Trigger.** Webhook and manual start. A task needs the `agent` tag. Polling with `issues.opened` is not wired in v1. The webhook workflow dedupes on `X-Tududi-Delivery`.
+2. **Spec storage.** The confirmed spec is a tududi comment containing a `<!-- busyboy:spec -->` block, plus the workflow journal. No GitHub issue is filed. Workflows cannot rewrite an issue body, so the note is not the store.
+3. **Agent.** No provider or model is pinned. Drafting uses plan mode. Implementation uses a worktree. Both use the T3 project's default agent.
+4. **Concurrency.** One implementing agent: `within("builders", { limit: 1 })`.
+5. **Repos.** `project` in `~/.t3/busyboy/tududi.json` (default: this checkout). A spec's project must be that path, or another path in `allowedProjects`, and its `origin` must be `github.com/devjiwonchoi/...`.
+6. **tududi sync.** No `sync-tududi.ts` in v1. Update the checkout with `git pull --ff-only`, then rebuild.
+7. **Sidecar.** The T3 server starts tududi when configured, attaches if port 3002 is already up, and stops only a process it spawned. Postgres stays the Homebrew service.
+8. **Ports and webhooks.** The server's default port is 3773. The desktop app can pick another. Workflow hooks are local HTTP routes, so a webhook URL on `127.0.0.1` does not need T3 Connect. tududi must be started with `CALDAV_ALLOW_PRIVATE_HOSTS=true` or it will refuse that URL.
+9. **Cookies.** Local HTTP needs `COOKIE_SECURE=false`. The helper and the sidecar set it. Do not put tududi on a public interface.
+10. **Merge.** The workflow never merges. A person merges. If the pull request is closed, the task is cancelled.
+
+## Mac setup
+
+Homebrew `postgresql@16` is already running. Node 22 or newer is required by tududi. This repo's toolchain is newer; either is fine for the helper.
+
+```sh
+brew services start postgresql@16
+createdb tududi_dev
+psql tududi_dev -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm;'
+
+git clone https://github.com/chrisvel/tududi.git "$HOME/code/tududi"
+cd "$HOME/code/tududi"
+git checkout v2.1.6
+
+# from the busyboy checkout
+export BUSYBOY_TUDUDI_DIR="$HOME/code/tududi"
+export BUSYBOY_PROJECT="$HOME/code/busyboy"
+export BUSYBOY_TUDUDI_DATABASE_URL="postgres://localhost:5432/tududi_dev"
+busyboy/scripts/tududi.sh setup
+```
+
+`setup` builds the tududi frontend into `backend/dist` (gitignored), writes `backend/.env`, writes `~/.t3/busyboy/tududi.json` (mode 600), and symlinks `busyboy/workflows/develop-todo.ts` into `~/.t3/workflows/`.
+
+If the local Postgres role needs a password, put it in `BUSYBOY_TUDUDI_DATABASE_URL` before `setup`. `backend/.env` keeps a `DATABASE_URL` only when that line is not already there.
+
+### Run tududi
+
+Either let the T3 server spawn it, or run it yourself.
+
+Foreground, one port, no webpack dev server:
+
+```sh
+busyboy/scripts/tududi.sh start
+```
+
+Or install a login agent (macOS). It runs the same command at login and restarts it. Postgres is left running.
+
+```sh
+busyboy/scripts/tududi.sh launchd
+```
+
+Check:
+
+```sh
+busyboy/scripts/tududi.sh status
+# {"status":"ok",...}
+```
+
+Open `http://127.0.0.1:3002` in T3's Browser tab, create the account from `TUDUDI_USER_EMAIL` / `TUDUDI_USER_PASSWORD` if you added those to `backend/.env` before the first start, or register in the UI. Then Profile → API Keys. Create two `tt_` tokens: one for the issue tracker, one for agent MCP. Tududi shows each token once.
+
+If the T3 server should own the process, leave launchd off (otherwise the server attaches and will not stop the login agent). Put this in `~/.t3/busyboy/tududi.json` (`setup` already writes it):
+
+```json
+{
+  "enabled": true,
+  "dir": "/Users/you/code/tududi",
+  "host": "127.0.0.1",
+  "port": 3002,
+  "databaseUrl": "postgres://localhost:5432/tududi_dev",
+  "project": "/Users/you/code/busyboy",
+  "allowedProjects": ["/Users/you/code/busyboy"],
+  "url": "http://127.0.0.1:3002",
+  "webhookSecret": "from setup output"
+}
+```
+
+Env overrides, if the process that launches T3 can see them: `BUSYBOY_TUDUDI_ENABLED`, `BUSYBOY_TUDUDI_DIR`, `BUSYBOY_TUDUDI_HOST`, `BUSYBOY_TUDUDI_PORT`, `BUSYBOY_TUDUDI_DATABASE_URL`, `BUSYBOY_PROJECT`, `BUSYBOY_ALLOWED_PROJECTS`, `BUSYBOY_TUDUDI_URL`, `BUSYBOY_TUDUDI_WEBHOOK_SECRET`.
+
+Restart T3 after changing the json. With `enabled` and `dir` set, the server spawns tududi when `http://127.0.0.1:3002/api/health` is down, and leaves an existing listener alone.
+
+### Connect the tracker
+
+In T3, add the busyboy checkout as a project if it is not one already.
+
+Settings → Source control & issues → tududi:
+
+- API token: the first `tt_` token
+- tududi URL: `http://127.0.0.1:3002`
+
+Bind the project to **All tasks**, or to one tududi project. The Issues page then lists those tasks. A task URL looks like `http://127.0.0.1:3002/task/<uid>`.
+
+Settings → Labs → Workflows: on.
+
+Settings → Tools, for the agent MCP (second token). The header value can be `${BUSYBOY_TUDUDI_MCP_TOKEN}` if that variable is in the environment that launches T3, or a Secret entered in the form:
+
+```json
+{
+  "mcpServers": {
+    "tududi": {
+      "url": "http://127.0.0.1:3002/api/v1/mcp",
+      "headers": { "Authorization": "Bearer ${BUSYBOY_TUDUDI_MCP_TOKEN}" }
+    }
+  }
+}
+```
+
+### Webhook
+
+In tududi, Settings → Webhooks, subscribe to `task.created` and `task.updated`.
+
+```sh
+t3 workflow hooks
+```
+
+Use the printed path for `develop-todo-webhook` / `tududi`. The URL is `http://127.0.0.1:<t3 port><path>`. The T3 port is 3773 unless the desktop app chose another; the hook line shows the path, and the server log shows the port.
+
+Secret: `webhookSecret` from `~/.t3/busyboy/tududi.json`.
+
+`start.sh` must see `CALDAV_ALLOW_PRIVATE_HOSTS=true` or tududi will not post to loopback. `setup` writes that into `backend/.env`.
+
+### Run one todo
+
+In tududi, add a task whose tag is `agent` (Inbox: `fix the login bug #agent +busyboy`). The webhook starts `develop-todo`. Or start it yourself:
+
+```sh
+t3 workflow start develop-todo --input '{"uid":"<task uid>"}' --key 'tududi/<task uid>/'
+```
+
+The run asks **스펙 확정** (확정 / 수정 / 버림), then one agent opens a pull request. It asks **PR 리뷰** (승인 대기 / 고쳐줘 / 버림). Merge the pull request yourself. The run then sets the task to Done.
+
+The run key `tududi/<uid>/` is one run per task. A later webhook for that task returns the same run.
+
+## Updating tududi
+
+```sh
+cd "$HOME/code/tududi"
+pg_dump tududi_dev > "$HOME/Backups/tududi/tududi_dev-$(date +%F).sql"
+git pull --ff-only
+export BUSYBOY_TUDUDI_DIR="$HOME/code/tududi"
+busyboy/scripts/tududi.sh build
+# restart the sidecar or: busyboy/scripts/tududi.sh start
+```
+
+`start.sh` runs migrations. Do not run `npm run db:init`.
