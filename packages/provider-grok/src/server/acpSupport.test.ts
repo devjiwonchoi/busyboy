@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as EffectAcpErrors from "effect-acp/errors";
+
 import * as Effect from "effect/Effect";
+import * as EffectAcpErrors from "effect-acp/errors";
 
 import { applyGrokAcpModelSelection, grokAcpSpawnArgs } from "./acpSupport.ts";
 

@@ -1,4 +1,6 @@
-import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
+import { T, Var, useGT } from "gt-react";
+import type { ToolCallDiffTarget } from "../../diffPanelStore";
+import type { EnvironmentId, OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import {
   isJsonToolText,
   toolCallLines,
@@ -7,26 +9,24 @@ import {
   turnItemOutputImages,
   turnItemOutputText,
 } from "@t3tools/client-runtime/work-log/item-detail";
-import type { EnvironmentId, OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { isJavaScriptReplTool } from "@t3tools/shared/toolActivity";
-import { T, Var, useGT } from "gt-react";
 import { ExternalLinkIcon } from "lucide-react";
 import { memo, type ReactNode, Suspense, use } from "react";
 
-import type { ToolCallDiffTarget } from "../../diffPanelStore";
-import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import { useRenderedAppearance } from "../../hooks/useTheme";
+import { cn } from "../../lib/utils";
 import { resolveDiffThemeName } from "../../lib/diffRendering";
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
-import { cn } from "../../lib/utils";
 import { useTurnItemDetail } from "../../state/queries";
-import ChatMarkdown from "../ChatMarkdown";
-import { RenderErrorBoundary } from "../RenderErrorBoundary";
+import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import { Button } from "../ui/button";
+import ChatMarkdown from "../ChatMarkdown";
 import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
+import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
-import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { resolveExternalWebLinkHref } from "./externalLinkContextMenu";
+import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 import { useInitialOutputReady, type TurnItemSource } from "./timelineRowContext";
 

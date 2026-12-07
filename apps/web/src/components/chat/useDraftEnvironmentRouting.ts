@@ -1,17 +1,10 @@
-import {
-  scopedThreadKey,
-  scopeProjectRef,
-  scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
+import { msg, useGT } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import {
-  deriveLogicalProjectKeyFromSettings,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { m } from "~/i18n/messages";
+import { useLoadBalancedEnvironment } from "../../hooks/useLoadBalancedEnvironment";
+import { useLogicalProjectEnvironments } from "../../hooks/useLogicalProjectEnvironments";
+import { useScratchProject } from "../../hooks/useScratchProject";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   type EnvironmentId,
   type ProviderDriverKind,
@@ -19,29 +12,34 @@ import {
   resolveProjectProviderInstanceEnabled,
   type ThreadContextRecord,
 } from "@t3tools/contracts";
+import {
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { isTriagePrompt, replaceTriagePlaybookLink } from "@t3tools/shared/triagePrompt";
-import { msg, useGT } from "gt-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-
-import { m } from "~/i18n/messages";
-
+import { stackedThreadToast, toastManager } from "../ui/toast";
+import {
+  deriveLogicalProjectKeyFromSettings,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
 import { useComposerDraftStore, DraftId } from "../../composerDraftStore";
-import type { DraftSessionState } from "../../composerDraftStore";
-import { currentClientMetadata } from "../../connection/platform";
-import { useLoadBalancedEnvironment } from "../../hooks/useLoadBalancedEnvironment";
-import { useLogicalProjectEnvironments } from "../../hooks/useLogicalProjectEnvironments";
-import { useScratchProject } from "../../hooks/useScratchProject";
-import { useStableCallback } from "../../hooks/useStableCallback";
-import { seedDraftModelSelection } from "../../lib/seedDraftModelSelection";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { useProjects } from "../../state/entities";
 import { type EnvironmentPresentation, useEnvironmentProviders } from "../../state/environments";
+import { currentClientMetadata } from "../../connection/platform";
+import { useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { stackedThreadToast, toastManager } from "../ui/toast";
-import { draftFanoutSelectionsAtom } from "./chatViewSend";
+import type { DraftSessionState } from "../../composerDraftStore";
 import { loadBalancingSendWarning } from "./composerSend.logic";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { seedDraftModelSelection } from "../../lib/seedDraftModelSelection";
+import { draftFanoutSelectionsAtom } from "./chatViewSend";
 
 interface DraftEnvironmentRoutingInput {
   readonly draftId: DraftId | null;

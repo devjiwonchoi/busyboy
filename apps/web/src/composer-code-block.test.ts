@@ -1,8 +1,7 @@
+import { describe, expect, it } from "vite-plus/test";
 import { Editor, Node } from "@tiptap/core";
 import { newlineInCode } from "@tiptap/pm/commands";
 import { TextSelection } from "@tiptap/pm/state";
-import StarterKit from "@tiptap/starter-kit";
-import { describe, expect, it } from "vite-plus/test";
 
 import {
   indentCodeBlock,
@@ -11,6 +10,8 @@ import {
   exitCodeBlockOnTrailingBlankLines,
   indentedNewlineInCodeBlock,
 } from "./composer-code-block";
+import StarterKit from "@tiptap/starter-kit";
+
 import {
   ComposerCodeBlockExtension,
   ComposerListExtensions,

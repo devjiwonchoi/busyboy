@@ -1,8 +1,9 @@
-import type { NavigationState, PartialState } from "@react-navigation/native";
 import type { EnvironmentId } from "@t3tools/contracts";
+import type { NavigationState, PartialState } from "@react-navigation/native";
 import { Atom } from "effect/reactivity";
 
 import { findLinkedRoute } from "../../lib/appLinking";
+
 import { appAtomRegistry } from "../../state/atom-registry";
 import { hasScheduledTaskDraftChanges, type ScheduledTaskDraft } from "./scheduledTaskDraft";
 

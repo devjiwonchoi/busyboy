@@ -1,6 +1,6 @@
-import { projectCloneProgressSummary } from "@t3tools/client-runtime/contract-labels";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { useParams } from "@tanstack/react-router";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -12,14 +12,13 @@ import {
   type ProjectCloneSnapshot,
   type ProjectId,
 } from "@t3tools/contracts";
-import { useParams } from "@tanstack/react-router";
-import { msg } from "gt-react";
+import { projectCloneProgressSummary } from "@t3tools/client-runtime/contract-labels";
 import { useEffect, useRef } from "react";
+import { msg } from "gt-react";
 
-import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { m } from "../i18n/messages";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useRemoveClonedProject } from "../hooks/useRemoveClonedProject";
-import { m } from "../i18n/messages";
 import { useEnvironments } from "../state/environments";
 import {
   isProjectCloneToastSilenced,
@@ -28,6 +27,7 @@ import {
 } from "../state/projectClones";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
+import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { toastManager } from "./ui/toast";
 import { stackedThreadToast } from "./ui/toastHelpers";
 

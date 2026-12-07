@@ -3,7 +3,6 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 vi.mock("electron", () => ({
@@ -14,8 +13,8 @@ vi.mock("electron", () => ({
     }),
   },
 }));
-import { captureLinuxWindow, getLinuxCaptureSupport } from "./LinuxSnapShot.ts";
 import { captureNiriWindow, checkNiriCaptureSupport, niriSocketPath } from "./NiriSnapShot.ts";
+import { captureLinuxWindow, getLinuxCaptureSupport } from "./LinuxSnapShot.ts";
 
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
 const window = {

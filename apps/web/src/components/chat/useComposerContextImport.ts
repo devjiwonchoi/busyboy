@@ -1,22 +1,29 @@
+import { msg } from "gt-react";
+import { m } from "~/i18n/messages";
 import {
   ConnectionBlockedError,
   ConnectionTransientError,
 } from "@t3tools/client-runtime/connection";
 import { EnvironmentRpcUnavailableError } from "@t3tools/client-runtime/rpc";
+import * as Cause from "effect/Cause";
+import * as Schema from "effect/Schema";
+import type { RefObject } from "react";
+import type { ChatComposerProps } from "./ChatComposer";
 import {
   type ComposerContextClipboardFragment,
   type ComposerContextRecord,
   type EnvironmentId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
 } from "@t3tools/contracts";
-import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
-import * as Cause from "effect/Cause";
-import * as Schema from "effect/Schema";
-import { msg } from "gt-react";
-import type { RefObject } from "react";
-
-import { resolveAssetUrl } from "~/assets/assetUrls";
-import { m } from "~/i18n/messages";
+import {
+  type ComposerFileAttachment,
+  type ComposerImageAttachment,
+  type DraftId,
+  composerFileMatchesReattachMarker,
+  composerFileNeedsReattach,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
+import { type PendingUserInput } from "../../session-logic";
 import {
   asKnownContextRecord,
   composerContextImportLookupIds,
@@ -31,35 +38,26 @@ import {
   terminalContextRecord,
   terminalContextReference,
 } from "~/lib/composerContextRecords";
-import { copiedComposerAttachmentFile } from "~/lib/copiedComposerAttachments";
-import { randomUUID } from "~/lib/utils";
 import { assetEnvironment } from "~/state/assets";
-import { orchestrationEnvironment } from "~/state/orchestration";
-import { readPreparedConnection } from "~/state/session";
-import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
-
-import {
-  type ComposerFileAttachment,
-  type ComposerImageAttachment,
-  type DraftId,
-  composerFileMatchesReattachMarker,
-  composerFileNeedsReattach,
-  useComposerDraftStore,
-} from "../../composerDraftStore";
-import { useStableCallback } from "../../hooks/useStableCallback";
+import { copiedComposerAttachmentFile } from "~/lib/copiedComposerAttachments";
+import { countQuestionAttachments, questionAttachmentDraftId } from "../../questionAttachments";
 import { collectInlineContextIds } from "../../lib/composerContextReferences";
 import { elementContextToPreviewAnnotation } from "../../lib/elementContext";
-import { countQuestionAttachments, questionAttachmentDraftId } from "../../questionAttachments";
-import { type PendingUserInput } from "../../session-logic";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { orchestrationEnvironment } from "~/state/orchestration";
+import { pendingDraftWork } from "./pendingDraftWork";
+import { readComposerImageBytes } from "./composerAttachmentFiles";
+import { randomUUID } from "~/lib/utils";
+import { readPreparedConnection } from "~/state/session";
+import { resolveAssetUrl } from "~/assets/assetUrls";
+import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
+import { toastManager } from "../ui/toast";
 import {
   type ComposerDraftContextRecords,
   uploadedContextRecordFromDraft,
 } from "../composerContextPresentation";
-import { toastManager } from "../ui/toast";
-import type { ChatComposerProps } from "./ChatComposer";
-import { readComposerImageBytes } from "./composerAttachmentFiles";
-import { pendingDraftWork } from "./pendingDraftWork";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { countPreparingComposerImages } from "./preparingComposerImages";
 
 const isUnreachable = Schema.is(

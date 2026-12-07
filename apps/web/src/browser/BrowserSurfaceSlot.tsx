@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
-import { observeResize } from "../lib/observeResize";
 import { acquireBrowserSurface } from "./browserSurfaceStore";
+import { observeResize } from "../lib/observeResize";
 
 export function BrowserSurfaceSlot(props: {
   readonly tabId: string;

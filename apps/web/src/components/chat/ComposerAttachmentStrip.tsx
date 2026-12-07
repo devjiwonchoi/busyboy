@@ -1,4 +1,3 @@
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import type {
   ChatAttachment,
   ChatFileAttachment,
@@ -6,12 +5,10 @@ import type {
   ScopedThreadRef,
   SnapShotSource,
 } from "@t3tools/contracts";
+import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { T, useGT, useMessages } from "gt-react";
 import { CircleAlertIcon, ImageIcon, PaperclipIcon, PlayIcon, XIcon } from "lucide-react";
 import { type ComponentProps, useLayoutEffect, useRef } from "react";
-
-import { RefreshIcon } from "~/components/ui/refresh-icon";
-import { cn } from "~/lib/utils";
 
 import {
   type ComposerFileAttachment,
@@ -19,12 +16,12 @@ import {
   type DraftId,
   composerFileNeedsReattach,
 } from "../../composerDraftStore";
-import { useAttachmentUploadProgress } from "../../hooks/useAttachmentUploadProgress";
 import { retryAttachmentUpload, useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
 import {
   attachmentUploadFailureText,
   type AttachmentUploadState,
 } from "../../lib/attachmentUploadState";
+import { useAttachmentUploadProgress } from "../../hooks/useAttachmentUploadProgress";
 import { isHeicImageFile } from "../../lib/imageCompression";
 import {
   type PendingSnapShotAnimation,
@@ -32,26 +29,28 @@ import {
   setSnapShotAnimationDestination,
   shouldAnimateSnapShotArrival,
 } from "../../lib/snapShotAnimation";
-import { prepareVideoFirstFrame } from "../../lib/videoFirstFrame";
+import { cn } from "~/lib/utils";
 import { getRestingComposerImagePreviewCounts } from "../composerFooterLayout";
+import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { AttachmentFilePreview } from "../files/AttachmentFilePreview";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { composerFloatingLayerProps } from "./composerEventScope";
 import { ComposerImageThumbnail } from "./ComposerImageThumbnail";
+import { composerFloatingLayerProps } from "./composerEventScope";
+import type { PreparingComposerImage } from "./preparingComposerImages";
 import {
   attachVideoThumbnail,
   buildExpandedImagePreview,
   type ExpandedImagePreview,
 } from "./ExpandedImagePreview";
 import { PierreEntryIcon } from "./PierreEntryIcon";
-import type { PreparingComposerImage } from "./preparingComposerImages";
 import {
   SNAP_SHOT_ATTACHMENT_FRAME_CLASS,
   SnapShotAttachmentDetails,
 } from "./SnapShotAttachmentDetails";
+import { prepareVideoFirstFrame } from "../../lib/videoFirstFrame";
 
 function ComposerAttachmentUploadProgress({
   id,

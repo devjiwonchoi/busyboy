@@ -1,4 +1,5 @@
-import { useAtomValue } from "@effect/atom-react";
+import * as Dialog from "../../components/ui/Dialog";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   CommonActions,
   useRoute,
@@ -6,39 +7,39 @@ import {
   usePreventRemoveContext,
   type StaticScreenProps,
 } from "@react-navigation/native";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { msg, T, useGT } from "gt-react-native";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { msg, T, useGT } from "gt-react-native";
-import { useEffect, useState } from "react";
-import { View } from "react-native";
-
-import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
-import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
-import { rootNavigationRef } from "../../lib/rootNavigation";
-import { appAtomRegistry } from "../../state/atom-registry";
 import { useProjects } from "../../state/entities";
-import { vcsEnvironment } from "../../state/vcs";
-import { useWorkspaceState } from "../../state/workspace";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { rootNavigationRef } from "../../lib/rootNavigation";
 import { threadSelectionDeferral } from "../layout/deferred-navigation";
-import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
+import { useWorkspaceState } from "../../state/workspace";
+import { vcsEnvironment } from "../../state/vcs";
 import { checkoutNewTaskBranch } from "./checkout-new-task-branch";
+import { resolveNewTaskBranchWorktreePath } from "./new-task-context-presentation";
 import {
   type BranchCheckoutResult,
   branchCheckoutRequestKey,
   makeNewTaskBranchCheckouts,
 } from "./new-task-branch-checkout";
-import { resolveNewTaskBranchWorktreePath } from "./new-task-context-presentation";
 import { liveNewTaskFlowKeys, newTaskFlowKey } from "./new-task-flow-state";
-import { NewTaskDraftScreen } from "./NewTaskDraftScreen";
-import type { NewTaskDraftRouteParams } from "./thread-route-state";
+import { AppBar } from "../../components/ui/AppBar";
+import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
+
 import { ThreadScreenFallback } from "./ThreadScreenHost";
+import { NewTaskDraftScreen } from "./NewTaskDraftScreen";
+
+import type { NewTaskDraftRouteParams } from "./thread-route-state";
 export type { NewTaskDraftRouteParams } from "./thread-route-state";
 
 const branchCheckouts = makeNewTaskBranchCheckouts({

@@ -1,7 +1,6 @@
-import { msg } from "gt-react-native";
-
-import { m } from "../i18n/messages";
 import { downloadAttachmentForPreview } from "./attachmentDownload";
+import { msg } from "gt-react-native";
+import { m } from "../i18n/messages";
 
 export function isPdfPreviewUri(uri: string): boolean {
   try {

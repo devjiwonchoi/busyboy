@@ -1,5 +1,5 @@
-import type { PullRequestReviewGuideNote } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
+import type { PullRequestReviewGuideNote } from "@t3tools/contracts";
 
 import { cn } from "~/lib/utils";
 

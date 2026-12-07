@@ -1,10 +1,10 @@
-import { formatFilePathPosition, splitFilePathPosition } from "@t3tools/shared/fileLinks";
+import { pipe } from "effect/Function";
 import {
   fileBasename,
   stripSlashPrefixedWindowsDrive,
   isWindowsAbsolutePath,
 } from "@t3tools/shared/path";
-import { pipe } from "effect/Function";
+import { formatFilePathPosition, splitFilePathPosition } from "@t3tools/shared/fileLinks";
 
 function normalizePathSeparators(path: string): string {
   return path.replaceAll("\\", "/");

@@ -1,20 +1,20 @@
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
 import type {
   EnvironmentId,
   PullRequestRef,
   PullRequestStack,
   PullRequestMergeMethod,
 } from "@t3tools/contracts";
-import { msg, T, useGT, Var } from "gt-react";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
+import { msg, T, useGT, Var } from "gt-react";
 import { useState } from "react";
 
 import { m } from "~/i18n/messages";
-import type { ChangeRequestTerminology } from "~/sourceControlPresentation";
-import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useAtomCommand } from "~/state/use-atom-command";
-
+import { pullRequestEnvironment } from "~/state/pullRequests";
 import { Button } from "../ui/button";
+import { Menu, MenuPopup, MenuTrigger, MenuItem, MenuGroup, MenuSeparator } from "../ui/menu";
 import {
   Dialog,
   DialogPopup,
@@ -24,15 +24,15 @@ import {
   DialogPanel,
   DialogFooter,
 } from "../ui/dialog";
-import { Menu, MenuPopup, MenuTrigger, MenuItem, MenuGroup, MenuSeparator } from "../ui/menu";
 import { toastManager } from "../ui/toast";
-import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
-import { changeRequestTermKind } from "./changeRequestTerm";
-import { readableFailure } from "./pullRequestDetail.logic";
-import { PullRequestGlyph } from "./pullRequestIcons";
+import type { ChangeRequestTerminology } from "~/sourceControlPresentation";
+import { PullRequestStackLayers } from "./PullRequestStackLayers";
 import { PullRequestStackHeader } from "./PullRequestStackHeader";
 import { PullRequestStackLayerContent } from "./PullRequestStackLayerContent";
-import { PullRequestStackLayers } from "./PullRequestStackLayers";
+import { PullRequestGlyph } from "./pullRequestIcons";
+import { readableFailure } from "./pullRequestDetail.logic";
+
+import { changeRequestTermKind } from "./changeRequestTerm";
 
 export function PullRequestStackMenu({
   hostLabel,

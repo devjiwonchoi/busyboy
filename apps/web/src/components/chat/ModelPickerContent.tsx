@@ -1,8 +1,5 @@
-import { useAtomValue } from "@effect/atom-react";
-import { LegendList, type LegendListRef } from "@legendapp/list/react";
-import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
-import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
-import { formatProviderUpdateRequiredNotice } from "@t3tools/client-runtime/providerUpdateRequiredModels";
+import { T, useGT, useLocale, useMessages } from "gt-react";
+import { useLegendListRef } from "~/hooks/useLegendListRef";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   type ProviderInstanceId,
@@ -12,9 +9,11 @@ import {
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
 import { resolveSelectableModel } from "@t3tools/shared/model";
+import { useAtomValue } from "@effect/atom-react";
+import { formatProviderUpdateRequiredNotice } from "@t3tools/client-runtime/providerUpdateRequiredModels";
+import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, useLocale, useMessages } from "gt-react";
-import { ChevronRightIcon } from "lucide-react";
+import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import {
   memo,
   useState,
@@ -25,44 +24,11 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-
-import { useLegendListRef } from "~/hooks/useLegendListRef";
-import {
-  useEnvironmentModelPreferences,
-  useToggleEnvironmentModelFavorite,
-} from "~/hooks/useSettings";
-import { announce } from "~/lib/announce";
-import { cn } from "~/lib/utils";
-
-import { isCommandPaletteOpen } from "../../commandPaletteBus";
-import {
-  modelPickerJumpCommandForIndex,
-  modelPickerJumpIndexFromCommand,
-  resolveShortcutCommand,
-  shortcutLabelForCommand,
-} from "../../keybindings";
-import { providerModelKey, sortProviderModelItems } from "../../modelOrdering";
-import { registerModelPickerContent } from "../../modelPickerVisibility";
-import {
-  isProviderInstancePickerReady,
-  isProviderInstancePickerVisible,
-  shouldShowInstanceBadge,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
-import { hasRuntimeModelCatalog } from "../../providerModels";
-import { primaryServerKeybindingsAtom } from "../../state/server";
-import { Badge } from "../ui/badge";
-import { InlineButton } from "../ui/button";
-import {
-  Combobox,
-  ComboboxEmpty,
-  ComboboxSearchInput,
-  ComboboxItem,
-  ComboboxListVirtualized,
-} from "../ui/combobox";
-import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
-import { TooltipProvider } from "../ui/tooltip";
+import { ChevronRightIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
+import { ModelPickerSidebar } from "./ModelPickerSidebar";
+import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
+import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
 import {
   modelPickerLegacySectionKey,
   modelPickerModelKey,
@@ -70,10 +36,42 @@ import {
   parseModelPickerLegacySectionKey,
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
-import { ModelPickerSidebar } from "./ModelPickerSidebar";
+import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
+import {
+  Combobox,
+  ComboboxEmpty,
+  ComboboxSearchInput,
+  ComboboxItem,
+  ComboboxListVirtualized,
+} from "../ui/combobox";
 import { ModelEsque } from "./providerIconUtils";
-import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
-import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
+import { isCommandPaletteOpen } from "../../commandPaletteBus";
+import { registerModelPickerContent } from "../../modelPickerVisibility";
+import { primaryServerKeybindingsAtom } from "../../state/server";
+import {
+  modelPickerJumpCommandForIndex,
+  modelPickerJumpIndexFromCommand,
+  resolveShortcutCommand,
+  shortcutLabelForCommand,
+} from "../../keybindings";
+import {
+  useEnvironmentModelPreferences,
+  useToggleEnvironmentModelFavorite,
+} from "~/hooks/useSettings";
+import { announce } from "~/lib/announce";
+import { cn } from "~/lib/utils";
+import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
+import { TooltipProvider } from "../ui/tooltip";
+import { InlineButton } from "../ui/button";
+import { Badge } from "../ui/badge";
+import {
+  isProviderInstancePickerReady,
+  isProviderInstancePickerVisible,
+  shouldShowInstanceBadge,
+  type ProviderInstanceEntry,
+} from "../../providerInstances";
+import { providerModelKey, sortProviderModelItems } from "../../modelOrdering";
+import { hasRuntimeModelCatalog } from "../../providerModels";
 
 type ModelPickerItem = {
   slug: string;

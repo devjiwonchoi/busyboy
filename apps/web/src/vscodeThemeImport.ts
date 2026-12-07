@@ -1,7 +1,8 @@
-import { msg } from "gt-react";
 import { parse, type ParseError } from "jsonc-parser";
+import { msg } from "gt-react";
 
 import { m } from "./i18n/messages";
+
 import {
   createVividThemeColors,
   getStandardThemeColors,

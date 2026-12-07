@@ -1,20 +1,19 @@
-import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   pullRequestLinkProject,
   resolveLinkPullRequestInput,
 } from "@t3tools/client-runtime/pull-request-link-input";
+import { useAtomValue } from "@effect/atom-react";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
 import { msg, T, useGT } from "gt-react";
 import { useRef, useState } from "react";
-
-import { usePullRequestLinking } from "~/hooks/usePullRequestLinking";
 import { m } from "~/i18n/messages";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { useProjects, useThreadShell } from "~/state/entities";
 
+import { useProjects, useThreadShell } from "~/state/entities";
+import { usePullRequestLinking } from "~/hooks/usePullRequestLinking";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { Atom } from "effect/reactivity";
 import { Button } from "../ui/button";
 import {
   Dialog,

@@ -2,10 +2,9 @@ import { LinearProgressIndicator } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import { View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
-
 import { NativeThemeHost } from "./NativeThemeHost.android";
-import { clampProgress, type ProgressProps } from "./Progress.types";
 import { useControlTheme } from "./useControlTheme";
+import { clampProgress, type ProgressProps } from "./Progress.types";
 
 export function Progress(props: ProgressProps) {
   const value = clampProgress(props.value);

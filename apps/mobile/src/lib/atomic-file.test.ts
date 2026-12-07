@@ -49,9 +49,8 @@ vi.mock("expo-file-system", () => ({
   },
 }));
 
-import { File as ExpoFile } from "expo-file-system";
-
 import { writeFileAtomically } from "./atomic-file";
+import { File as ExpoFile } from "expo-file-system";
 
 const DIRECTORY_URI = "file:///documents/thread-outbox";
 

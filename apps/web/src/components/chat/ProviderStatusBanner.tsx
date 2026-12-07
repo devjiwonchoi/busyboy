@@ -1,21 +1,20 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   type EnvironmentId,
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { InfoIcon, XIcon } from "lucide-react";
 import { memo, useRef, useState, useSyncExternalStore } from "react";
-
-import { m, type MessageResolver } from "../../i18n/messages";
-import { formatProviderDriverKindLabel } from "../../providerModels";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { InfoIcon, XIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button, InlineButton } from "../ui/button";
-import { RefreshIcon } from "../ui/refresh-icon";
+import { m, type MessageResolver } from "../../i18n/messages";
+import { formatProviderDriverKindLabel } from "../../providerModels";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { RefreshIcon } from "../ui/refresh-icon";
 
 function getIncompatibleVersion(status: ServerProvider) {
   const compatibility = status.compatibilityAdvisory;

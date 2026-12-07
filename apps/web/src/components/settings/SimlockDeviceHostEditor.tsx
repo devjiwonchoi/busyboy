@@ -1,5 +1,7 @@
-import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { m } from "~/i18n/messages";
+import { useAtomValue } from "@effect/atom-react";
+import { useId, useState, type ReactNode } from "react";
 import {
   isSecretReference,
   type EnvironmentId,
@@ -9,14 +11,12 @@ import {
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { T, useGT, useMessages } from "gt-react";
 import { XIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
-
-import { m } from "~/i18n/messages";
+import { T, useGT, useMessages } from "gt-react";
 
 import { deviceSimlockIdentityCheck } from "../../state/device";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
+
 import { Button } from "../ui/button";
 import {
   Dialog,

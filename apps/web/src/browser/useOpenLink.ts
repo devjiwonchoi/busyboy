@@ -1,12 +1,9 @@
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { ScopedThreadRef } from "@t3tools/contracts";
-import { msg } from "gt-react";
-
 import { recordVisitForThread } from "~/browserHistoryStore";
-import { m } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { previewEnvironment } from "~/state/preview";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -17,6 +14,8 @@ import {
   resolveLinkTarget,
 } from "./browserLinkTarget";
 import { isBrowserSettingsReadError, openUrlInPreview } from "./openFileInPreview";
+import { msg } from "gt-react";
+import { m } from "~/i18n/messages";
 
 const NO_MODIFIER = { metaKey: false, ctrlKey: false } as const;
 

@@ -1,4 +1,3 @@
-import { exposeClerkBridge } from "@clerk/electron/preload";
 import type {
   DesktopBridge,
   DesktopPreviewAnnotationVoiceEvent,
@@ -9,6 +8,7 @@ import type {
   DesktopPreviewTabState,
   DesktopSnapShotEvent,
 } from "@t3tools/contracts";
+import { exposeClerkBridge } from "@clerk/electron/preload";
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 
 import * as IpcChannels from "./ipc/channels.ts";

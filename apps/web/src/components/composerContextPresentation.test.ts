@@ -2,7 +2,6 @@ import { ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { buildMessageContext } from "~/lib/composerContextRecords";
-
 import { composerContextRecordsFromDraft } from "./composerContextPresentation";
 
 describe("composerContextRecordsFromDraft", () => {

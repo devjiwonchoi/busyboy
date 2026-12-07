@@ -1,8 +1,7 @@
-import { expect, it, vi } from "vite-plus/test";
-
 import { act, render, type Screen } from "../../../test/render";
-import { decodeImagePreview } from "../files/decodeImagePreview";
+import { expect, it, vi } from "vite-plus/test";
 import { AttachmentImage } from "./AttachmentImage";
+import { decodeImagePreview } from "../files/decodeImagePreview";
 
 vi.mock("../files/decodeImagePreview", () => ({
   decodeImagePreview: vi.fn(),

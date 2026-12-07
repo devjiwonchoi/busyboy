@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-
 import {
   appendDeviceEventLog,
   DEVICE_EVENT_LOG_LIMIT,
