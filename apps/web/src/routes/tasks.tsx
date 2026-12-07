@@ -1,6 +1,8 @@
+import { TaskView, TaskViewClientProvider } from "@busyboy/taskview-ui";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useState } from "react";
 
-import { TaskView } from "@busyboy/taskview-ui";
+import { createResilientTaskViewClient } from "../busyboy/taskClient";
 
 export const Route = createFileRoute("/tasks")({
   beforeLoad: ({ context }) => {
@@ -15,9 +17,12 @@ export const Route = createFileRoute("/tasks")({
 });
 
 function TasksRoute() {
+  const client = useState(createResilientTaskViewClient)[0];
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1">
-      <TaskView />
-    </div>
+    <TaskViewClientProvider client={client}>
+      <div className="flex h-full min-h-0 min-w-0 flex-1">
+        <TaskView />
+      </div>
+    </TaskViewClientProvider>
   );
 }

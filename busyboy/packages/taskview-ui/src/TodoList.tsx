@@ -1,9 +1,9 @@
 import { groupAndSort } from "@busyboy/taskview";
-import type { ListViewSettings, Todo, TodoProject, TodoSection } from "@busyboy/taskview";
+import type { ListViewSettings, Todo, TodoGroup, TodoProject } from "@busyboy/taskview";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
-import { dueLabel, notePreview, projectColor, sectionLabel } from "./labels.ts";
+import { dueLabel, notePreview, projectColor } from "./labels.ts";
 import { AgentMark, PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
 
 let draggedId: string | null = null;
@@ -35,12 +35,12 @@ export function TodoList({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const open = todos.filter((todo) => !todo.completed);
   const completed = todos.filter((todo) => todo.completed);
-  const sections = groupAndSort(open, {
-    groupBy: settings.groupBy,
-    sortBy: settings.sortBy,
+  const sections = groupAndSort(
+    open,
+    { ...settings, showCompleted: false },
     projects,
     today,
-  });
+  );
   const canReorder = settings.groupBy === "project" && settings.sortBy === "manual";
 
   return (
@@ -65,16 +65,12 @@ export function TodoList({
         />
       </form>
       {sections.map((section) => (
-        <section key={section.id} className="mt-1">
+        <section key={section.key} className="mt-1">
           {settings.groupBy === "none" ? null : (
             <SectionHeader
-              label={sectionLabel(settings.groupBy, section.id, projects)}
+              label={section.label}
               count={section.todos.length}
-              color={
-                settings.groupBy === "project" && section.id !== "none"
-                  ? projectColor(projects, section.id)
-                  : null
-              }
+              color={sectionColor(settings.groupBy, section.key, projects)}
             />
           )}
           {section.todos.map((todo) => (
@@ -238,20 +234,29 @@ function TodoRow({
   );
 }
 
+function sectionColor(
+  groupBy: ListViewSettings["groupBy"],
+  key: string,
+  projects: readonly TodoProject[],
+): string | null {
+  if (groupBy !== "project" || !key.startsWith("project:") || key === "project:none") return null;
+  return projectColor(projects, key.slice("project:".length));
+}
+
 function rowDue(
   todo: Todo,
   today: string,
   settings: ListViewSettings,
-  section: TodoSection,
+  section: TodoGroup,
 ): string | null {
   const due = dueLabel(todo.dueDate, today);
   if (due === null) return null;
-  if (settings.groupBy === "date" && due === sectionLabel("date", section.id, [])) return null;
+  if (settings.groupBy === "date" && due === section.label) return null;
   return due;
 }
 
 async function reorder(
-  section: TodoSection,
+  section: TodoGroup,
   sourceId: string,
   targetId: string,
   onReorder: (id: string, order: number) => Promise<void>,

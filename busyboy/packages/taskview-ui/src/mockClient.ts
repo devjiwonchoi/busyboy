@@ -77,6 +77,7 @@ export function createMockTaskViewClient(options: MockTaskViewOptions = {}): Tas
         agentState: "none",
         prUrl: null,
         managerThreadId: null,
+        spec: null,
       });
       todos = todos.concat(created);
       emit();
@@ -118,6 +119,31 @@ export function createMockTaskViewClient(options: MockTaskViewOptions = {}): Tas
         });
       }
       return { managerThreadId };
+    },
+    async requestSpecChanges(id, text) {
+      const current = requireTodo(id);
+      const note = text.trim();
+      if (note.length === 0) throw new Error("수정할 내용을 적어 주세요.");
+      const next = copyTodo({
+        ...current,
+        spec: { text: note, status: "draft" },
+        agentState: "needs-you",
+        updatedAt: stamp(),
+      });
+      replace(next);
+      return copyTodo(next);
+    },
+    async confirmSpec(id) {
+      const current = requireTodo(id);
+      if (current.spec === null) throw new Error("확정할 스펙이 없습니다.");
+      const next = copyTodo({
+        ...current,
+        spec: { text: current.spec.text, status: "confirmed" },
+        agentState: "working",
+        updatedAt: stamp(),
+      });
+      replace(next);
+      return copyTodo(next);
     },
     subscribe(onChange) {
       listeners.add(onChange);
@@ -232,6 +258,7 @@ function seedTodos(anchor: Date, today: string): Todo[] {
     completedAt: null,
     prUrl: null,
     managerThreadId: null,
+    spec: null,
   };
   return [
     {
@@ -262,6 +289,10 @@ function seedTodos(anchor: Date, today: string): Todo[] {
       order: 0,
       agentState: "needs-you",
       managerThreadId: "thread_busyboy_manager",
+      spec: {
+        text: "목록 보기만 만들고, 칸반과 타임라인은 나중에.",
+        status: "draft",
+      },
     },
     {
       ...base,

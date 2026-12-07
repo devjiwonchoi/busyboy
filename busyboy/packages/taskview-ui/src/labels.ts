@@ -1,23 +1,5 @@
 import { addDays } from "@busyboy/taskview";
-import type {
-  AgentState,
-  DateSectionId,
-  GroupBy,
-  ListRef,
-  Todo,
-  TodoPriority,
-  TodoProject,
-} from "@busyboy/taskview";
-import { DATE_SECTION_ORDER } from "@busyboy/taskview";
-
-const DATE_LABELS: Record<DateSectionId, string> = {
-  overdue: "기한 지남",
-  today: "오늘",
-  tomorrow: "내일",
-  week: "이번 주",
-  later: "나중에",
-  undated: "날짜 없음",
-};
+import type { ListRef, Todo, TodoPriority, TodoProject } from "@busyboy/taskview";
 
 const PRIORITY_LABELS: Record<TodoPriority, string> = {
   high: "높음",
@@ -26,40 +8,11 @@ const PRIORITY_LABELS: Record<TodoPriority, string> = {
   none: "없음",
 };
 
-const AGENT_LABELS: Record<AgentState, string> = {
-  "needs-you": "확인 필요",
-  working: "작업 중",
-  pr: "PR 있음",
-  none: "아직 안 넘김",
-};
-
 const PROJECT_COLORS = ["#60a5fa", "#4ade80", "#fbbf24", "#c084fc", "#f472b6", "#2dd4bf"];
 
 export function listLabel(list: ListRef, projects: readonly TodoProject[]): string {
   if (list.kind === "smart") return list.id === "all" ? "전체" : "오늘";
   return projects.find((project) => project.id === list.id)?.name ?? "프로젝트";
-}
-
-export function sectionLabel(
-  groupBy: GroupBy,
-  id: string,
-  projects: readonly TodoProject[],
-): string {
-  switch (groupBy) {
-    case "none":
-      return "";
-    case "date":
-      return isDateSection(id) ? DATE_LABELS[id] : id;
-    case "project":
-      if (id === "none") return "프로젝트 없음";
-      return projects.find((project) => project.id === id)?.name ?? id;
-    case "priority":
-      return isPriority(id) ? PRIORITY_LABELS[id] : id;
-    case "agentState":
-      return isAgentState(id) ? AGENT_LABELS[id] : id;
-    case "tag":
-      return id === "none" ? "태그 없음" : id;
-  }
 }
 
 export function dueLabel(due: string | null, today: string): string | null {
@@ -104,14 +57,3 @@ export function priorityLabel(priority: TodoPriority): string {
   return PRIORITY_LABELS[priority];
 }
 
-function isDateSection(id: string): id is DateSectionId {
-  return (DATE_SECTION_ORDER as readonly string[]).includes(id);
-}
-
-function isPriority(id: string): id is TodoPriority {
-  return id === "high" || id === "medium" || id === "low" || id === "none";
-}
-
-function isAgentState(id: string): id is AgentState {
-  return id === "needs-you" || id === "working" || id === "pr" || id === "none";
-}

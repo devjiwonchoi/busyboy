@@ -94,8 +94,14 @@ export function TaskView({
           }}
           onHandOff={() => resolved.handOff(selected.id).then(() => undefined)}
           onOpenManagerThread={onOpenManagerThread}
-          onRequestSpecChanges={onRequestSpecChanges}
-          onConfirmSpec={onConfirmSpec}
+          onRequestSpecChanges={(id, text) => {
+            void resolved.requestSpecChanges(id, text);
+            onRequestSpecChanges?.(id);
+          }}
+          onConfirmSpec={(id) => {
+            void resolved.confirmSpec(id);
+            onConfirmSpec?.(id);
+          }}
         />
       ) : null}
     </div>

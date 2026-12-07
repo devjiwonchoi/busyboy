@@ -29,7 +29,7 @@ export function DetailPanel({
   readonly onUpdate: (patch: TodoPatch) => void;
   readonly onHandOff: () => Promise<void>;
   readonly onOpenManagerThread?: ((threadId: string) => void) | undefined;
-  readonly onRequestSpecChanges?: ((todoId: string) => void) | undefined;
+  readonly onRequestSpecChanges?: ((todoId: string, text: string) => void) | undefined;
   readonly onConfirmSpec?: ((todoId: string) => void) | undefined;
 }) {
   const project = projects.find((item) => item.id === todo.projectId) ?? null;
@@ -190,6 +190,14 @@ function AgentSection({
         ) : null}
       </button>
       {open && status ? <p className="mt-2 text-sm text-foreground/90">{status}</p> : null}
+      {open && todo.spec ? (
+        <div className="mt-2">
+          <p className="text-xs text-muted-foreground">
+            {todo.spec.status === "confirmed" ? "확정된 스펙" : "스펙 초안"}
+          </p>
+          <p className="mt-1 whitespace-pre-wrap text-sm text-foreground/90">{todo.spec.text}</p>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -206,9 +214,11 @@ function AgentActions({
   readonly pending: boolean;
   readonly onHandOff: () => void;
   readonly onOpenManagerThread?: ((threadId: string) => void) | undefined;
-  readonly onRequestSpecChanges?: ((todoId: string) => void) | undefined;
+  readonly onRequestSpecChanges?: ((todoId: string, text: string) => void) | undefined;
   readonly onConfirmSpec?: ((todoId: string) => void) | undefined;
 }) {
+  const [asking, setAsking] = useState(false);
+  const [changeText, setChangeText] = useState("");
   if (todo.managerThreadId === null) {
     return (
       <PrimaryButton disabled={pending} onClick={onHandOff}>
@@ -218,10 +228,40 @@ function AgentActions({
   }
   if (todo.agentState === "needs-you" && todo.prUrl === null) {
     return (
-      <>
-        <QuietButton onClick={() => onRequestSpecChanges?.(todo.id)}>수정 요청</QuietButton>
-        <PrimaryButton onClick={() => onConfirmSpec?.(todo.id)}>스펙 확정</PrimaryButton>
-      </>
+      <div className="flex flex-col items-end gap-2">
+        {asking ? (
+          <form
+            className="flex w-full flex-col gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const text = changeText.trim();
+              if (text.length === 0) return;
+              onRequestSpecChanges?.(todo.id, text);
+              setChangeText("");
+              setAsking(false);
+            }}
+          >
+            <textarea
+              value={changeText}
+              onChange={(event) => setChangeText(event.target.value)}
+              aria-label="수정 요청"
+              placeholder="바꿀 점을 적어 주세요"
+              className="min-h-16 w-full resize-none rounded-lg border border-border bg-transparent px-3 py-2 text-sm outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <QuietButton type="button" onClick={() => setAsking(false)}>
+                취소
+              </QuietButton>
+              <PrimaryButton type="submit">보내기</PrimaryButton>
+            </div>
+          </form>
+        ) : (
+          <div className="flex items-center gap-2">
+            <QuietButton onClick={() => setAsking(true)}>수정 요청</QuietButton>
+            <PrimaryButton onClick={() => onConfirmSpec?.(todo.id)}>스펙 확정</PrimaryButton>
+          </div>
+        )}
+      </div>
     );
   }
   return (

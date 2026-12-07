@@ -23,6 +23,7 @@ function todo(partial: Partial<Todo> & Pick<Todo, "id">): Todo {
     agentState: "none",
     prUrl: null,
     managerThreadId: null,
+    spec: null,
     ...partial,
   };
 }
