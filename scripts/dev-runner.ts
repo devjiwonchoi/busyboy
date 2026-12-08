@@ -401,8 +401,15 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
     output.T3CODE_NO_BROWSER = browser === true ? "0" : "1";
   }
 
-  if (autoBootstrapProjectFromCwd !== undefined) {
-    output.T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD = autoBootstrapProjectFromCwd ? "1" : "0";
+  // busyboy desktop should register the cwd repo with no flag. Other modes stay opt-in.
+  const bootstrapFromCwd =
+    autoBootstrapProjectFromCwd !== undefined
+      ? autoBootstrapProjectFromCwd
+      : mode === "dev:desktop"
+        ? true
+        : undefined;
+  if (bootstrapFromCwd !== undefined) {
+    output.T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD = bootstrapFromCwd ? "1" : "0";
   } else {
     delete output.T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD;
   }

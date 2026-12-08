@@ -25,6 +25,7 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentProject as ClientProject } from "@t3tools/client-runtime/state/shell";
 import { needsYouCount } from "@busyboy/taskview";
+import { planManagerAdoption } from "@busyboy/taskview-handoff";
 import { TaskViewProvider } from "@busyboy/taskview/react";
 
 import { createResilientTaskViewClient } from "./taskClient";
@@ -101,6 +102,17 @@ const tagManagerThread = createEnvironmentCommand(connectionAtomRuntime, {
       threadId: input.threadId,
       tag: MANAGER_TAG,
       tagged: true,
+    }),
+});
+
+const renameManagerThread = createEnvironmentCommand(connectionAtomRuntime, {
+  label: "busyboy:rename-manager",
+  execute: (input: { readonly threadId: ThreadId; readonly title: string }) =>
+    request(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, {
+      type: "thread.metadata.update",
+      commandId: CommandId.make(randomUUID()),
+      threadId: input.threadId,
+      title: input.title,
     }),
 });
 
@@ -281,6 +293,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   const createThread = useAtomCommand(threadEnvironment.create, { reportFailure: false });
   const startTurn = useAtomCommand(threadEnvironment.startTurn, { reportFailure: false });
   const tagThread = useAtomCommand(tagManagerThread, { reportFailure: false });
+  const renameThread = useAtomCommand(renameManagerThread, { reportFailure: false });
   const createExisting = useAtomCommand(projectEnvironment.create, { reportFailure: false });
   const createNew = useAtomCommand(projectEnvironment.createNew, { reportFailure: false });
   const updateProject = useOrchestrationCommand(projectEnvironment.update, {
@@ -306,6 +319,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     createThread,
     startTurn,
     tagThread,
+    renameThread,
     setTaskEnabled,
     updateProject,
     archiveThreadCmd,
@@ -327,6 +341,57 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     );
     if (tagged) {
       setPreparing((current) => omitKey(current, key));
+      return true;
+    }
+    const adoption = planManagerAdoption(
+      project.title,
+      threadsRef.current
+        .filter(
+          (thread) =>
+            thread.projectId === project.id && thread.environmentId === project.environmentId,
+        )
+        .map((thread) => ({
+          id: thread.id,
+          title: thread.title,
+          createdBy: thread.source.createdBy,
+          creationSource: thread.source.creationSource,
+          archived: thread.archivedAt !== null,
+          deleted: thread.deletedAt !== null,
+          tags:
+            extraTagsRef.current[thread.id] === true
+              ? [...(thread.source.tags ?? []), MANAGER_TAG]
+              : (thread.source.tags ?? []),
+        })),
+    );
+    if (adoption.action === "ready") {
+      setPreparing((current) => omitKey(current, key));
+      return true;
+    }
+    if (adoption.action === "adopt") {
+      setPreparing((current) => ({ ...current, [key]: "pending" }));
+      const current = threadsRef.current.find((thread) => thread.id === adoption.threadId);
+      if (current && current.title !== adoption.title) {
+        const renamed = await commands.current.renameThread({
+          environmentId: project.environmentId,
+          input: { threadId: ThreadId.make(adoption.threadId), title: adoption.title },
+        });
+        if (renamed._tag === "Failure") {
+          setPreparing((currentState) => ({ ...currentState, [key]: "failed" }));
+          setManagerNote((notes) => ({ ...notes, [key]: failureText(renamed) }));
+          return false;
+        }
+      }
+      const adopted = await commands.current.tagThread({
+        environmentId: project.environmentId,
+        input: { threadId: ThreadId.make(adoption.threadId) },
+      });
+      if (adopted._tag === "Failure") {
+        setPreparing((currentState) => ({ ...currentState, [key]: "failed" }));
+        setManagerNote((notes) => ({ ...notes, [key]: failureText(adopted) }));
+        return false;
+      }
+      setExtraTags((currentTags) => ({ ...currentTags, [adoption.threadId]: true }));
+      setPreparing((currentState) => omitKey(currentState, key));
       return true;
     }
     setPreparing((current) => ({ ...current, [key]: "pending" }));
@@ -419,6 +484,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       createThread,
       startTurn,
       tagThread,
+      renameThread,
       setTaskEnabled,
       updateProject,
       archiveThreadCmd,

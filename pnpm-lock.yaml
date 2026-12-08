@@ -1344,6 +1344,9 @@ importers:
       '@busyboy/taskview':
         specifier: workspace:*
         version: link:../../busyboy/packages/taskview
+      '@busyboy/taskview-handoff':
+        specifier: workspace:*
+        version: link:../../busyboy/packages/taskview-handoff
       '@busyboy/taskview-ui':
         specifier: workspace:*
         version: link:../../busyboy/packages/taskview-ui
