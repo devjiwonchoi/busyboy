@@ -659,8 +659,146 @@
   outline: none;
 }
 
-.bb-director-pin {
-  padding: 4px 8px 0;
+.bb-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 4px 16px 12px;
+  cursor: pointer;
+}
+
+.bb-hero-face {
+  position: relative;
+  width: 72px;
+  height: 72px;
+}
+
+.bb-hero-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  font-size: 28px;
+}
+
+.bb-hero[data-active="true"] .bb-hero-avatar {
+  box-shadow:
+    0 0 0 3px var(--bb-side),
+    0 0 0 5px rgba(255, 255, 255, 0.55);
+}
+
+.bb-hero-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #f08a24;
+  color: #2a1404;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--bb-side);
+}
+
+.bb-hero-name {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.bb-director-rule {
+  display: none;
+}
+
+@media (max-width: 1080px) {
+  .bb-list {
+    width: 76px;
+  }
+
+  .bb-list-head {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+    padding: 12px 8px 4px;
+  }
+
+  .bb-list-head .bb-grow {
+    display: none;
+  }
+
+  .bb-hero {
+    padding: 8px 0 6px;
+    gap: 0;
+  }
+
+  .bb-hero-face,
+  .bb-hero-avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .bb-hero-avatar {
+    font-size: 16px;
+  }
+
+  .bb-hero-badge {
+    width: 16px;
+    height: 16px;
+    right: -3px;
+    bottom: -3px;
+  }
+
+  .bb-hero-badge svg {
+    width: 9px;
+    height: 9px;
+  }
+
+  .bb-hero-name,
+  .bb-row-copy,
+  .bb-time,
+  .bb-profile > span:last-child {
+    display: none;
+  }
+
+  .bb-director-rule {
+    display: block;
+    width: 32px;
+    height: 1px;
+    margin: 6px auto 10px;
+    background: rgba(255, 255, 255, 0.22);
+  }
+
+  .bb-scroll {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 8px 8px;
+  }
+
+  .bb-row {
+    width: 52px;
+    height: 52px;
+    grid-template-columns: 1fr;
+    place-items: center;
+    padding: 0;
+    border-radius: 16px;
+  }
+
+  .bb-row[data-active="true"] {
+    background: #2a2a30;
+  }
+
+  .bb-list-foot {
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .bb-profile {
+    flex: none;
+  }
 }
 
 .bb-app .bb-link {

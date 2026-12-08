@@ -333,9 +333,8 @@ function ManagerList(props: {
   readonly onRestore: (projectKey: string) => void;
 }) {
   return (
-    <aside className="bb-list">
+    <aside className="bb-list" aria-label="채팅">
       <div className="bb-list-head">
-        <h1>프로젝트 매니저</h1>
         <div className="bb-grow" />
         <button className="bb-icon-button" type="button" aria-label="검색" onClick={props.onSearch}>
           <SearchIcon />
@@ -349,22 +348,24 @@ function ManagerList(props: {
           <PlusIcon />
         </button>
       </div>
-      <div className="bb-director-pin">
-        <button
-          className="bb-row"
-          type="button"
-          data-active={props.directorActive}
-          onClick={props.onOpenDirector}
-        >
-          <span className="bb-avatar" data-color="blue">
+      <button
+        className="bb-hero"
+        type="button"
+        data-active={props.directorActive}
+        aria-label={DIRECTOR_TITLE}
+        onClick={props.onOpenDirector}
+      >
+        <span className="bb-hero-face">
+          <span className="bb-avatar bb-hero-avatar" data-color="blue">
             디
           </span>
-          <span className="bb-row-copy">
-            <strong>{DIRECTOR_TITLE}</strong>
-            <em>팀의 일을 시작해요</em>
+          <span className="bb-hero-badge" aria-hidden="true">
+            <StarIcon />
           </span>
-        </button>
-      </div>
+        </span>
+        <span className="bb-hero-name">{DIRECTOR_TITLE}</span>
+      </button>
+      <div className="bb-director-rule" aria-hidden="true" />
       <div className="bb-scroll">
         {props.rows.map((row) => (
           <ManagerRowButton
@@ -1414,6 +1415,14 @@ function SearchIcon() {
     >
       <circle cx="11" cy="11" r="6" />
       <path d="m16 16 4 4" />
+    </svg>
+  );
+}
+
+function StarIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="m12 3 2.4 6.3L21 10l-5 4.2L17.5 21 12 17.6 6.5 21 8 14.2 3 10l6.6-.7z" />
     </svg>
   );
 }
