@@ -70,9 +70,63 @@ export function parseTududiConfigFile(text: string): TududiConfigFile | null {
   }
 }
 
+/** True when the owner turned the sidecar off. Discovery must not turn it back on. */
+export function tududiExplicitlyOff(
+  env: Readonly<Record<string, string | undefined>>,
+  file: TududiConfigFile | null,
+): boolean {
+  const flagged = env.BUSYBOY_TUDUDI_ENABLED?.trim().toLowerCase();
+  if (flagged !== undefined && flagged.length > 0) return !TRUE.has(flagged);
+  return file?.enabled === false;
+}
+
+/**
+ * Places a checkout is likely to live when nothing named one: `~/code/tududi`,
+ * then a directory named `tududi` next to the working directory and its parents.
+ */
+export function tududiCheckoutCandidates(homeDirectory: string, cwd: string): readonly string[] {
+  const home = homeDirectory.replace(/\/+$/u, "");
+  const candidates: string[] = [`${home}/code/tududi`];
+  let directory = cwd.replace(/\/+$/u, "") || "/";
+  for (let depth = 0; depth < 8; depth += 1) {
+    const slash = directory.lastIndexOf("/");
+    const parent = slash <= 0 ? "/" : directory.slice(0, slash);
+    candidates.push(parent === "/" ? "/tududi" : `${parent}/tududi`);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return [...new Set(candidates)];
+}
+
+/** A tududi checkout has `backend/cmd/start.sh`. The first match wins. */
+export function firstTududiCheckout(
+  candidates: readonly string[],
+  exists: (path: string) => boolean,
+): string | null {
+  return candidates.find((dir) => exists(`${dir}/backend/cmd/start.sh`)) ?? null;
+}
+
+/** `DATABASE_URL` from a tududi `backend/.env`, so a discovered checkout uses its own database. */
+export function databaseUrlInEnv(text: string): string | null {
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("DATABASE_URL=")) continue;
+    let value = trimmed.slice("DATABASE_URL=".length).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    return value.length > 0 ? value : null;
+  }
+  return null;
+}
+
 /**
  * Env wins over `~/.t3/busyboy/tududi.json` field by field. The sidecar stays off
  * until a tududi checkout directory is set, so a normal T3 start does nothing.
+ * The sidecar looks for `~/code/tududi` after this returns no directory.
  */
 export function resolveTududiConfig(
   env: Readonly<Record<string, string | undefined>>,

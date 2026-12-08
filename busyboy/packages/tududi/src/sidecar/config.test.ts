@@ -1,6 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { isLinkedWorktreeGitFile, resolveTududiConfig, resolveTududiHome } from "./config.ts";
+import {
+  databaseUrlInEnv,
+  firstTududiCheckout,
+  isLinkedWorktreeGitFile,
+  resolveTududiConfig,
+  resolveTududiHome,
+  tududiCheckoutCandidates,
+  tududiExplicitlyOff,
+} from "./config.ts";
 
 describe("tududi sidecar config", () => {
   it("stays off until a checkout is configured", () => {
@@ -59,6 +67,31 @@ describe("tududi sidecar config", () => {
   it("recognizes a linked worktree gitdir", () => {
     expect(isLinkedWorktreeGitFile("gitdir: /repo/.git/worktrees/tududi\n")).toBe(true);
     expect(isLinkedWorktreeGitFile("gitdir: /repo/.git\n")).toBe(false);
+  });
+
+  it("finds ~/code/tududi and a sibling checkout", () => {
+    expect(tududiCheckoutCandidates("/Users/jiwon", "/Users/jiwon/code/busyboy")).toContain(
+      "/Users/jiwon/code/tududi",
+    );
+    const found = firstTududiCheckout(
+      ["/missing/tududi", "/Users/jiwon/code/tududi"],
+      (path) => path === "/Users/jiwon/code/tududi/backend/cmd/start.sh",
+    );
+    expect(found).toBe("/Users/jiwon/code/tududi");
+    expect(firstTududiCheckout(["/missing"], () => false)).toBeNull();
+  });
+
+  it("reads DATABASE_URL without the rest of the env file", () => {
+    expect(databaseUrlInEnv('PORT=3002\nDATABASE_URL="postgres://localhost/tududi"\n')).toBe(
+      "postgres://localhost/tududi",
+    );
+    expect(databaseUrlInEnv("PORT=3002\n")).toBeNull();
+  });
+
+  it("does not rediscover a checkout the owner turned off", () => {
+    expect(tududiExplicitlyOff({ BUSYBOY_TUDUDI_ENABLED: "0" }, { dir: "/tududi" })).toBe(true);
+    expect(tududiExplicitlyOff({}, { enabled: false })).toBe(true);
+    expect(tududiExplicitlyOff({}, null)).toBe(false);
   });
 
   it("turns off when asked, even if a directory is set", () => {
