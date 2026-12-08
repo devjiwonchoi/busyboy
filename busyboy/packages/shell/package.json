@@ -20,6 +20,7 @@
     "test": "vp test run --config ../../../vite.config.ts --dir ."
   },
   "dependencies": {
+    "@busyboy/director": "workspace:*",
     "@busyboy/taskview": "workspace:*",
     "react": "catalog:"
   },

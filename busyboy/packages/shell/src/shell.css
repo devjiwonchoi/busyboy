@@ -643,6 +643,38 @@
   font-size: 16px;
 }
 
+.bb-folder-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.bb-folder-row input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--bb-line);
+  background: #101012;
+  border-radius: 12px;
+  padding: 10px 12px;
+  outline: none;
+}
+
+.bb-director-pin {
+  padding: 4px 8px 0;
+}
+
+.bb-app .bb-link {
+  align-self: flex-start;
+  width: fit-content;
+  margin-top: 8px;
+  border: 0;
+  border-radius: 999px;
+  background: #ececec;
+  color: #141415;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
 .bb-field {
   display: flex;
   flex-direction: column;

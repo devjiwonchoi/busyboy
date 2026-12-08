@@ -15,6 +15,7 @@ import type {
 
 export type ShellDestination =
   | { readonly kind: "home" }
+  | { readonly kind: "director" }
   | { readonly kind: "manager"; readonly projectId: string; readonly panel?: PanelId }
   | { readonly kind: "worker"; readonly projectId: string; readonly threadId: string }
   | { readonly kind: "tasks" }
@@ -24,6 +25,7 @@ export type WorkerTool = "diff" | "terminal";
 
 export interface ShellHost {
   readonly pathname: string;
+  readonly hash: string;
   readonly search: string;
   readonly projects: readonly ShellProject[];
   readonly threads: readonly ShellThread[];

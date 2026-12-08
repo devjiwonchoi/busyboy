@@ -5,26 +5,25 @@ import type { Todo } from "@busyboy/taskview";
 
 import { useShellHost } from "./host.tsx";
 import {
-  AVATAR_COLORS,
   baseName,
   buildManagerRows,
+  DIRECTOR_TITLE,
   formatActivityTime,
   formatElapsed,
   isAvatarColor,
   isChatSurface,
   parsePanel,
   parseShellPath,
+  projectRequestFromFolder,
   projectThreads,
   visibleMessages,
   workerPhase,
   workerPhaseLabel,
-  type AvatarColor,
-  type ImportKind,
+  avatarForName,
   type ManagerRow,
   type PanelId,
   type ShellProject,
   type ShellThread,
-  type WorktreeMode,
 } from "./model.ts";
 import "./shell.css";
 
@@ -48,7 +47,7 @@ export function ShellApp({
   readonly children?: ReactNode;
 }) {
   const host = useShellHost();
-  const surface = parseShellPath(host.pathname);
+  const surface = parseShellPath(host.pathname, host.hash);
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
   const [creating, setCreating] = useState(false);
@@ -133,12 +132,14 @@ export function ShellApp({
       {chat ? (
         <ManagerList
           rows={rows}
-          activeProjectId={activeProject?.projectId ?? null}
+          activeProjectId={surface.kind === "director" ? null : (activeProject?.projectId ?? null)}
+          directorActive={surface.kind === "director"}
           now={now}
           profileLabel={host.profileLabel}
           archiveOpen={archiveOpen}
           archivedRows={archivedRows}
           onOpen={(projectId) => host.navigate({ kind: "manager", projectId })}
+          onOpenDirector={() => host.navigate({ kind: "director" })}
           onRetry={(projectKey) => host.retryManager(projectKey)}
           onCreate={() => setCreating(true)}
           onSearch={() => host.openSearch()}
@@ -147,7 +148,8 @@ export function ShellApp({
         />
       ) : null}
       <div className="bb-main">
-        {chat && activeProject && surface.kind === "worker" ? (
+        {chat && surface.kind === "director" ? <DirectorChat /> : null}
+        {chat && surface.kind !== "director" && activeProject && surface.kind === "worker" ? (
           <WorkerDrillIn
             project={activeProject}
             manager={manager}
@@ -162,7 +164,11 @@ export function ShellApp({
             }}
           />
         ) : null}
-        {chat && activeProject && manager && surface.kind !== "worker" ? (
+        {chat &&
+        surface.kind !== "director" &&
+        activeProject &&
+        manager &&
+        surface.kind !== "worker" ? (
           <ManagerChat
             project={activeProject}
             manager={manager}
@@ -173,7 +179,11 @@ export function ShellApp({
             }
           />
         ) : null}
-        {chat && activeProject && !manager && surface.kind !== "worker" ? (
+        {chat &&
+        surface.kind !== "director" &&
+        activeProject &&
+        !manager &&
+        surface.kind !== "worker" ? (
           <PendingManager
             project={activeProject}
             failed={host.preparing[activeProject.key] === "failed"}
@@ -181,12 +191,16 @@ export function ShellApp({
             onRetry={() => host.retryManager(activeProject.key)}
           />
         ) : null}
-        {chat && !activeProject ? (
+        {chat && surface.kind !== "director" && !activeProject ? (
           <EmptyHome bootstrapped={host.bootstrapped} onCreate={() => setCreating(true)} />
         ) : null}
         {chat ? null : children}
       </div>
-      {chat && activeProject && host.prefs.panelOpen && surface.kind !== "worker" ? (
+      {chat &&
+      surface.kind !== "director" &&
+      activeProject &&
+      host.prefs.panelOpen &&
+      surface.kind !== "worker" ? (
         <InfoPanel
           project={activeProject}
           manager={manager}
@@ -306,10 +320,12 @@ function ManagerList(props: {
   readonly rows: readonly ManagerRow[];
   readonly archivedRows: readonly ManagerRow[];
   readonly activeProjectId: string | null;
+  readonly directorActive: boolean;
   readonly now: number;
   readonly profileLabel: string;
   readonly archiveOpen: boolean;
   readonly onOpen: (projectId: string) => void;
+  readonly onOpenDirector: () => void;
   readonly onRetry: (projectKey: string) => void;
   readonly onCreate: () => void;
   readonly onSearch: () => void;
@@ -331,6 +347,22 @@ function ManagerList(props: {
           onClick={props.onCreate}
         >
           <PlusIcon />
+        </button>
+      </div>
+      <div className="bb-director-pin">
+        <button
+          className="bb-row"
+          type="button"
+          data-active={props.directorActive}
+          onClick={props.onOpenDirector}
+        >
+          <span className="bb-avatar" data-color="blue">
+            디
+          </span>
+          <span className="bb-row-copy">
+            <strong>{DIRECTOR_TITLE}</strong>
+            <em>팀의 일을 시작해요</em>
+          </span>
         </button>
       </div>
       <div className="bb-scroll">
@@ -431,7 +463,7 @@ function Avatar({
 }) {
   const host = useShellHost();
   const stored = host.prefs.avatar[project.key];
-  const color = stored && isAvatarColor(stored) ? stored : "violet";
+  const color = stored && isAvatarColor(stored) ? stored : avatarForName(project.title);
   return (
     <span className="bb-avatar" data-color={color}>
       {project.title.slice(0, 1).toUpperCase()}
@@ -532,6 +564,9 @@ function ManagerChat({
                 </div>
               )}
               <p className="bb-bubble">{message.text}</p>
+              {message.linkProjectId ? (
+                <MessageLink projectId={message.linkProjectId} label={message.linkLabel} />
+              ) : null}
             </article>
           ))}
           {manager.needsYou ? (
@@ -568,7 +603,7 @@ function ManagerChat({
             ))}
         </div>
       </div>
-      <Composer project={project} />
+      <Composer placeholder={`${project.title} 매니저에게 메시지 보내기…`} />
     </>
   );
 }
@@ -672,7 +707,77 @@ function WorkingCard({
   );
 }
 
-function Composer({ project }: { readonly project: ShellProject }) {
+function MessageLink({
+  projectId,
+  label,
+}: {
+  readonly projectId: string;
+  readonly label: string | null | undefined;
+}) {
+  const host = useShellHost();
+  return (
+    <button
+      className="bb-link"
+      type="button"
+      onClick={() => host.navigate({ kind: "manager", projectId })}
+    >
+      {label ?? "매니저"}
+    </button>
+  );
+}
+
+function DirectorChat() {
+  const host = useShellHost();
+  const messages = visibleMessages(host.messages);
+  return (
+    <>
+      <header className="bb-chat-head">
+        <div className="bb-who">
+          <span className="bb-avatar" data-color="blue">
+            디
+          </span>
+          <span className="bb-chat-copy">
+            <strong>{DIRECTOR_TITLE}</strong>
+            <span>팀 리드</span>
+          </span>
+        </div>
+      </header>
+      <div className="bb-timeline">
+        <div className="bb-thread">
+          {messages.length === 0 ? (
+            <div className="bb-card">
+              <strong>{DIRECTOR_TITLE}</strong>
+              <p>폴더나 프로젝트 이름을 말하면 매니저를 만들어요.</p>
+            </div>
+          ) : null}
+          {messages.map((message) => (
+            <article
+              key={message.id}
+              className="bb-msg"
+              data-role={message.role === "user" ? "user" : "assistant"}
+            >
+              {message.role === "user" ? null : (
+                <div className="bb-who">
+                  <span className="bb-avatar" data-color="blue">
+                    디
+                  </span>
+                  {DIRECTOR_TITLE}
+                </div>
+              )}
+              <p className="bb-bubble">{message.text}</p>
+              {message.linkProjectId ? (
+                <MessageLink projectId={message.linkProjectId} label={message.linkLabel} />
+              ) : null}
+            </article>
+          ))}
+        </div>
+      </div>
+      <Composer placeholder="디렉터에게 말하기…" />
+    </>
+  );
+}
+
+function Composer({ placeholder }: { readonly placeholder: string }) {
   const host = useShellHost();
   const [text, setText] = useState("");
   const [menu, setMenu] = useState(false);
@@ -754,7 +859,7 @@ function Composer({ project }: { readonly project: ShellProject }) {
         <textarea
           value={text}
           rows={1}
-          placeholder={`${project.title} 매니저에게 메시지 보내기…`}
+          placeholder={placeholder}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -1164,37 +1269,22 @@ function InfoPanel({
 
 function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
   const host = useShellHost();
-  const [kind, setKind] = useState<ImportKind>("folder");
-  const [name, setName] = useState("");
-  const [folderPath, setFolderPath] = useState<string | null>(null);
-  const [cloneUrl, setCloneUrl] = useState("");
-  const [avatar, setAvatar] = useState<AvatarColor>("violet");
-  const [tududiScope, setTududiScope] = useState<string | null>(null);
-  const [modelId, setModelId] = useState<string | null>(null);
-  const [worktreeMode, setWorktreeMode] = useState<WorktreeMode>("worktree");
-  const [advanced, setAdvanced] = useState(false);
+  const [folderPath, setFolderPath] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const request = projectRequestFromFolder(folderPath);
+  const ready = (request.folderPath?.length ?? 0) > 0 && request.name.length > 0;
 
   const pick = async () => {
     const path = await host.pickFolder();
     if (!path) return;
     setFolderPath(path);
-    setName((current) => current || baseName(path));
   };
 
   const submit = async () => {
+    if (!ready) return;
     setPending(true);
-    const result = await host.createProject({
-      kind,
-      name: name.trim(),
-      folderPath,
-      cloneUrl: cloneUrl.trim() || null,
-      avatar,
-      tududiScope,
-      modelId,
-      worktreeMode,
-    });
+    const result = await host.createProject(request);
     setPending(false);
     if (!result.ok) {
       setError(result.message);
@@ -1207,127 +1297,33 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
     <div className="bb-modal-back">
       <form
         className="bb-modal"
+        data-add-project="folder"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
         <h2>새 프로젝트</h2>
-        <div className="bb-kinds">
-          {(
-            [
-              ["folder", "폴더 열기"],
-              ["clone", "저장소 클론"],
-              ["empty", "빈 프로젝트"],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} type="button" data-active={kind === id} onClick={() => setKind(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {kind === "folder" ? (
-          <label className="bb-field">
-            <span>폴더</span>
+        <div className="bb-card">
+          <div className="bb-folder-row">
             <input
-              value={folderPath ?? ""}
+              value={folderPath}
               placeholder="폴더 경로"
-              onChange={(event) => setFolderPath(event.target.value || null)}
+              aria-label="폴더 경로"
+              onChange={(event) => setFolderPath(event.target.value)}
             />
             <button className="bb-ghost" type="button" onClick={() => void pick()}>
               찾기
             </button>
-          </label>
-        ) : null}
-        {kind === "clone" ? (
-          <label className="bb-field">
-            <span>저장소</span>
-            <input
-              value={cloneUrl}
-              placeholder="https://github.com/org/repo"
-              onChange={(event) => setCloneUrl(event.target.value)}
-            />
-          </label>
-        ) : null}
-        <label className="bb-field">
-          <span>이름</span>
-          <input value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <div className="bb-field">
-          <span>매니저 아바타</span>
-          <div className="bb-swatches">
-            {AVATAR_COLORS.map((color) => (
-              <button
-                key={color}
-                className="bb-swatch bb-avatar"
-                data-color={color}
-                data-active={avatar === color}
-                type="button"
-                aria-label={color}
-                onClick={() => setAvatar(color)}
-              />
-            ))}
           </div>
+          {error ? <p className="bb-error">{error}</p> : null}
         </div>
-        <label className="bb-field">
-          <span>연결할 tududi 프로젝트</span>
-          <select
-            value={tududiScope ?? ""}
-            onChange={(event) => setTududiScope(event.target.value || null)}
-          >
-            <option value="">연결 안 함</option>
-            {host.scopes.map((scope) => (
-              <option key={scope.key} value={scope.key}>
-                {scope.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="bb-card">busyboy 매니저가 함께 만들어져요.</div>
-        <details
-          className="bb-advanced"
-          open={advanced}
-          onToggle={(event) => setAdvanced(event.currentTarget.open)}
-        >
-          <summary>고급</summary>
-          <label className="bb-field">
-            <span>매니저 모델</span>
-            <select
-              value={modelId ?? ""}
-              onChange={(event) => setModelId(event.target.value || null)}
-            >
-              <option value="">기본</option>
-              {host.models.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="bb-field">
-            <span>기본 worktree</span>
-            <select
-              value={worktreeMode}
-              onChange={(event) =>
-                setWorktreeMode(event.target.value === "root" ? "root" : "worktree")
-              }
-            >
-              <option value="worktree">worktree</option>
-              <option value="root">이 폴더</option>
-            </select>
-          </label>
-        </details>
-        {error ? <p className="bb-error">{error}</p> : null}
         <div className="bb-actions">
           <button className="bb-ghost" type="button" onClick={onClose}>
             취소
           </button>
-          <button
-            className="bb-primary"
-            type="submit"
-            disabled={pending || name.trim().length === 0}
-          >
-            프로젝트 만들기
+          <button className="bb-primary" type="submit" disabled={pending || !ready}>
+            열기
           </button>
         </div>
       </form>

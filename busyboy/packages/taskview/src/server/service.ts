@@ -133,6 +133,10 @@ export class TaskView extends Context.Service<
     ) => Effect.Effect<{ readonly managerThreadId: string }, TaskViewError>;
     readonly requestSpecChanges: (id: string, text: string) => Effect.Effect<Todo, TaskViewError>;
     readonly confirmSpec: (id: string) => Effect.Effect<Todo, TaskViewError>;
+    readonly ensureProject: (
+      id: string,
+      title: string,
+    ) => Effect.Effect<{ readonly uid: string }, TaskViewError>;
     readonly changes: PubSub.PubSub<number>;
     readonly revision: Effect.Effect<number>;
     readonly retain: Effect.Effect<void>;
@@ -497,6 +501,14 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const ensureProject: TaskView["Service"]["ensureProject"] = Effect.fn("TaskView.ensureProject")(
+    function* (id, title) {
+      const uid = yield* projectUidForList(id, true, title);
+      if (uid === null) return yield* new TaskViewError({ message: "That list is not valid." });
+      return { uid };
+    },
+  );
+
   yield* Effect.acquireRelease(
     Effect.sync(() => agent.subscribe(() => bump())),
     (stop) => Effect.sync(() => stop()),
@@ -527,6 +539,7 @@ const make = Effect.gen(function* () {
     handOff: handOffTodo,
     requestSpecChanges,
     confirmSpec: confirmSpecTodo,
+    ensureProject,
     changes,
     revision: Effect.sync(() => revision),
     retain: Ref.update(listeners, (count) => count + 1),

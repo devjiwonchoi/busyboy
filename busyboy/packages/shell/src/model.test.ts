@@ -1,12 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
+  ADD_PROJECT_FIELDS,
+  DIRECTOR_TAG,
   MANAGER_GREETING,
   MANAGER_TAG,
   buildManagerRows,
   parsePanel,
   parseShellPath,
   pickManager,
+  projectRequestFromFolder,
   visibleMessages,
   workerPhase,
   type ShellProject,
@@ -148,6 +151,14 @@ describe("manager list", () => {
       archived: false,
     });
     expect(rows[0]?.activeCount).toBe(1);
+    const withDirector = buildManagerRows({
+      projects: [project()],
+      threads: [thread(), thread({ threadId: "director", tags: [DIRECTOR_TAG], working: true })],
+      preparing: {},
+      liftNeedsYou: false,
+      archived: false,
+    });
+    expect(withDirector[0]?.activeCount).toBe(0);
     expect(rows[0]?.reviewCount).toBe(1);
     expect(workerPhase(thread({ prUrl: "https://example.test/1" }))).toBe("review");
     expect(workerPhase(thread({ needsYou: true, prUrl: "https://example.test/1" }))).toBe(
@@ -156,9 +167,24 @@ describe("manager list", () => {
   });
 });
 
+describe("add project", () => {
+  it("opens a project from a folder alone", () => {
+    expect(ADD_PROJECT_FIELDS).toEqual(["folder"]);
+    const request = projectRequestFromFolder("/work/foo");
+    expect(request.kind).toBe("folder");
+    expect(request.name).toBe("foo");
+    expect(request.folderPath).toBe("/work/foo");
+    expect(request.cloneUrl).toBeNull();
+    expect(request.tududiScope).toBeNull();
+    expect(request.modelId).toBeNull();
+    expect(request.avatar).toBe(projectRequestFromFolder("/elsewhere/foo").avatar);
+  });
+});
+
 describe("shell paths", () => {
   it("reads the manager, worker, task, and panel routes", () => {
     expect(parseShellPath("/")).toEqual({ kind: "home" });
+    expect(parseShellPath("/", "#director")).toEqual({ kind: "director" });
     expect(parseShellPath("/m/project%201")).toEqual({ kind: "manager", projectId: "project 1" });
     expect(parseShellPath("/m/p/w/t")).toEqual({ kind: "worker", projectId: "p", threadId: "t" });
     expect(parseShellPath("/tasks/todo-1")).toEqual({ kind: "tasks", todoUid: "todo-1" });

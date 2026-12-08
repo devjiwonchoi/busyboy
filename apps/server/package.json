@@ -36,6 +36,7 @@
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.321",
     "@breezystack/lamejs": "1.2.7",
+    "@busyboy/director": "workspace:*",
     "@busyboy/taskview": "workspace:*",
     "@busyboy/taskview-handoff": "workspace:*",
     "@busyboy/tududi": "workspace:*",

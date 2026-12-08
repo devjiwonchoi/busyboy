@@ -25,7 +25,7 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentProject as ClientProject } from "@t3tools/client-runtime/state/shell";
 import { needsYouCount } from "@busyboy/taskview";
-import { planManagerAdoption } from "@busyboy/taskview-handoff";
+import { planManagerAdoption, projectManagerThreadId } from "@busyboy/taskview-handoff";
 import { TaskViewProvider } from "@busyboy/taskview/react";
 
 import { createResilientTaskViewClient } from "./taskClient";
@@ -48,8 +48,10 @@ import {
   type ShellRoutine,
   type ShellThread,
   DEFAULT_PREFS,
+  pickDirector,
   shellCopy,
   type CreateProjectRequest,
+  type DirectorLine,
 } from "@busyboy/shell";
 import { useNavigate, useLocation } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
@@ -60,7 +62,7 @@ import { dispatchCommandPalette } from "../commandPaletteStore";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useUpdateEnvironmentSettings } from "../hooks/useSettings";
 import { createLocalApi } from "../localApi";
-import { newMessageId, newProjectId, newThreadId, randomUUID } from "../lib/utils";
+import { newMessageId, newProjectId, randomUUID } from "../lib/utils";
 import { providerInstanceEntriesFor } from "../providerInstances";
 import { revealThreadTerminal } from "../lib/revealThreadTerminal";
 import { useRightPanelStore } from "../rightPanelStore";
@@ -134,6 +136,7 @@ export function BusyboyShellLayout({
 function ShellBridge({ children }: { readonly children: ReactNode }) {
   const pathname = useLocation({ select: (location) => location.pathname });
   const search = useLocation({ select: (location) => location.searchStr });
+  const hash = useLocation({ select: (location) => location.hash });
   const navigate = useNavigate();
   const projects = useProjects();
   const threads = useThreadShells();
@@ -143,8 +146,9 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   const [prefs, setPrefs] = useState<ShellPrefs>(readPrefs);
   const [preparing, setPreparing] = useState<Readonly<Record<string, "pending" | "failed">>>({});
   const [managerNote, setManagerNote] = useState<Readonly<Record<string, string>>>({});
+  const [directorLog, setDirectorLog] = useState<readonly DirectorLine[]>([]);
   const [extraTags, setExtraTags] = useState<Readonly<Record<string, true>>>({});
-  const surface = parseShellPath(pathname);
+  const surface = parseShellPath(pathname, hash);
   const activeId =
     surface.kind === "manager" || surface.kind === "worker"
       ? surface.projectId
@@ -182,7 +186,16 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       ? scopeThreadRef(active.environmentId, ThreadId.make(manager.threadId))
       : null,
   );
-  const messages: readonly ShellMessage[] = (projection?.projection.messages ?? []).map(
+  const directorShell = pickDirector(shellThreads);
+  const directorProjection = useThreadProjection(
+    surface.kind === "director" && directorShell
+      ? scopeThreadRef(
+          EnvironmentId.make(directorShell.environmentId),
+          ThreadId.make(directorShell.threadId),
+        )
+      : null,
+  );
+  const managerMessages: readonly ShellMessage[] = (projection?.projection.messages ?? []).map(
     (message) => ({
       id: message.id,
       role: message.role,
@@ -190,6 +203,10 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       streaming: message.streaming,
     }),
   );
+  const messages =
+    surface.kind === "director"
+      ? directorTranscript(directorLog, directorProjection?.projection.messages ?? [])
+      : managerMessages;
   const attachmentFiles: ShellFile[] = [];
   for (const message of projection?.projection.messages ?? []) {
     for (const attachment of message.attachments) {
@@ -416,7 +433,10 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         threadsRef.current.some(
           (thread) => thread.id === remembered && thread.archivedAt === null,
         ));
-    const threadId = known && remembered ? ThreadId.make(remembered) : newThreadId();
+    const threadId =
+      known && remembered
+        ? ThreadId.make(remembered)
+        : ThreadId.make(projectManagerThreadId(project.id));
     if (!known) {
       const created = await commands.current.createThread({
         environmentId: project.environmentId,
@@ -432,15 +452,17 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           creationSource: "web",
         },
       });
-      if (created._tag === "Failure") {
+      if (created._tag === "Failure" && !failureText(created).includes("already exists")) {
         setPreparing((current) => ({ ...current, [key]: "failed" }));
         setManagerNote((current) => ({ ...current, [key]: failureText(created) }));
         return false;
       }
-      createdThreads.current.add(threadId);
-      patchPrefs({
-        rememberedThread: { ...prefsRef.current.rememberedThread, [key]: threadId },
-      });
+      if (created._tag !== "Failure") {
+        createdThreads.current.add(threadId);
+        patchPrefs({
+          rememberedThread: { ...prefsRef.current.rememberedThread, [key]: threadId },
+        });
+      }
     }
     const taggedResult = await commands.current.tagThread({
       environmentId: project.environmentId,
@@ -516,21 +538,26 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
 
   const go = (destination: ShellDestination) => {
     if (destination.kind === "home") {
-      void navigate({ to: "/" });
+      void navigate({ to: "/", hash: "" });
+      return;
+    }
+    if (destination.kind === "director") {
+      void navigate({ to: "/", hash: "director" });
       return;
     }
     if (destination.kind === "tasks") {
-      void navigate({ to: "/tasks" });
+      void navigate({ to: "/tasks", hash: "" });
       return;
     }
     if (destination.kind === "settings") {
-      void navigate({ to: "/settings" });
+      void navigate({ to: "/settings", hash: "" });
       return;
     }
     if (destination.kind === "worker") {
       void navigate({
         to: "/m/$projectId/w/$threadId",
         params: { projectId: destination.projectId, threadId: destination.threadId },
+        hash: "",
       });
       return;
     }
@@ -538,6 +565,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       to: "/m/$projectId",
       params: { projectId: destination.projectId },
       search: destination.panel ? { panel: destination.panel } : {},
+      hash: "",
     });
   };
 
@@ -561,8 +589,76 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     };
   }, [taskClient]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the director log is stored on the server, outside React state
+  useEffect(() => {
+    if (surface.kind !== "director") return;
+    let alive = true;
+    void fetch("/api/busyboy/director", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { messages?: readonly DirectorLine[] } | null) => {
+        if (alive && body?.messages) setDirectorLog(body.messages);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [surface.kind]);
+
+  const askDirectorMessage = async (text: string) => {
+    const response = await fetch("/api/busyboy/director/ask", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+    }).catch(() => null);
+    if (!response) return { ok: false as const, message: shellCopy.requestFailed };
+    const body = (await response.json().catch(() => null)) as {
+      handled?: boolean;
+      error?: string;
+      messages?: readonly DirectorLine[];
+      threadId?: string;
+    } | null;
+    if (!response.ok) {
+      return { ok: false as const, message: body?.error ?? shellCopy.requestFailed };
+    }
+    if (body?.handled) {
+      if (body.messages) setDirectorLog(body.messages);
+      return { ok: true as const };
+    }
+    const environmentId = directorShell
+      ? EnvironmentId.make(directorShell.environmentId)
+      : localEnvironmentId;
+    const threadId = directorShell?.threadId ?? body?.threadId;
+    if (!environmentId || !threadId) {
+      return { ok: false as const, message: shellCopy.noDirector };
+    }
+    const projectId = directorShell ? ProjectId.make(directorShell.projectId) : null;
+    const model = projectId ? resolveModel(environmentId, projectId, null) : null;
+    const runtimeMode =
+      readEnvironment(environmentId)?.serverConfig?.settings.defaultRuntimeMode ?? "full-access";
+    const result = await commands.current.startTurn({
+      environmentId,
+      input: {
+        threadId: ThreadId.make(threadId),
+        message: {
+          messageId: newMessageId(),
+          role: "user",
+          text,
+          attachments: [],
+        },
+        runtimeMode,
+        interactionMode: "default",
+        ...(model ? { modelSelection: model } : {}),
+      },
+    });
+    return result._tag === "Failure"
+      ? { ok: false as const, message: failureText(result) }
+      : { ok: true as const };
+  };
+
   const host: ShellHost = {
     pathname,
+    hash,
     search,
     projects: shellProjects,
     threads: shellThreads,
@@ -599,12 +695,25 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         scopeProjectRef(localEnvironmentId, created.projectId),
       ).catch(() => null);
       const key = projectKey(localEnvironmentId, created.projectId);
+      const letter = [...input.name][0];
+      if (letter && /^[\p{L}\p{N}]$/u.test(letter)) {
+        void commands.current.updateProject({
+          environmentId: localEnvironmentId,
+          input: {
+            projectId: created.projectId,
+            projectIcon: {
+              kind: "monogram",
+              text: letter.toLocaleUpperCase(),
+              color: input.avatar,
+            },
+          },
+        });
+      }
+      const linked = input.tududiScope ?? (await bindTududi(created.projectId, input.name));
       patchPrefs({
         avatar: { ...prefsRef.current.avatar, [key]: input.avatar },
         worktreeMode: { ...prefsRef.current.worktreeMode, [key]: input.worktreeMode },
-        ...(input.tududiScope
-          ? { tududiScope: { ...prefsRef.current.tududiScope, [key]: input.tududiScope } }
-          : {}),
+        ...(linked ? { tududiScope: { ...prefsRef.current.tududiScope, [key]: linked } } : {}),
         lastProjectId: created.projectId,
       });
       if (project) await provisionRef.current(project, true, input.modelId);
@@ -620,6 +729,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       void provisionRef.current(project, false).finally(() => inflight.current.delete(key));
     },
     sendMessage: async (text) => {
+      if (surface.kind === "director") return askDirectorMessage(text);
       if (!active || !manager) return { ok: false, message: shellCopy.noManager };
       const model = resolveModel(active.environmentId, active.id, null);
       const runtimeMode = settings.defaultRuntimeMode ?? "full-access";
@@ -953,6 +1063,57 @@ function scheduleDetail(task: ScheduledTask): string {
   if (schedule.type === "fixed_time") return schedule.timeOfDay;
   if (schedule.type === "once") return schedule.runAt;
   return "webhook";
+}
+
+function directorTranscript(
+  log: readonly DirectorLine[],
+  live: ReadonlyArray<{
+    readonly id: string;
+    readonly role: ShellMessage["role"];
+    readonly text: string;
+    readonly streaming: boolean;
+    readonly createdAt: DateTime.Utc;
+  }>,
+): readonly ShellMessage[] {
+  const fromLog: ShellMessage[] = log.map((line) => ({
+    id: line.id,
+    role: line.role,
+    text: line.text,
+    streaming: false,
+    at: line.at,
+    linkProjectId: line.href ? hrefProjectId(line.href) : null,
+    linkLabel: line.hrefLabel,
+  }));
+  const fromThread: ShellMessage[] = live.map((message) => ({
+    id: message.id,
+    role: message.role,
+    text: message.text,
+    streaming: message.streaming,
+    at: DateTime.formatIso(message.createdAt),
+  }));
+  return [...fromLog, ...fromThread].sort((left, right) => {
+    const time = (left.at ?? "").localeCompare(right.at ?? "");
+    if (time !== 0) return time;
+    if (left.role !== right.role) return left.role === "user" ? -1 : 1;
+    return left.id.localeCompare(right.id);
+  });
+}
+
+function hrefProjectId(href: string): string | null {
+  const match = /^\/m\/([^/?#]+)/.exec(href);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
+
+async function bindTududi(projectId: string, title: string): Promise<string | null> {
+  const response = await fetch("/api/busyboy/director/bind", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ projectId, title }),
+  }).catch(() => null);
+  if (!response?.ok) return null;
+  const body = (await response.json().catch(() => null)) as { name?: string } | null;
+  return body?.name ?? title;
 }
 
 function omitKey(
