@@ -111,14 +111,15 @@ export function managerThreadPort(deps: ManagerThreadDeps): {
       const settings = await run(deps.settings.getSettings);
       const providers = await run(deps.providers.getProviders);
       const resolved = resolveProjectSettings(settings, project.id, project).settings;
-      const selection = resolveNewThreadModelSelection({
-        defaultSelection: resolved.defaultModelSelection,
-        fallbackSelection: resolved.fallbackModelSelection,
-        providers,
-        settings: resolved,
-        projectId: project.id,
-        now: deps.now?.() ?? Effect.runSync(Clock.currentTimeMillis),
-      }).selection;
+      const selection =
+        resolveNewThreadModelSelection({
+          defaultSelection: resolved.defaultModelSelection,
+          fallbackSelection: resolved.fallbackModelSelection,
+          providers,
+          settings: resolved,
+          projectId: project.id,
+          now: deps.now?.() ?? Effect.runSync(Clock.currentTimeMillis),
+        }).selection ?? firstReadyModel(providers);
       if (selection === null) {
         throw new TaskHandoffError({
           detail: `Project ${project.workspaceRoot} has no default model, so the manager thread cannot start.`,
@@ -185,6 +186,18 @@ export function managerThreadPort(deps: ManagerThreadDeps): {
       return { managerThreadId: threadId };
     },
   };
+}
+
+function firstReadyModel(providers: readonly ServerProvider[]): ModelSelection | null {
+  for (const provider of providers) {
+    if (!provider.enabled || provider.availability === "unavailable") continue;
+    const model =
+      provider.models.find((item) => item.isDefault === true && !item.isCustom) ??
+      provider.models.find((item) => !item.isCustom);
+    if (model === undefined) continue;
+    return { instanceId: provider.instanceId, model: model.slug };
+  }
+  return null;
 }
 
 async function projectFor(deps: ManagerThreadDeps): Promise<Project> {
