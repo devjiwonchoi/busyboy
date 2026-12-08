@@ -20,7 +20,14 @@ export {
 } from "./service.ts";
 export { wireTaskViewHandoff } from "./wire.ts";
 export { developTodoKey, managerThreadIdFor, projectManagerThreadId } from "./ids.ts";
-export { MANAGER_TAG, managerTitle, pickProjectManager } from "./manager.ts";
+export {
+  MANAGER_TAG,
+  managerTitle,
+  pickProjectManager,
+  planManagerAdoption,
+  type AdoptionThread,
+  type ManagerAdoption,
+} from "./manager.ts";
 export { handoffMarker, upsertHandoffMarker } from "./marker.ts";
 export {
   applySignal,

@@ -16,6 +16,7 @@ Re-apply them if a sync conflicts.
 | `apps/server/src/busyboy/taskviewRoute.ts`      | new file. GET `/ws/busyboy/taskview`, same websocket auth as `/ws`, Effect RPC methods `busyboy.taskview.*`. `serviceLayer` uses `wireTaskViewHandoff` instead of `stubLayers` |
 | `apps/server/src/busyboy/taskviewHandoff.ts`    | new file. Builds the handoff layer: project `busyboy:manager` thread, develop-todo, and spec ask answers                                                                       |
 | `apps/server/src/server.ts`                     | `BusyboyTaskView.serviceLayer` is provided with the runtime so handoff can see workflows, threads, and milestones                                                              |
+| `apps/server/src/serverRuntimeStartup.ts`       | after the cwd bootstrap thread is launched or found, tag it `busyboy:manager` and rename a "New thread"                                                                        |
 
 `apps/server/src/busyboy/taskviewRoute.ts` is new rather than an edit of an upstream file. It is listed because a T3 sync will not recreate it, and `server.ts` will not compile without it.
 
