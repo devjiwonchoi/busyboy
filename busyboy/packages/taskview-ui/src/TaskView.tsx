@@ -59,26 +59,22 @@ export function TaskView({
         {snapshot.error ? (
           <p className="px-5 pb-1 text-sm text-muted-foreground">{snapshot.error}</p>
         ) : null}
-        {showList ? (
-          <TodoList
-            todos={snapshot.todos}
-            projects={snapshot.projects}
-            settings={snapshot.settings}
-            today={snapshot.today}
-            selectedId={selected?.id ?? null}
-            onSelect={setSelectedId}
-            onCreate={(text) =>
-              resolved.createTodo({ text, list: snapshot.list }).then(() => undefined)
-            }
-            onToggle={(id, completed) => {
-              void resolved.setCompleted(id, completed);
-            }}
-            onReorder={(id, order) => resolved.updateTodo(id, { order }).then(() => undefined)}
-            onShowCompleted={(showCompleted) => changeSettings({ showCompleted })}
-          />
-        ) : (
-          <div className="min-h-0 flex-1" />
-        )}
+        <TodoList
+          todos={showList ? snapshot.todos : []}
+          projects={snapshot.projects}
+          settings={snapshot.settings}
+          today={snapshot.today}
+          selectedId={selected?.id ?? null}
+          onSelect={setSelectedId}
+          onCreate={(text) =>
+            resolved.createTodo({ text, list: snapshot.list }).then(() => undefined)
+          }
+          onToggle={(id, completed) => {
+            void resolved.setCompleted(id, completed);
+          }}
+          onReorder={(id, order) => resolved.updateTodo(id, { order }).then(() => undefined)}
+          onShowCompleted={(showCompleted) => changeSettings({ showCompleted })}
+        />
       </section>
       {selected ? (
         <DetailPanel
