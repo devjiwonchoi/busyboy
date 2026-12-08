@@ -10,6 +10,7 @@ import {
   parseShellPath,
   pickManager,
   projectRequestFromFolder,
+  showsAuthorHeader,
   visibleMessages,
   workerPhase,
   type ShellProject,
@@ -68,6 +69,21 @@ describe("manager identity", () => {
 
   it("does not treat an untagged thread as the manager", () => {
     expect(pickManager([thread({ tags: [], threadId: "worker" })])).toBeNull();
+  });
+
+  it("groups a run of assistant replies under one header", () => {
+    const messages = [
+      { role: "assistant" as const },
+      { role: "assistant" as const },
+      { role: "user" as const },
+      { role: "assistant" as const },
+    ];
+    expect(messages.map((_, index) => showsAuthorHeader(messages, index))).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
   });
 
   it("hides the kickoff prompt from the transcript", () => {

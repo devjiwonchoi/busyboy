@@ -57,6 +57,7 @@ import { useNavigate, useLocation } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import ChatMarkdown from "../components/ChatMarkdown";
 import ChatView from "../components/ChatView";
 import { dispatchCommandPalette } from "../commandPaletteStore";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -826,6 +827,14 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     <TaskViewProvider client={taskClient}>
       <ShellHostProvider value={host}>
         <ShellApp
+          renderMarkdown={({ text, streaming }) => (
+            <ChatMarkdown
+              text={text}
+              cwd={surface.kind === "director" ? undefined : active?.workspaceRoot}
+              isStreaming={streaming}
+              appearance="dark"
+            />
+          )}
           renderWorker={(input) => (
             <WorkerBody
               environmentId={input.environmentId}

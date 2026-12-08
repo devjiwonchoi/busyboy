@@ -291,6 +291,17 @@ export function visibleMessages(messages: readonly ShellMessage[]): readonly She
   );
 }
 
+/** Assistant headers show once per run of the same author. User bubbles have no header. */
+export function showsAuthorHeader(
+  messages: readonly { readonly role: ShellMessage["role"] }[],
+  index: number,
+): boolean {
+  const message = messages[index];
+  if (message === undefined || message.role === "user") return false;
+  const previous = messages[index - 1];
+  return previous === undefined || previous.role !== message.role;
+}
+
 export function buildManagerRows(input: {
   readonly projects: readonly ShellProject[];
   readonly threads: readonly ShellThread[];

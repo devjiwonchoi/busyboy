@@ -16,12 +16,14 @@ import {
   parseShellPath,
   projectRequestFromFolder,
   projectThreads,
+  showsAuthorHeader,
   visibleMessages,
   workerPhase,
   workerPhaseLabel,
   avatarForName,
   type ManagerRow,
   type PanelId,
+  type ShellMessage,
   type ShellProject,
   type ShellThread,
 } from "./model.ts";
@@ -37,12 +39,18 @@ const PANEL_LABEL: Record<PanelId, string> = {
 
 export function ShellApp({
   renderWorker,
+  renderMarkdown,
   children,
 }: {
   readonly renderWorker: (input: {
     readonly environmentId: string;
     readonly threadId: string;
     readonly locked: boolean;
+  }) => ReactNode;
+  /** Assistant bodies. Absent, the shell shows the text as written. */
+  readonly renderMarkdown?: (input: {
+    readonly text: string;
+    readonly streaming: boolean;
   }) => ReactNode;
   readonly children?: ReactNode;
 }) {
@@ -148,7 +156,9 @@ export function ShellApp({
         />
       ) : null}
       <div className="bb-main">
-        {chat && surface.kind === "director" ? <DirectorChat /> : null}
+        {chat && surface.kind === "director" ? (
+          <DirectorChat {...(renderMarkdown ? { renderMarkdown } : {})} />
+        ) : null}
         {chat && surface.kind !== "director" && activeProject && surface.kind === "worker" ? (
           <WorkerDrillIn
             project={activeProject}
@@ -173,6 +183,7 @@ export function ShellApp({
             project={activeProject}
             manager={manager}
             threads={activeThreads}
+            {...(renderMarkdown ? { renderMarkdown } : {})}
             onOpenWork={() => openPanel(host, activeProject.projectId, "work")}
             onOpenThread={(threadId) =>
               host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId })
@@ -498,12 +509,17 @@ function ManagerChat({
   project,
   manager,
   threads,
+  renderMarkdown,
   onOpenWork,
   onOpenThread,
 }: {
   readonly project: ShellProject;
   readonly manager: ShellThread;
   readonly threads: readonly ShellThread[];
+  readonly renderMarkdown?: (input: {
+    readonly text: string;
+    readonly streaming: boolean;
+  }) => ReactNode;
   readonly onOpenWork: () => void;
   readonly onOpenThread: (threadId: string) => void;
 }) {
@@ -550,26 +566,13 @@ function ManagerChat({
       </header>
       <div className="bb-timeline">
         <div className="bb-thread">
-          {messages.map((message) => (
-            <article
-              key={message.id}
-              className="bb-msg"
-              data-role={message.role === "user" ? "user" : "assistant"}
-            >
-              {message.role === "user" ? null : (
-                <div className="bb-who">
-                  <span className="bb-avatar" data-color={isAvatarColor(color) ? color : "violet"}>
-                    {project.title.slice(0, 1).toUpperCase()}
-                  </span>
-                  busyboy 매니저
-                </div>
-              )}
-              <p className="bb-bubble">{message.text}</p>
-              {message.linkProjectId ? (
-                <MessageLink projectId={message.linkProjectId} label={message.linkLabel} />
-              ) : null}
-            </article>
-          ))}
+          <Transcript
+            messages={messages}
+            name="busyboy 매니저"
+            mark={project.title.slice(0, 1).toUpperCase()}
+            color={isAvatarColor(color) ? color : "violet"}
+            {...(renderMarkdown ? { renderMarkdown } : {})}
+          />
           {manager.needsYou ? (
             <div className="bb-card">
               <div className="bb-card-head">
@@ -708,6 +711,55 @@ function WorkingCard({
   );
 }
 
+function Transcript({
+  messages,
+  name,
+  mark,
+  color,
+  renderMarkdown,
+}: {
+  readonly messages: readonly ShellMessage[];
+  readonly name: string;
+  readonly mark: string;
+  readonly color: string;
+  readonly renderMarkdown?: (input: {
+    readonly text: string;
+    readonly streaming: boolean;
+  }) => ReactNode;
+}) {
+  return messages.map((message, index) => {
+    const user = message.role === "user";
+    const header = showsAuthorHeader(messages, index);
+    return (
+      <article
+        key={message.id}
+        className="bb-msg"
+        data-role={user ? "user" : "assistant"}
+        data-continued={header || user ? undefined : "true"}
+      >
+        {header ? (
+          <div className="bb-who">
+            <span className="bb-avatar" data-color={color}>
+              {mark}
+            </span>
+            {name}
+          </div>
+        ) : null}
+        {user || renderMarkdown === undefined ? (
+          <p className="bb-bubble">{message.text}</p>
+        ) : (
+          <div className="bb-prose">
+            {renderMarkdown({ text: message.text, streaming: message.streaming })}
+          </div>
+        )}
+        {message.linkProjectId ? (
+          <MessageLink projectId={message.linkProjectId} label={message.linkLabel} />
+        ) : null}
+      </article>
+    );
+  });
+}
+
 function MessageLink({
   projectId,
   label,
@@ -727,7 +779,14 @@ function MessageLink({
   );
 }
 
-function DirectorChat() {
+function DirectorChat({
+  renderMarkdown,
+}: {
+  readonly renderMarkdown?: (input: {
+    readonly text: string;
+    readonly streaming: boolean;
+  }) => ReactNode;
+}) {
   const host = useShellHost();
   const messages = visibleMessages(host.messages);
   return (
@@ -751,26 +810,13 @@ function DirectorChat() {
               <p>폴더나 프로젝트 이름을 말하면 매니저를 만들어요.</p>
             </div>
           ) : null}
-          {messages.map((message) => (
-            <article
-              key={message.id}
-              className="bb-msg"
-              data-role={message.role === "user" ? "user" : "assistant"}
-            >
-              {message.role === "user" ? null : (
-                <div className="bb-who">
-                  <span className="bb-avatar" data-color="blue">
-                    디
-                  </span>
-                  {DIRECTOR_TITLE}
-                </div>
-              )}
-              <p className="bb-bubble">{message.text}</p>
-              {message.linkProjectId ? (
-                <MessageLink projectId={message.linkProjectId} label={message.linkLabel} />
-              ) : null}
-            </article>
-          ))}
+          <Transcript
+            messages={messages}
+            name={DIRECTOR_TITLE}
+            mark="디"
+            color="blue"
+            {...(renderMarkdown ? { renderMarkdown } : {})}
+          />
         </div>
       </div>
       <Composer placeholder="디렉터에게 말하기…" />
