@@ -11,6 +11,7 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
+import { MANAGER_TAG, managerTitle } from "@busyboy/taskview-handoff";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
@@ -254,6 +255,39 @@ const resolveWelcomeBase = Effect.gen(function* () {
   } as const;
 });
 
+/** Tags the desktop bootstrap thread as the project manager. A failed tag must not stop startup. */
+const adoptBootstrapManager = Effect.fn("serverRuntimeStartup.adoptBootstrapManager")(function* (
+  threadId: ThreadId,
+  projectTitle: string,
+  rename: boolean,
+) {
+  const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const random = yield* SecureRandom.SecureRandom;
+  const commandId = () => random.uuidV4().pipe(Effect.map((id) => CommandId.make(id)));
+  yield* orchestrator
+    .dispatch({
+      type: "thread.tag.set",
+      commandId: yield* commandId(),
+      threadId,
+      tag: MANAGER_TAG,
+      tagged: true,
+    })
+    .pipe(
+      Effect.catch(() => Effect.logWarning("busyboy could not tag the bootstrap manager thread")),
+    );
+  if (!rename) return;
+  yield* orchestrator
+    .dispatch({
+      type: "thread.metadata.update",
+      commandId: yield* commandId(),
+      threadId,
+      title: managerTitle(projectTitle),
+    })
+    .pipe(
+      Effect.catch(() => Effect.logWarning("busyboy could not name the bootstrap manager thread")),
+    );
+});
+
 const resolveAutoBootstrapWelcomeTargets = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const randomUUID = random.uuidV4();
@@ -328,9 +362,20 @@ const resolveAutoBootstrapWelcomeTargets = Effect.gen(function* () {
       bootstrapProjectId = project.id;
       bootstrapThreadId = launched?.threadId;
       bootstrapThreadCreated = launched !== undefined;
+      if (launched !== undefined) {
+        yield* adoptBootstrapManager(launched.threadId, project.title, true);
+      }
     } else {
       bootstrapProjectId = project.id;
       bootstrapThreadId = existingThread.id;
+      const titles = yield* threads
+        .getThreadTitles([existingThread.id])
+        .pipe(Effect.orElseSucceed(() => ({}) as Record<ThreadId, string>));
+      yield* adoptBootstrapManager(
+        existingThread.id,
+        project.title,
+        titles[existingThread.id] === "New thread",
+      );
     }
   }
 

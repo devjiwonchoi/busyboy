@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { pickProjectManager, managerTitle } from "./manager.ts";
+import { pickProjectManager, managerTitle, planManagerAdoption } from "./manager.ts";
 
 describe("project manager", () => {
   it("picks the oldest tagged thread and skips archived ones", () => {
@@ -36,5 +36,41 @@ describe("project manager", () => {
       },
     ]);
     expect(picked?.id).toBe("older");
+  });
+
+  it("adopts the Mac bootstrap thread instead of launching another", () => {
+    const plan = planManagerAdoption("busyboy-tududi", [
+      {
+        id: "bootstrap",
+        title: "New thread",
+        createdBy: "system",
+        creationSource: "server",
+        archived: false,
+        deleted: false,
+        tags: [],
+      },
+    ]);
+    expect(plan).toEqual({
+      action: "adopt",
+      threadId: "bootstrap",
+      title: "busyboy-tududi 매니저",
+    });
+  });
+
+  it("leaves a tagged manager alone and creates only when nothing exists", () => {
+    const tagged = {
+      id: "manager",
+      title: "busyboy-tududi 매니저",
+      createdBy: "system" as const,
+      creationSource: "server",
+      archived: false,
+      deleted: false,
+      tags: ["busyboy:manager"],
+    };
+    expect(planManagerAdoption("busyboy-tududi", [tagged])).toEqual({
+      action: "ready",
+      threadId: "manager",
+    });
+    expect(planManagerAdoption("busyboy-tududi", [])).toEqual({ action: "create" });
   });
 });
