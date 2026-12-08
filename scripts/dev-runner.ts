@@ -805,17 +805,38 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   });
 
   const hostEnvironment = yield* HostProcess.Environment;
-  // A dev server started inside a worktree defaults to that worktree's own
-  // (gitignored) `.t3` — see @t3tools/shared/devHome for why this must
-  // outrank an ambient T3CODE_HOME. `--home-dir` still wins.
+  const path = yield* Path.Path;
+  const homeDirectory = yield* HostProcess.HomeDirectory;
+  // `<worktree>/.t3` is inside the git repo, which turns off threads without a
+  // project. Keep state outside the repo. `--home-dir` still wins, then a
+  // T3CODE_HOME that is itself outside the worktree and is not the live userdata.
   const worktreeHome = yield* resolveWorktreeT3Home(yield* HostProcess.WorkingDirectory);
+  const explicitHome = input.t3Home?.trim() || undefined;
+  const ambientHome = hostEnvironment.T3CODE_HOME?.trim() || undefined;
+  const worktreeDir = worktreeHome === undefined ? undefined : path.dirname(worktreeHome);
+  const ambientInsideWorktree =
+    worktreeDir !== undefined &&
+    ambientHome !== undefined &&
+    (ambientHome === worktreeDir ||
+      ambientHome.startsWith(`${worktreeDir}${path.sep}`) ||
+      ambientHome === worktreeHome);
+  const ambientIsUserdata =
+    ambientHome !== undefined &&
+    (ambientHome.endsWith(`${path.sep}userdata`) || ambientHome.endsWith("/userdata"));
+  const isolatedWorktreeHome =
+    worktreeDir === undefined
+      ? undefined
+      : path.join(homeDirectory, ".t3", "worktrees", path.basename(worktreeDir));
   // Trim before choosing: `--home-dir ""` is not a selection, and treating it
   // as one would skip the worktree default and land on the shared home —
   // exactly the outcome this precedence exists to prevent.
   const resolvedT3Home =
-    (input.t3Home?.trim() || undefined) ??
-    worktreeHome ??
-    (hostEnvironment.T3CODE_HOME?.trim() || undefined);
+    explicitHome ??
+    (ambientHome !== undefined && !ambientInsideWorktree && !ambientIsUserdata
+      ? ambientHome
+      : undefined) ??
+    isolatedWorktreeHome ??
+    ambientHome;
   const env = yield* createDevRunnerEnv({
     mode: input.mode,
     baseEnv: hostEnvironment,
@@ -944,7 +965,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   yield* prepareFirstStart({
     mode: input.mode,
     seed: input.seed !== false,
-    worktreeHome: baseDir === worktreeHome ? worktreeHome : undefined,
+    worktreeHome: baseDir === isolatedWorktreeHome ? isolatedWorktreeHome : undefined,
     env,
   });
 
