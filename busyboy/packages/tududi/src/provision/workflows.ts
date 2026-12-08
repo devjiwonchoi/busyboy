@@ -16,7 +16,10 @@ export function markWorkflowsDefaulted(home: string): void {
 }
 
 /** `busyboy/workflows/develop-todo.ts` walking up from the working directory. */
-export function bundledWorkflowSource(cwd: string, exists: (path: string) => boolean): string | null {
+export function bundledWorkflowSource(
+  cwd: string,
+  exists: (path: string) => boolean,
+): string | null {
   let directory = cwd.replace(/\/+$/u, "") || "/";
   for (let depth = 0; depth < 8; depth += 1) {
     const candidate = `${directory}/busyboy/workflows/develop-todo.ts`;
