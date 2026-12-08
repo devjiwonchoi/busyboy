@@ -56,6 +56,7 @@ export interface ManagerThreadDeps {
       workspaceRoot: string,
     ) => Effect.Effect<Option.Option<Project>, Error>;
     readonly getById: (projectId: ProjectId) => Effect.Effect<Option.Option<Project>, Error>;
+    readonly list: () => Effect.Effect<ReadonlyArray<Project>, Error>;
   };
   readonly settings: {
     readonly getSettings: Effect.Effect<ServerSettings, Error>;
@@ -188,22 +189,35 @@ export function managerThreadPort(deps: ManagerThreadDeps): {
 
 async function projectFor(deps: ManagerThreadDeps): Promise<Project> {
   const named = readBusyboyProjectConfig(deps.homeDir, deps.env).project;
-  if (named === null) {
-    throw new TaskHandoffError({
-      detail: "Set project in <t3-home>/busyboy/tududi.json or BUSYBOY_PROJECT.",
-    });
+  if (named !== null) {
+    const found = isFolder(named)
+      ? await run(deps.projects.getByWorkspaceRoot(named))
+      : await run(deps.projects.getById(ProjectId.make(named)));
+    if (Option.isNone(found) || found.value.deletedAt !== null) {
+      throw new TaskHandoffError({
+        detail: isFolder(named)
+          ? `No project is registered at ${named}.`
+          : `No project is registered as ${named}.`,
+      });
+    }
+    return found.value;
   }
-  const found = isFolder(named)
-    ? await run(deps.projects.getByWorkspaceRoot(named))
-    : await run(deps.projects.getById(ProjectId.make(named)));
-  if (Option.isNone(found) || found.value.deletedAt !== null) {
-    throw new TaskHandoffError({
-      detail: isFolder(named)
-        ? `No project is registered at ${named}.`
-        : `No project is registered as ${named}.`,
-    });
+  const open = (await run(deps.projects.list())).filter(
+    (project) => project.deletedAt === null && project.archivedAt == null,
+  );
+  if (open.length === 0) {
+    throw new TaskHandoffError({ detail: "No project is registered." });
   }
-  return found.value;
+  const cwd = deps.env?.PWD?.trim() || process.cwd();
+  const matched = open.find(
+    (project) => cwd === project.workspaceRoot || cwd.startsWith(`${project.workspaceRoot}/`),
+  );
+  if (matched !== undefined) return matched;
+  const newest = [...open].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
+  if (newest === undefined) {
+    throw new TaskHandoffError({ detail: "No project is registered." });
+  }
+  return newest;
 }
 
 async function run<A>(effect: Effect.Effect<A, Error>): Promise<A> {

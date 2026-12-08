@@ -65,6 +65,14 @@ export const layer = Layer.unwrap(
           getByWorkspaceRoot: (workspaceRoot) =>
             asError(projects.getByWorkspaceRoot(workspaceRoot)),
           getById: (projectId) => asError(projects.getById(projectId)),
+          list: () =>
+            asError(
+              projects.snapshot.pipe(
+                Effect.map((snapshot) =>
+                  snapshot.projects.filter((project) => project.deletedAt === null),
+                ),
+              ),
+            ),
         },
         settings: { getSettings: asError(settings.getSettings) },
         providers: { getProviders: asError(providers.getProviders) },
