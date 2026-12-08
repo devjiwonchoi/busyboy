@@ -37,6 +37,8 @@ export interface ShellHost {
   /** Working-tree changes for the open project. Absent when git status did not answer. */
   readonly folderChanges: "listed" | "unavailable";
   readonly preparing: Readonly<Record<string, "pending" | "failed">>;
+  /** Why the manager thread was not created, keyed like `preparing`. */
+  readonly managerNote: Readonly<Record<string, string>>;
   readonly prefs: ShellPrefs;
   readonly taskBadge: number | null;
   navigate(destination: ShellDestination): void;

@@ -130,6 +130,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   const providersByEnvironment = useEnvironmentProviders();
   const [prefs, setPrefs] = useState<ShellPrefs>(readPrefs);
   const [preparing, setPreparing] = useState<Readonly<Record<string, "pending" | "failed">>>({});
+  const [managerNote, setManagerNote] = useState<Readonly<Record<string, string>>>({});
   const [extraTags, setExtraTags] = useState<Readonly<Record<string, true>>>({});
   const surface = parseShellPath(pathname);
   const activeId =
@@ -329,11 +330,17 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       return true;
     }
     setPreparing((current) => ({ ...current, [key]: "pending" }));
-    const model = resolveModel(project.environmentId, project.id, modelId);
-    if (!model) {
-      setPreparing((current) => ({ ...current, [key]: "failed" }));
+    const decision = managerModel(project.environmentId, project.id, modelId);
+    if (decision.kind === "wait") {
+      setPreparing((current) => ({ ...current, [key]: "pending" }));
       return false;
     }
+    if (decision.kind === "blocked") {
+      setPreparing((current) => ({ ...current, [key]: "failed" }));
+      setManagerNote((current) => ({ ...current, [key]: decision.reason }));
+      return false;
+    }
+    const model = decision.model;
     const runtimeMode =
       readEnvironment(project.environmentId)?.serverConfig?.settings.defaultRuntimeMode ??
       "full-access";
@@ -362,6 +369,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       });
       if (created._tag === "Failure") {
         setPreparing((current) => ({ ...current, [key]: "failed" }));
+        setManagerNote((current) => ({ ...current, [key]: failureText(created) }));
         return false;
       }
       createdThreads.current.add(threadId);
@@ -375,6 +383,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     });
     if (taggedResult._tag === "Failure") {
       setPreparing((current) => ({ ...current, [key]: "failed" }));
+      setManagerNote((current) => ({ ...current, [key]: failureText(taggedResult) }));
       return false;
     }
     setExtraTags((current) => ({ ...current, [threadId]: true }));
@@ -422,6 +431,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     if (!bootstrapped) return;
     for (const project of projects) {
       if (project.isScratch === true || project.archivedAt != null) continue;
+      if (!providersByEnvironment.has(project.environmentId)) continue;
       const key = projectKey(project.environmentId, project.id);
       if (inflight.current.has(key)) continue;
       const ready = threads.some(
@@ -436,7 +446,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         inflight.current.delete(key);
       });
     }
-  }, [bootstrapped, extraTags, projects, threads]);
+  }, [bootstrapped, extraTags, projects, providersByEnvironment, threads]);
 
   const go = (destination: ShellDestination) => {
     if (destination.kind === "home") {
@@ -499,6 +509,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     files: [...attachmentFiles, ...changeFiles],
     folderChanges,
     preparing,
+    managerNote,
     prefs,
     taskBadge,
     navigate: go,
@@ -723,6 +734,31 @@ function presentThread(
     prLabel: pull ? `#${pull.number}` : null,
     startedAt: thread.runtime?.activityStartedAt ?? null,
     modelLabel: thread.modelSelection.model,
+  };
+}
+
+function managerModel(
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  modelId: string | null,
+):
+  | { readonly kind: "ready"; readonly model: ModelSelection }
+  | { readonly kind: "wait" }
+  | { readonly kind: "blocked"; readonly reason: string } {
+  const listed = readEnvironmentProviders(environmentId);
+  if (listed === undefined) return { kind: "wait" };
+  const chosen = resolveModel(environmentId, projectId, modelId);
+  if (chosen) return { kind: "ready", model: chosen };
+  if (listed.length === 0) return { kind: "wait" };
+  const settings =
+    readEnvironment(environmentId)?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS;
+  const entries = providerInstanceEntriesFor(listed, settings, projectId);
+  const named = entries.find((entry) => entry.enabled)?.displayName;
+  return {
+    kind: "blocked",
+    reason: named
+      ? `${named}를 쓸 수 없어요. 설정에서 로그인한 뒤 다시 시도해 주세요.`
+      : "사용할 수 있는 모델이 없어요. 설정에서 제공자에 로그인한 뒤 다시 시도해 주세요.",
   };
 }
 

@@ -177,6 +177,7 @@ export function ShellApp({
           <PendingManager
             project={activeProject}
             failed={host.preparing[activeProject.key] === "failed"}
+            note={host.managerNote[activeProject.key] ?? null}
             onRetry={() => host.retryManager(activeProject.key)}
           />
         ) : null}
@@ -575,10 +576,12 @@ function ManagerChat({
 function PendingManager({
   project,
   failed,
+  note,
   onRetry,
 }: {
   readonly project: ShellProject;
   readonly failed: boolean;
+  readonly note: string | null;
   readonly onRetry: () => void;
 }) {
   const host = useShellHost();
@@ -599,11 +602,17 @@ function PendingManager({
       </header>
       <div className="bb-empty">
         <div className="bb-card">
-          <strong>{failed ? "매니저 준비 안 됨 · 다시 시도" : "매니저 준비 중"}</strong>
+          <strong>{failed ? "매니저를 아직 시작하지 못했어요" : "매니저를 준비하고 있어요"}</strong>
+          <p>
+            {note ??
+              (failed
+                ? "다시 시도해 주세요."
+                : "프로젝트가 등록되고 모델을 쓸 수 있으면 매니저 대화를 만들어요.")}
+          </p>
           {failed ? (
             <div className="bb-actions">
               <button className="bb-primary" type="button" onClick={onRetry}>
-                다시 시도
+                <span>다시 시도</span>
               </button>
             </div>
           ) : null}

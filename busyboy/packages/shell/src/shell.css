@@ -596,9 +596,14 @@
   padding: 8px 14px;
 }
 
-.bb-primary {
+.bb-app .bb-primary {
   background: #ececec;
   color: #141415;
+}
+
+.bb-app .bb-card p {
+  margin: 0;
+  color: var(--bb-text);
 }
 
 .bb-ghost {
