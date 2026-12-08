@@ -746,19 +746,33 @@ function managerModel(
   | { readonly kind: "wait" }
   | { readonly kind: "blocked"; readonly reason: string } {
   const listed = readEnvironmentProviders(environmentId);
-  if (listed === undefined) return { kind: "wait" };
-  const chosen = resolveModel(environmentId, projectId, modelId);
-  if (chosen) return { kind: "ready", model: chosen };
-  if (listed.length === 0) return { kind: "wait" };
+  if (listed === undefined || listed.length === 0) return { kind: "wait" };
   const settings =
     readEnvironment(environmentId)?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS;
   const entries = providerInstanceEntriesFor(listed, settings, projectId);
-  const named = entries.find((entry) => entry.enabled)?.displayName;
+  if (modelId) {
+    const chosen = resolveModel(environmentId, projectId, modelId);
+    if (chosen) return { kind: "ready", model: chosen };
+  }
+  const entry = entries.find(
+    (item) => item.enabled && item.isAvailable && item.models.some((model) => !model.isCustom),
+  );
+  const model =
+    entry?.models.find((item) => item.isDefault && !item.isCustom) ??
+    entry?.models.find((item) => !item.isCustom);
+  if (entry && model)
+    return { kind: "ready", model: { instanceId: entry.instanceId, model: model.slug } };
+  const loading = entries.some(
+    (item) =>
+      item.enabled &&
+      item.status !== "error" &&
+      item.status !== "disabled" &&
+      item.models.length === 0,
+  );
+  if (loading) return { kind: "wait" };
   return {
     kind: "blocked",
-    reason: named
-      ? `${named}를 쓸 수 없어요. 설정에서 로그인한 뒤 다시 시도해 주세요.`
-      : "사용할 수 있는 모델이 없어요. 설정에서 제공자에 로그인한 뒤 다시 시도해 주세요.",
+    reason: "사용할 수 있는 모델이 없어요. 설정에서 제공자에 로그인한 뒤 다시 시도해 주세요.",
   };
 }
 
