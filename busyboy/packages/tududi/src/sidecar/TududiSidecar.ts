@@ -27,7 +27,11 @@ import {
   type TududiSidecarConfig,
 } from "./config.ts";
 import { ensureTududiAccess as ensureAccess, prepareAccount } from "../provision/ensure.ts";
-import { markWorkflowsDefaulted, workflowsDefaultPending } from "../provision/workflows.ts";
+import {
+  installBundledWorkflow,
+  markWorkflowsDefaulted,
+  workflowsDefaultPending,
+} from "../provision/workflows.ts";
 import type { ProvisionFetch } from "../provision/mint.ts";
 
 /**
@@ -128,6 +132,7 @@ function readyFrom(home: string, config: TududiSidecarConfig): TududiReady {
 
 const manage = Effect.fn("TududiSidecar.manage")(function* (hooks?: TududiHooks) {
   const home = yield* TududiHome;
+  installBundledWorkflow(home, process.cwd());
   const config = loadConfig(home);
   if (!config.enabled || config.dir === null) {
     yield* Effect.logDebug("tududi sidecar is off");
