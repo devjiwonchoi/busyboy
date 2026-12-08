@@ -969,30 +969,42 @@ const layerTududiConnect = Layer.effectDiscard(
               }),
             ),
             Effect.tap(() => Effect.logInfo("busyboy connected the tududi issue tracker")),
-            Effect.flatMap(() => {
-              const projectRoot = ready.project;
-              if (projectRoot === null) return Effect.void;
-              return Effect.gen(function* () {
-                for (let attempt = 0; attempt < 15; attempt += 1) {
-                  const found = yield* projects.getByWorkspaceRoot(projectRoot);
-                  if (Option.isSome(found)) {
-                    yield* connections.bindProject({
-                      projectId: found.value.id,
-                      binding: {
-                        tracker: IssueTrackerKind.make("tududi"),
-                        scope: "all",
-                      },
-                    });
-                    yield* Effect.logInfo("busyboy bound the project to tududi");
-                    return;
+            Effect.flatMap(() =>
+              Effect.gen(function* () {
+                const bound = new Set<string>();
+                const tracker = IssueTrackerKind.make("tududi");
+                for (let attempt = 0; attempt < 20; attempt += 1) {
+                  const snapshot = yield* projects.snapshot.pipe(Effect.orElseSucceed(() => null));
+                  if (snapshot !== null) {
+                    for (const project of snapshot.projects) {
+                      if (project.deletedAt !== null || bound.has(project.id)) continue;
+                      const saved = yield* connections
+                        .bindProject({
+                          projectId: project.id,
+                          binding: { tracker, scope: "all" },
+                        })
+                        .pipe(
+                          Effect.as(true),
+                          Effect.catch((error) =>
+                            Effect.logWarning(
+                              `busyboy could not bind a project: ${busyboyFailure("bind", error)}`,
+                            ).pipe(Effect.as(false)),
+                          ),
+                        );
+                      if (saved) bound.add(project.id);
+                    }
                   }
+                  if (bound.size > 0 && attempt >= 4) break;
+                  if (attempt === 19) break;
                   yield* Effect.sleep("1 second");
                 }
                 yield* Effect.logInfo(
-                  "busyboy connected tududi; the project folder is not registered yet",
+                  bound.size === 0
+                    ? "busyboy connected tududi; no project is registered yet"
+                    : `busyboy bound ${bound.size} projects to tududi`,
                 );
-              });
-            }),
+              }),
+            ),
             Effect.asVoid,
           ),
         ),

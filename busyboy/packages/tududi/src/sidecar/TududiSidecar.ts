@@ -15,11 +15,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import {
+  databaseUrlInEnv,
+  firstTududiCheckout,
   isLinkedWorktreeGitFile,
   parseTududiConfigFile,
   resolveTududiConfig,
   resolveTududiHome,
+  tududiCheckoutCandidates,
   tududiConfigPath,
+  tududiExplicitlyOff,
   type TududiSidecarConfig,
 } from "./config.ts";
 import { ensureTududiAccess as ensureAccess, prepareAccount } from "../provision/ensure.ts";
@@ -71,7 +75,28 @@ function loadConfig(home: string): TududiSidecarConfig {
   } catch {
     text = "";
   }
-  return resolveTududiConfig(process.env, text.length === 0 ? null : parseTududiConfigFile(text));
+  const file = text.length === 0 ? null : parseTududiConfigFile(text);
+  const resolved = resolveTududiConfig(process.env, file);
+  if (resolved.dir !== null || tududiExplicitlyOff(process.env, file)) return resolved;
+  const dir = firstTududiCheckout(
+    tududiCheckoutCandidates(NodeOS.homedir(), process.cwd()),
+    (candidate) => NodeFS.existsSync(candidate),
+  );
+  if (dir === null) return resolved;
+  return {
+    ...resolved,
+    enabled: true,
+    dir,
+    databaseUrl: resolved.databaseUrl ?? readCheckoutDatabaseUrl(dir),
+  };
+}
+
+function readCheckoutDatabaseUrl(dir: string): string | null {
+  try {
+    return databaseUrlInEnv(NodeFS.readFileSync(NodePath.join(dir, "backend", ".env"), "utf8"));
+  } catch {
+    return null;
+  }
 }
 
 export interface TududiReady {
