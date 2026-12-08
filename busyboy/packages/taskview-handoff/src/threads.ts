@@ -193,14 +193,7 @@ async function projectFor(deps: ManagerThreadDeps): Promise<Project> {
     const found = isFolder(named)
       ? await run(deps.projects.getByWorkspaceRoot(named))
       : await run(deps.projects.getById(ProjectId.make(named)));
-    if (Option.isNone(found) || found.value.deletedAt !== null) {
-      throw new TaskHandoffError({
-        detail: isFolder(named)
-          ? `No project is registered at ${named}.`
-          : `No project is registered as ${named}.`,
-      });
-    }
-    return found.value;
+    if (Option.isSome(found) && found.value.deletedAt === null) return found.value;
   }
   const open = (await run(deps.projects.list())).filter(
     (project) => project.deletedAt === null && project.archivedAt == null,
