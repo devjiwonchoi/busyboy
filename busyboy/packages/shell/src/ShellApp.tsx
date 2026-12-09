@@ -4,6 +4,7 @@ import { useTaskViewClient } from "@busyboy/taskview/react";
 import type { Todo } from "@busyboy/taskview";
 
 import { useShellHost } from "./host.tsx";
+import { useShellUi, type ShellButtonProps } from "./ui.tsx";
 import {
   baseName,
   buildManagerRows,
@@ -28,6 +29,26 @@ import {
   type ShellThread,
 } from "./model.ts";
 import "./shell.css";
+
+function DirectorRule() {
+  const { Separator } = useShellUi();
+  return <Separator />;
+}
+
+function CountBadge({ count }: { readonly count: number }) {
+  const { Badge } = useShellUi();
+  return <Badge>{count > 99 ? "99" : count}</Badge>;
+}
+
+function ShellButton({
+  variant = "default",
+  size = "default",
+  type = "button",
+  ...props
+}: ShellButtonProps) {
+  const { Button } = useShellUi();
+  return <Button type={type} variant={variant} size={size} {...props} />;
+}
 
 const PANEL_LABEL: Record<PanelId, string> = {
   overview: "개요",
@@ -121,7 +142,7 @@ export function ShellApp({
     null;
 
   return (
-    <div className="bb-app" data-busyboy-shell="">
+    <div className="bb-app dark" data-busyboy-shell="">
       <Rail
         active={
           chat
@@ -322,7 +343,7 @@ function Tile({
     >
       {children}
       <span>{label}</span>
-      {badge != null && badge > 0 ? <i className="bb-badge">{badge > 99 ? "99" : badge}</i> : null}
+      {badge != null && badge > 0 ? <CountBadge count={badge} /> : null}
     </button>
   );
 }
@@ -347,17 +368,17 @@ function ManagerList(props: {
     <aside className="bb-list" aria-label="채팅">
       <div className="bb-list-head">
         <div className="bb-grow" />
-        <button className="bb-icon-button" type="button" aria-label="검색" onClick={props.onSearch}>
+        <ShellButton variant="ghost" size="icon-sm" aria-label="검색" onClick={props.onSearch}>
           <SearchIcon />
-        </button>
-        <button
-          className="bb-icon-button"
-          type="button"
+        </ShellButton>
+        <ShellButton
+          variant="ghost"
+          size="icon-sm"
           aria-label="새 프로젝트"
           onClick={props.onCreate}
         >
           <PlusIcon />
-        </button>
+        </ShellButton>
       </div>
       <button
         className="bb-hero"
@@ -376,7 +397,9 @@ function ManagerList(props: {
         </span>
         <span className="bb-hero-name">{DIRECTOR_TITLE}</span>
       </button>
-      <div className="bb-director-rule" aria-hidden="true" />
+      <div className="bb-director-rule" aria-hidden="true">
+        <DirectorRule />
+      </div>
       <div className="bb-scroll">
         {props.rows.map((row) => (
           <ManagerRowButton
@@ -412,15 +435,15 @@ function ManagerList(props: {
           <span className="bb-profile-mark">{props.profileLabel.slice(0, 1)}</span>
           <span>{props.profileLabel}</span>
         </div>
-        <button
-          className="bb-icon-button"
-          type="button"
+        <ShellButton
+          variant={props.archiveOpen ? "secondary" : "ghost"}
+          size="icon-sm"
           aria-label="보관함"
-          data-active={props.archiveOpen}
+          aria-pressed={props.archiveOpen}
           onClick={props.onToggleArchive}
         >
           <ArchiveIcon />
-        </button>
+        </ShellButton>
       </div>
     </aside>
   );
@@ -496,9 +519,9 @@ function EmptyHome({
       <div className="bb-card">
         <strong>{bootstrapped ? "프로젝트 매니저" : "연결 중"}</strong>
         <div className="bb-actions">
-          <button className="bb-primary" type="button" onClick={onCreate} disabled={!bootstrapped}>
+          <ShellButton type="button" disabled={!bootstrapped} onClick={onCreate}>
             새 프로젝트
-          </button>
+          </ShellButton>
         </div>
       </div>
     </div>
@@ -550,18 +573,18 @@ function ManagerChat({
           </span>
         </div>
         <div className="bb-head-actions">
-          <button className="bb-pill" type="button" onClick={onOpenWork}>
+          <ShellButton variant="outline" size="sm" onClick={onOpenWork}>
             작업 {active.length}
-          </button>
-          <button
-            className="bb-icon-button"
-            type="button"
+          </ShellButton>
+          <ShellButton
+            variant={host.prefs.panelOpen ? "secondary" : "ghost"}
+            size="icon-sm"
             aria-label="정보 패널"
-            data-active={host.prefs.panelOpen}
+            aria-pressed={host.prefs.panelOpen}
             onClick={() => host.patchPrefs({ panelOpen: !host.prefs.panelOpen })}
           >
             <PanelIcon />
-          </button>
+          </ShellButton>
         </div>
       </header>
       <div className="bb-timeline">
@@ -629,15 +652,15 @@ function PendingManager({
       <header className="bb-chat-head">
         <strong>{project.title}</strong>
         <div className="bb-grow" />
-        <button
-          className="bb-icon-button"
-          type="button"
+        <ShellButton
+          variant={host.prefs.panelOpen ? "secondary" : "ghost"}
+          size="icon-sm"
           aria-label="정보 패널"
-          data-active={host.prefs.panelOpen}
+          aria-pressed={host.prefs.panelOpen}
           onClick={() => host.patchPrefs({ panelOpen: !host.prefs.panelOpen })}
         >
           <PanelIcon />
-        </button>
+        </ShellButton>
       </header>
       <div className="bb-empty">
         <div className="bb-card">
@@ -650,9 +673,9 @@ function PendingManager({
           </p>
           {failed ? (
             <div className="bb-actions">
-              <button className="bb-primary" type="button" onClick={onRetry}>
-                <span>다시 시도</span>
-              </button>
+              <ShellButton type="button" onClick={onRetry}>
+                다시 시도
+              </ShellButton>
             </div>
           ) : null}
         </div>
@@ -769,13 +792,11 @@ function MessageLink({
 }) {
   const host = useShellHost();
   return (
-    <button
-      className="bb-link"
-      type="button"
-      onClick={() => host.navigate({ kind: "manager", projectId })}
-    >
-      {label ?? "매니저"}
-    </button>
+    <div className="bb-link-wrap">
+      <ShellButton size="sm" onClick={() => host.navigate({ kind: "manager", projectId })}>
+        {label ?? "매니저"}
+      </ShellButton>
+    </div>
   );
 }
 
@@ -821,7 +842,6 @@ function DirectorChat({
 function Composer({ placeholder }: { readonly placeholder: string }) {
   const host = useShellHost();
   const [text, setText] = useState("");
-  const [menu, setMenu] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [sending, setSending] = useState(false);
@@ -844,7 +864,6 @@ function Composer({ placeholder }: { readonly placeholder: string }) {
 
   const addTodo = async () => {
     const body = text.trim();
-    setMenu(false);
     if (!body) return;
     const reason = await host.addTodo(body);
     if (reason) {
@@ -879,6 +898,7 @@ function Composer({ placeholder }: { readonly placeholder: string }) {
     setListening(true);
   };
 
+  const { Textarea, Menu, MenuItem } = useShellUi();
   return (
     <div className="bb-composer-wrap">
       {error ? <p className="bb-error">{error}</p> : null}
@@ -889,15 +909,12 @@ function Composer({ placeholder }: { readonly placeholder: string }) {
           void send();
         }}
       >
-        <button
-          className="bb-icon-button"
-          type="button"
-          aria-label="추가"
-          onClick={() => setMenu((open) => !open)}
-        >
-          <PlusIcon />
-        </button>
-        <textarea
+        <Menu label="추가" icon={<PlusIcon />}>
+          <MenuItem onClick={() => fileRef.current?.click()}>파일 첨부</MenuItem>
+          <MenuItem onClick={() => void addTodo()}>할 일로 추가</MenuItem>
+          <MenuItem onClick={() => host.openSearch()}>명령</MenuItem>
+        </Menu>
+        <Textarea
           value={text}
           rows={1}
           placeholder={placeholder}
@@ -909,42 +926,23 @@ function Composer({ placeholder }: { readonly placeholder: string }) {
             }
           }}
         />
-        <button
-          className="bb-icon-button"
-          type="button"
+        <ShellButton
+          variant={listening ? "secondary" : "ghost"}
+          size="icon-sm"
           aria-label="마이크"
-          data-active={listening}
+          aria-pressed={listening}
           onClick={dictate}
         >
           <MicIcon />
-        </button>
-        <button
-          className="bb-send"
+        </ShellButton>
+        <ShellButton
           type="submit"
+          size="icon"
           aria-label="전송"
           disabled={text.trim().length === 0 || sending}
         >
           <SendIcon />
-        </button>
-        {menu ? (
-          <div className="bb-menu">
-            <button type="button" onClick={() => fileRef.current?.click()}>
-              파일 첨부
-            </button>
-            <button type="button" onClick={() => void addTodo()}>
-              할 일로 추가
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMenu(false);
-                host.openSearch();
-              }}
-            >
-              명령
-            </button>
-          </div>
-        ) : null}
+        </ShellButton>
         <input
           ref={fileRef}
           className="bb-hidden-file"
@@ -952,7 +950,6 @@ function Composer({ placeholder }: { readonly placeholder: string }) {
           onChange={(event) => {
             const name = event.target.files?.[0]?.name;
             if (name) setText((current) => (current ? `${current}\n${name}` : name));
-            setMenu(false);
             event.target.value = "";
           }}
         />
@@ -993,9 +990,9 @@ function WorkerDrillIn({
   return (
     <>
       <header className="bb-worker-head">
-        <button className="bb-icon-button" type="button" aria-label="뒤로" onClick={onBack}>
+        <ShellButton variant="ghost" size="icon-sm" aria-label="뒤로" onClick={onBack}>
           <BackIcon />
-        </button>
+        </ShellButton>
         <span className="bb-path">
           busyboy 매니저 / 작업 / {thread.title || manager?.title || project.title}
         </span>
@@ -1005,12 +1002,12 @@ function WorkerDrillIn({
           {thread.branch ?? baseName(project.workspaceRoot)}
           {thread.startedAt ? ` · ${formatElapsed(thread.startedAt, now)}` : ""}
         </span>
-        <button className="bb-pill" type="button" onClick={() => onTool("diff")}>
+        <ShellButton variant="outline" size="sm" onClick={() => onTool("diff")}>
           변경
-        </button>
-        <button className="bb-pill" type="button" onClick={() => onTool("terminal")}>
+        </ShellButton>
+        <ShellButton variant="outline" size="sm" onClick={() => onTool("terminal")}>
           터미널
-        </button>
+        </ShellButton>
       </header>
       <div className={direct ? "bb-worker" : "bb-worker bb-worker-locked"}>
         {renderWorker({
@@ -1022,9 +1019,9 @@ function WorkerDrillIn({
       {direct ? null : (
         <div className="bb-lock">
           <span>매니저와만 대화해요.</span>
-          <button className="bb-primary" type="button" onClick={() => setDirect(true)}>
+          <ShellButton type="button" onClick={() => setDirect(true)}>
             직접 지시 열기
-          </button>
+          </ShellButton>
         </div>
       )}
     </>
@@ -1039,6 +1036,7 @@ function ProjectTodos({
   readonly projectTitle: string;
 }) {
   const client = useTaskViewClient();
+  const { Checkbox, Input } = useShellUi();
   const [todos, setTodos] = useState<readonly Todo[]>([]);
   const [draft, setDraft] = useState("");
   useEffect(() => {
@@ -1061,11 +1059,10 @@ function ProjectTodos({
       {open.length === 0 ? <p className="bb-stub">할 일 없음</p> : null}
       {open.map((todo) => (
         <label key={todo.id} className="bb-todo">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={todo.completed}
-            onChange={() => {
-              void client.setCompleted(todo.id, !todo.completed);
+            onCheckedChange={(checked) => {
+              void client.setCompleted(todo.id, checked);
             }}
           />
           <span className="bb-todo-title">{todo.title}</span>
@@ -1087,9 +1084,10 @@ function ProjectTodos({
           });
         }}
       >
-        <input
+        <Input
           value={draft}
           placeholder="할 일 추가"
+          aria-label="할 일 추가"
           onChange={(event) => setDraft(event.target.value)}
         />
       </form>
@@ -1143,6 +1141,7 @@ function WorkList({
 
 function Routines() {
   const host = useShellHost();
+  const { Checkbox } = useShellUi();
   return (
     <div className="bb-card">
       {host.routines.length === 0 ? <p className="bb-stub">없음</p> : null}
@@ -1152,10 +1151,9 @@ function Routines() {
             <strong>{routine.name}</strong>
             <em>{routine.detail}</em>
           </span>
-          <input
-            type="checkbox"
+          <Checkbox
             checked={routine.enabled}
-            onChange={(event) => host.setRoutineEnabled(routine.id, event.target.checked)}
+            onCheckedChange={(checked) => host.setRoutineEnabled(routine.id, checked)}
           />
         </label>
       ))}
@@ -1211,6 +1209,7 @@ function InfoPanel({
   readonly onOpenThread: (threadId: string) => void;
 }) {
   const host = useShellHost();
+  const { Checkbox } = useShellUi();
   const others = threads.filter(
     (thread) => thread.threadId !== manager?.threadId && !thread.archived,
   );
@@ -1224,9 +1223,9 @@ function InfoPanel({
       <div className="bb-list-head">
         <h1>{project.title}</h1>
         <div className="bb-grow" />
-        <button className="bb-icon-button" type="button" aria-label="패널 닫기" onClick={onClose}>
+        <ShellButton variant="ghost" size="icon-sm" aria-label="패널 닫기" onClick={onClose}>
           <CloseIcon />
-        </button>
+        </ShellButton>
       </div>
       <div className="bb-tabs">
         {(Object.keys(PANEL_LABEL) as PanelId[]).map((id) => (
@@ -1271,27 +1270,18 @@ function InfoPanel({
             </label>
             <label className="bb-switch">
               <span>확인 필요를 맨 위로</span>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={host.prefs.liftNeedsYou}
-                onChange={(event) => host.patchPrefs({ liftNeedsYou: event.target.checked })}
+                onCheckedChange={(checked) => host.patchPrefs({ liftNeedsYou: checked })}
               />
             </label>
             <div className="bb-actions">
-              <button
-                className="bb-ghost"
-                type="button"
-                onClick={() => host.togglePin(project.key)}
-              >
+              <ShellButton variant="ghost" size="sm" onClick={() => host.togglePin(project.key)}>
                 {project.pinned ? "고정 해제" : "고정"}
-              </button>
-              <button
-                className="bb-primary"
-                type="button"
-                onClick={() => host.archiveProject(project.key, true)}
-              >
+              </ShellButton>
+              <ShellButton type="button" onClick={() => host.archiveProject(project.key, true)}>
                 보관
-              </button>
+              </ShellButton>
             </div>
           </div>
         ) : null}
@@ -1310,6 +1300,7 @@ function InfoPanel({
 
 function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
   const host = useShellHost();
+  const { Dialog, Input } = useShellUi();
   const [folderPath, setFolderPath] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -1335,40 +1326,36 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
   };
 
   return (
-    <div className="bb-modal-back">
+    <Dialog open onClose={onClose} title="새 프로젝트">
       <form
-        className="bb-modal"
         data-add-project="folder"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        <h2>새 프로젝트</h2>
-        <div className="bb-card">
-          <div className="bb-folder-row">
-            <input
-              value={folderPath}
-              placeholder="폴더 경로"
-              aria-label="폴더 경로"
-              onChange={(event) => setFolderPath(event.target.value)}
-            />
-            <button className="bb-ghost" type="button" onClick={() => void pick()}>
-              찾기
-            </button>
-          </div>
-          {error ? <p className="bb-error">{error}</p> : null}
+        <div className="bb-folder-row">
+          <Input
+            value={folderPath}
+            placeholder="폴더 경로"
+            aria-label="폴더 경로"
+            onChange={(event) => setFolderPath(event.target.value)}
+          />
+          <ShellButton variant="outline" size="sm" onClick={() => void pick()}>
+            찾기
+          </ShellButton>
         </div>
+        {error ? <p className="bb-error">{error}</p> : null}
         <div className="bb-actions">
-          <button className="bb-ghost" type="button" onClick={onClose}>
+          <ShellButton variant="ghost" size="sm" onClick={onClose}>
             취소
-          </button>
-          <button className="bb-primary" type="submit" disabled={pending || !ready}>
+          </ShellButton>
+          <ShellButton type="submit" disabled={pending || !ready}>
             열기
-          </button>
+          </ShellButton>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }
 

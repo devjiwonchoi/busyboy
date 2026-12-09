@@ -44,3 +44,4 @@ export {
   type WorkerTool,
 } from "./host.tsx";
 export { ShellApp, TaskViewFallback } from "./ShellApp.tsx";
+export { ShellUiProvider, type ShellUi } from "./ui.tsx";

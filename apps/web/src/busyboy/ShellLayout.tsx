@@ -27,6 +27,7 @@ import type { EnvironmentProject as ClientProject } from "@t3tools/client-runtim
 import { needsYouCount } from "@busyboy/taskview";
 import { planManagerAdoption, projectManagerThreadId } from "@busyboy/taskview-handoff";
 import { TaskViewProvider } from "@busyboy/taskview/react";
+import { TaskViewUiProvider } from "@busyboy/taskview-ui";
 
 import { createResilientTaskViewClient } from "./taskClient";
 import {
@@ -34,6 +35,8 @@ import {
   MANAGER_TAG,
   ShellApp,
   ShellHostProvider,
+  ShellUiProvider,
+  type ShellUi,
   managerTitle,
   parseShellPath,
   pickManager,
@@ -55,9 +58,23 @@ import {
 } from "@busyboy/shell";
 import { useNavigate, useLocation } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import ChatMarkdown from "../components/ChatMarkdown";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Checkbox } from "../components/ui/checkbox";
+import {
+  Dialog,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "../components/ui/dialog";
+import { Input } from "../components/ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
+import { Separator } from "../components/ui/separator";
+import { Textarea } from "../components/ui/textarea";
 import ChatView from "../components/ChatView";
 import { dispatchCommandPalette } from "../commandPaletteStore";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -94,6 +111,72 @@ import { SidebarProvider } from "../components/ui/sidebar";
 import { useAtomValue } from "@effect/atom-react";
 
 const PREFS_KEY = "busyboy.shell.v1";
+
+function taskButton({
+  variant = "ghost",
+  size = "sm",
+  type = "button",
+  ...props
+}: ComponentProps<"button"> & {
+  readonly variant?: "default" | "ghost";
+  readonly size?: "sm" | "icon-sm";
+}) {
+  return <Button variant={variant} size={size} type={type} {...props} />;
+}
+
+const shellUi: ShellUi = {
+  Button: ({ variant = "default", size = "default", type = "button", ...props }) => (
+    <Button variant={variant} size={size} type={type} {...props} />
+  ),
+  Input: (props) => (
+    <Input
+      nativeInput
+      {...(props.value !== undefined ? { value: props.value } : {})}
+      {...(props.placeholder !== undefined ? { placeholder: props.placeholder } : {})}
+      {...(props["aria-label"] !== undefined ? { "aria-label": props["aria-label"] } : {})}
+      {...(props.onChange ? { onChange: props.onChange } : {})}
+    />
+  ),
+  Textarea: (props) => <Textarea unstyled className="min-w-0 flex-1" {...props} />,
+  Separator: () => <Separator />,
+  Badge: ({ children }) => (
+    <Badge size="sm" variant="warning">
+      {children}
+    </Badge>
+  ),
+  Checkbox: ({ checked, onCheckedChange }) => (
+    <Checkbox checked={checked} onCheckedChange={onCheckedChange} />
+  ),
+  Dialog: ({ open, onClose, title, children }) => (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogPopup showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <DialogPanel>{children}</DialogPanel>
+      </DialogPopup>
+    </Dialog>
+  ),
+  Menu: ({ label, icon, children }) => (
+    <Menu>
+      <MenuTrigger
+        aria-label={label}
+        render={<Button aria-label={label} size="icon-sm" variant="ghost" />}
+      >
+        {icon}
+      </MenuTrigger>
+      <MenuPopup align="start" side="top">
+        {children}
+      </MenuPopup>
+    </Menu>
+  ),
+  MenuItem: ({ onClick, children }) => <MenuItem onClick={onClick}>{children}</MenuItem>,
+};
 
 const tagManagerThread = createEnvironmentCommand(connectionAtomRuntime, {
   label: "busyboy:tag-manager",
@@ -145,6 +228,15 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   const localEnvironmentId = useAtomValue(localEnvironmentIdAtom);
   const providersByEnvironment = useEnvironmentProviders();
   const [prefs, setPrefs] = useState<ShellPrefs>(readPrefs);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keeps documentElement's dark class in step with the always-dark shell so portaled T3 dialogs and menus use the dark tokens.
+  useEffect(() => {
+    const root = document.documentElement;
+    const hadDark = root.classList.contains("dark");
+    root.classList.add("dark");
+    return () => {
+      if (!hadDark) root.classList.remove("dark");
+    };
+  }, []);
   const [preparing, setPreparing] = useState<Readonly<Record<string, "pending" | "failed">>>({});
   const [managerNote, setManagerNote] = useState<Readonly<Record<string, string>>>({});
   const [directorLog, setDirectorLog] = useState<readonly DirectorLine[]>([]);
@@ -825,27 +917,31 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
 
   return (
     <TaskViewProvider client={taskClient}>
-      <ShellHostProvider value={host}>
-        <ShellApp
-          renderMarkdown={({ text, streaming }) => (
-            <ChatMarkdown
-              text={text}
-              cwd={surface.kind === "director" ? undefined : active?.workspaceRoot}
-              isStreaming={streaming}
-              appearance="dark"
-            />
-          )}
-          renderWorker={(input) => (
-            <WorkerBody
-              environmentId={input.environmentId}
-              threadId={input.threadId}
-              locked={input.locked}
-            />
-          )}
-        >
-          {children}
-        </ShellApp>
-      </ShellHostProvider>
+      <TaskViewUiProvider button={taskButton}>
+        <ShellHostProvider value={host}>
+          <ShellUiProvider value={shellUi}>
+            <ShellApp
+              renderMarkdown={({ text, streaming }) => (
+                <ChatMarkdown
+                  text={text}
+                  cwd={surface.kind === "director" ? undefined : active?.workspaceRoot}
+                  isStreaming={streaming}
+                  appearance="dark"
+                />
+              )}
+              renderWorker={(input) => (
+                <WorkerBody
+                  environmentId={input.environmentId}
+                  threadId={input.threadId}
+                  locked={input.locked}
+                />
+              )}
+            >
+              {children}
+            </ShellApp>
+          </ShellUiProvider>
+        </ShellHostProvider>
+      </TaskViewUiProvider>
     </TaskViewProvider>
   );
 }

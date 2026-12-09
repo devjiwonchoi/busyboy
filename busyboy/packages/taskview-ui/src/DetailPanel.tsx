@@ -6,6 +6,7 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { agentStatusLine, dueLabel, priorityLabel, projectColor } from "./labels.ts";
 import { MenuFrame } from "./Menus.tsx";
 import { PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
+import { useTaskButton } from "./ui.tsx";
 
 const PRIORITIES: readonly TodoPriority[] = ["high", "medium", "low", "none"];
 
@@ -38,14 +39,9 @@ export function DetailPanel({
     <aside className="flex w-[380px] shrink-0 flex-col border-l border-border bg-background">
       <div className="flex items-center justify-end gap-1 px-3 pt-3">
         <DetailMenu todo={todo} onUpdate={onUpdate} onToggle={() => onToggle(!todo.completed)} />
-        <button
-          type="button"
-          aria-label="닫기"
-          onClick={onClose}
-          className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-        >
+        <TaskIconButton label="닫기" onClick={onClose}>
           <X className="size-4" />
-        </button>
+        </TaskIconButton>
       </div>
       <div className="flex items-start gap-3 px-4 pt-1">
         <PriorityCheckbox
@@ -279,11 +275,13 @@ function PrimaryButton({
   children,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { readonly children: ReactNode }) {
+  const button = useTaskButton();
+  if (button) return button({ ...props, variant: "default", size: "sm", children });
   return (
     <button
       type="button"
       {...props}
-      className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+      className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
     >
       {children}
     </button>
@@ -294,12 +292,41 @@ function QuietButton({
   children,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { readonly children: ReactNode }) {
+  const button = useTaskButton();
+  if (button) return button({ ...props, variant: "ghost", size: "sm", children });
   return (
     <button
       type="button"
       {...props}
-      className="rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+      className="rounded-lg px-3 py-1.5 text-sm text-muted-foreground"
     >
+      {children}
+    </button>
+  );
+}
+
+function TaskIconButton({
+  label,
+  onClick,
+  children,
+}: {
+  readonly label: string;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  const button = useTaskButton();
+  if (button) {
+    return button({
+      type: "button",
+      variant: "ghost",
+      size: "icon-sm",
+      "aria-label": label,
+      onClick,
+      children,
+    });
+  }
+  return (
+    <button type="button" aria-label={label} onClick={onClick}>
       {children}
     </button>
   );
