@@ -840,122 +840,8 @@ function DirectorChat({
 }
 
 function Composer({ placeholder }: { readonly placeholder: string }) {
-  const host = useShellHost();
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
-  const [sending, setSending] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const recognizer = useRef<SpeechRecognizer | null>(null);
-
-  const send = async () => {
-    const body = text.trim();
-    if (!body || sending) return;
-    setSending(true);
-    const result = await host.sendMessage(body);
-    setSending(false);
-    if (result.ok) {
-      setText("");
-      setError(null);
-      return;
-    }
-    setError(result.message);
-  };
-
-  const addTodo = async () => {
-    const body = text.trim();
-    if (!body) return;
-    const reason = await host.addTodo(body);
-    if (reason) {
-      setError(reason);
-      return;
-    }
-    setText("");
-    setError(null);
-  };
-
-  const dictate = () => {
-    if (listening) {
-      recognizer.current?.stop();
-      setListening(false);
-      return;
-    }
-    const next = speechRecognizer();
-    if (!next) {
-      setError("이 브라우저에서는 마이크를 쓸 수 없어요.");
-      return;
-    }
-    next.lang = "ko-KR";
-    next.continuous = false;
-    next.interimResults = false;
-    next.onresult = (event) => {
-      const phrase = event.results[event.resultIndex]?.[0]?.transcript ?? "";
-      if (phrase) setText((current) => (current ? `${current} ${phrase}` : phrase));
-    };
-    next.onend = () => setListening(false);
-    recognizer.current = next;
-    next.start();
-    setListening(true);
-  };
-
-  const { Textarea, Menu, MenuItem } = useShellUi();
-  return (
-    <div className="bb-composer-wrap">
-      {error ? <p className="bb-error">{error}</p> : null}
-      <form
-        className="bb-composer"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send();
-        }}
-      >
-        <Menu label="추가" icon={<PlusIcon />}>
-          <MenuItem onClick={() => fileRef.current?.click()}>파일 첨부</MenuItem>
-          <MenuItem onClick={() => void addTodo()}>할 일로 추가</MenuItem>
-          <MenuItem onClick={() => host.openSearch()}>명령</MenuItem>
-        </Menu>
-        <Textarea
-          value={text}
-          rows={1}
-          placeholder={placeholder}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              void send();
-            }
-          }}
-        />
-        <ShellButton
-          variant={listening ? "secondary" : "ghost"}
-          size="icon-sm"
-          aria-label="마이크"
-          aria-pressed={listening}
-          onClick={dictate}
-        >
-          <MicIcon />
-        </ShellButton>
-        <ShellButton
-          type="submit"
-          size="icon"
-          aria-label="전송"
-          disabled={text.trim().length === 0 || sending}
-        >
-          <SendIcon />
-        </ShellButton>
-        <input
-          ref={fileRef}
-          className="bb-hidden-file"
-          type="file"
-          onChange={(event) => {
-            const name = event.target.files?.[0]?.name;
-            if (name) setText((current) => (current ? `${current}\n${name}` : name));
-            event.target.value = "";
-          }}
-        />
-      </form>
-    </div>
-  );
+  const { Composer: View } = useShellUi();
+  return <View placeholder={placeholder} />;
 }
 
 function WorkerDrillIn({
@@ -1359,30 +1245,6 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
   );
 }
 
-interface SpeechResult {
-  readonly resultIndex: number;
-  readonly results: ArrayLike<ArrayLike<{ readonly transcript: string }> | undefined>;
-}
-
-interface SpeechRecognizer {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((event: SpeechResult) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-}
-
-function speechRecognizer(): SpeechRecognizer | null {
-  const candidate = window as Window & {
-    SpeechRecognition?: new () => SpeechRecognizer;
-    webkitSpeechRecognition?: new () => SpeechRecognizer;
-  };
-  const Ctor = candidate.SpeechRecognition ?? candidate.webkitSpeechRecognition;
-  return Ctor ? new Ctor() : null;
-}
-
 function ChatIcon() {
   return (
     <svg
@@ -1496,37 +1358,6 @@ function PanelIcon() {
     >
       <rect x="4" y="4" width="16" height="16" rx="2" />
       <path d="M15 4v16" />
-    </svg>
-  );
-}
-
-function SendIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <path d="M5 12h14M13 6l6 6-6 6" />
-    </svg>
-  );
-}
-
-function MicIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M6 11a6 6 0 0 0 12 0M12 17v4" />
     </svg>
   );
 }

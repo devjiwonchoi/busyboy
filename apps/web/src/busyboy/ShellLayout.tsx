@@ -61,6 +61,7 @@ import * as DateTime from "effect/DateTime";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import ChatMarkdown from "../components/ChatMarkdown";
+import { ShellComposer } from "./ShellComposer";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
@@ -176,6 +177,7 @@ const shellUi: ShellUi = {
     </Menu>
   ),
   MenuItem: ({ onClick, children }) => <MenuItem onClick={onClick}>{children}</MenuItem>,
+  Composer: ShellComposer,
 };
 
 const tagManagerThread = createEnvironmentCommand(connectionAtomRuntime, {

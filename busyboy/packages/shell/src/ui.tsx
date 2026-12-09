@@ -48,6 +48,7 @@ export type ShellUi = {
     readonly onClick: () => void;
     readonly children: ReactNode;
   }) => ReactNode;
+  readonly Composer: (props: { readonly placeholder: string }) => ReactNode;
 };
 
 const ShellUiContext = createContext<ShellUi | null>(null);

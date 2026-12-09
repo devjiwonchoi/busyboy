@@ -186,7 +186,6 @@
 
 .bb-icon-button,
 .bb-text-button,
-.bb-send,
 .bb-primary,
 .bb-ghost {
   border: 0;
@@ -380,15 +379,23 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 12px 0 24px;
+  padding-block: 12px 24px;
+  padding-inline: 0.75rem;
 }
 
 .bb-thread {
-  width: min(780px, calc(100% - 48px));
-  margin: 0 auto;
+  width: 100%;
+  max-width: var(--chat-content-max-width);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+@media (min-width: 640px) {
+  .bb-timeline {
+    padding-inline: 3rem;
+  }
 }
 
 .bb-msg {
@@ -565,75 +572,6 @@
 .bb-pr a,
 .bb-link {
   color: var(--bb-text);
-}
-
-.bb-composer-wrap {
-  padding: 0 24px 22px;
-}
-
-.bb-composer {
-  width: min(780px, 100%);
-  margin: 0 auto;
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  background: var(--card);
-  border: 1px solid var(--bb-line);
-  border-radius: 22px;
-  padding: 8px;
-  position: relative;
-}
-
-.bb-composer textarea {
-  flex: 1;
-  resize: none;
-  border: 0;
-  outline: none;
-  background: transparent;
-  min-height: 40px;
-  max-height: 160px;
-  padding: 8px 4px;
-}
-
-.bb-send {
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  display: grid;
-  place-items: center;
-  flex: none;
-}
-
-.bb-send:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.bb-menu {
-  position: absolute;
-  left: 8px;
-  bottom: 54px;
-  width: 180px;
-  background: var(--popover);
-  border-radius: 14px;
-  padding: 6px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-}
-
-.bb-menu button {
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: transparent;
-  border-radius: 10px;
-  padding: 8px 10px;
-  cursor: pointer;
-}
-
-.bb-menu button:hover {
-  background: var(--muted);
 }
 
 .bb-error {
