@@ -804,12 +804,6 @@ function DirectorChat({
       </header>
       <div className="bb-timeline">
         <div className="bb-thread">
-          {messages.length === 0 ? (
-            <div className="bb-card">
-              <strong>{DIRECTOR_TITLE}</strong>
-              <p>폴더나 프로젝트 이름을 말하면 매니저를 만들어요.</p>
-            </div>
-          ) : null}
           <Transcript
             messages={messages}
             name={DIRECTOR_TITLE}
