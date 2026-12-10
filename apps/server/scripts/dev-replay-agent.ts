@@ -229,6 +229,9 @@ function runAgent(): void {
     for (const recorded of turn.frames) {
       const frame = materialize(recorded.frame, live) as LogicalFrame;
       if (frame.kind === "request") {
+        // The busyboy browser suite has no approval surface. Skipping the ask lets the
+        // recorded turn finish. A normal dev server still waits for the person.
+        if (process.env.T3_DEV_REPLAY_AUTO_ALLOW === "1") continue;
         await sleep(recorded.afterMs ?? FRAME_DELAY_MS, signal);
         if (signal.aborted) return;
         const id = nextAgentRequestId++;
