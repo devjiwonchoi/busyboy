@@ -2,23 +2,29 @@ import type { TaskViewClient } from "@busyboy/taskview";
 import { createTaskViewClient } from "@busyboy/taskview/client";
 import { createMockTaskViewClient } from "@busyboy/taskview-ui";
 
+import { taskViewSocketUrl } from "./primaryRequest";
+
 /** Real socket client, with the in-memory mock when that route is not there. */
 export function createResilientTaskViewClient(): TaskViewClient {
-  const real = createTaskViewClient();
+  const real = taskViewSocketUrl().then((socketUrl) =>
+    createTaskViewClient(socketUrl === null ? undefined : { socketUrl }),
+  );
   const mock = createMockTaskViewClient();
   let chosen: TaskViewClient | null = null;
   let pending: Promise<TaskViewClient> | null = null;
   const resolve = () => {
     if (chosen) return Promise.resolve(chosen);
-    pending ??= real.listProjects().then(
-      () => {
-        chosen = real;
-        return real;
-      },
-      () => {
-        chosen = mock;
-        return mock;
-      },
+    pending ??= real.then((client) =>
+      client.listProjects().then(
+        () => {
+          chosen = client;
+          return client;
+        },
+        () => {
+          chosen = mock;
+          return mock;
+        },
+      ),
     );
     return pending;
   };
