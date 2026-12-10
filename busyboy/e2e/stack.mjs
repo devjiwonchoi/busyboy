@@ -65,12 +65,14 @@ const ready = new Promise((resolve, reject) => {
     log += chunk.toString();
     process.stdout.write(chunk);
     const web = /webPort=(\d+)/u.exec(log);
+    const server = /serverPort=(\d+)/u.exec(log);
     const base = /baseDir=(\S+)/u.exec(log);
     const pair = /pairingUrl:\s*(\S+)/u.exec(log);
-    if (web && base && pair) {
+    if (web && server && base && pair) {
       clearTimeout(timer);
       resolve({
         webPort: Number(web[1]),
+        serverPort: Number(server[1]),
         baseDir: base[1],
         pairingUrl: pair[1],
       });
@@ -96,6 +98,9 @@ NodeFS.writeFileSync(
       home,
       expectedWebPort: webPort,
       pairingUrl: `http://127.0.0.1:${webPort}/pair#token=${auth}`,
+      httpBaseUrl: `http://127.0.0.1:${started.serverPort}`,
+      wsBaseUrl: `ws://127.0.0.1:${started.serverPort}`,
+      token: auth,
       tomorrow: calendarDay(1),
       friday: calendarDay((5 - new Date().getDay() + 7) % 7),
     },

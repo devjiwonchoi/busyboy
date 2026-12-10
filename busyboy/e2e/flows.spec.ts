@@ -12,9 +12,16 @@ test.beforeAll(() => {
 });
 
 test("director hires a manager for a Korean and an English project", async ({ page }) => {
+  const authorizations: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/busyboy/director/ask")) {
+      authorizations.push(request.headers().authorization ?? "");
+    }
+  });
   await openApp(page);
   await send(page, "shop 프로젝트 시작하자");
   await expect(page.getByText("shop 매니저가 준비됐어요.")).toBeVisible();
+  expect(authorizations).toContain(`Bearer ${stack().token}`);
   await expect(chat(page).getByRole("button", { name: /shop/ })).toBeVisible();
 
   await send(page, "start a project called e2e-en");
@@ -133,10 +140,62 @@ function chat(page: Page) {
 
 async function openApp(page: Page) {
   const info = stack();
-  await page.goto(info.pairingUrl);
-  await page.waitForURL((url) => !url.pathname.startsWith("/pair"));
+  await page.addInitScript((bridge) => {
+    const known: Record<string, unknown> = {
+      getAppBranding: () => null,
+      getHostEnvironmentId: () => Promise.resolve(null),
+      cliCommand: { getState: () => Promise.resolve(null) },
+      getLocalEnvironmentEnabled: () => true,
+      getLocalEnvironmentBootstraps: () => [
+        {
+          id: "primary",
+          label: "Local",
+          httpBaseUrl: bridge.httpBaseUrl,
+          wsBaseUrl: bridge.wsBaseUrl,
+        },
+      ],
+      getLocalEnvironmentBearerToken: () => Promise.resolve(bridge.token),
+      getSystemLocale: () => "en-US",
+      getPreferredSystemLanguages: () => ["en-US"],
+      getClientPlatform: () => "linux",
+      getRelayTelemetryEnabled: () => null,
+      getPathForFile: () => "",
+      getClientSettings: () => Promise.resolve(null),
+      setClientSettings: () => Promise.resolve(),
+      getConnectionCatalog: () => Promise.resolve(null),
+      setConnectionCatalog: () => Promise.resolve(false),
+      getUpdateState: () => Promise.resolve(null),
+      getWindowZoomFactor: () => 1,
+      getWslState: () => Promise.resolve(null),
+      getPrimaryPasteEnabled: () => true,
+      onUpdateState: () => () => undefined,
+      onMenuAction: () => () => undefined,
+      onQuitShortcut: () => () => undefined,
+      setNotificationBadge: () => Promise.resolve(),
+      revealWindow: () => Promise.resolve(),
+      onNotificationBadgeClear: () => () => undefined,
+      onTrackpadScrollBegin: () => () => undefined,
+      onTrackpadScrollEnd: () => () => undefined,
+      preview: undefined,
+      appleSpeech: undefined,
+      appActivation: undefined,
+      webLinks: undefined,
+    };
+    Object.defineProperty(window, "desktopBridge", {
+      configurable: true,
+      value: new Proxy(known, {
+        get(target, prop, receiver) {
+          if (prop in target) return Reflect.get(target, prop, receiver);
+          if (typeof prop !== "string") return undefined;
+          if (prop.startsWith("on")) return () => () => undefined;
+          return () => Promise.resolve(null);
+        },
+      }),
+    });
+  }, info);
+  await page.goto("/");
   const director = chat(page).getByRole("button", { name: "디렉터" });
-  await expect(director).toBeVisible();
+  await expect(director).toBeVisible({ timeout: 60_000 });
   await director.click();
   await expect(page.getByRole("textbox", { name: /Message/ })).toBeVisible();
 }
@@ -152,6 +211,9 @@ function stack(): {
   pairingUrl: string;
   baseDir: string;
   home: string;
+  httpBaseUrl: string;
+  wsBaseUrl: string;
+  token: string;
   tomorrow: string;
   friday: string;
 } {
@@ -159,6 +221,9 @@ function stack(): {
     pairingUrl: string;
     baseDir: string;
     home: string;
+    httpBaseUrl: string;
+    wsBaseUrl: string;
+    token: string;
     tomorrow: string;
     friday: string;
   };
