@@ -1,4 +1,4 @@
-import * as path from "node:path";
+import * as NodePath from "node:path";
 
 import { defineConfig } from "../../apps/web/node_modules/playwright/test.mjs";
 
@@ -12,7 +12,7 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   fullyParallel: false,
   workers: 1,
-  outputDir: path.join(import.meta.dirname, "output"),
+  outputDir: NodePath.join(import.meta.dirname, "output"),
   reporter: [["list"]],
   webServer: {
     command: `node stack.mjs ${offset}`,

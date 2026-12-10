@@ -1,14 +1,14 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 
 import { expect, test, type Page } from "../../apps/web/node_modules/playwright/test.mjs";
 
-const shots = process.env.BUSYBOY_E2E_SHOTS ?? path.join(import.meta.dirname, "output");
+const shots = process.env.BUSYBOY_E2E_SHOTS ?? NodePath.join(import.meta.dirname, "output");
 
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(() => {
-  fs.mkdirSync(shots, { recursive: true });
+  NodeFS.mkdirSync(shots, { recursive: true });
 });
 
 test("director hires a manager for a Korean and an English project", async ({ page }) => {
@@ -25,7 +25,7 @@ test("director hires a manager for a Korean and an English project", async ({ pa
     links: Record<string, string>;
   };
   expect(Object.keys(links.links).length).toBeGreaterThanOrEqual(2);
-  await page.screenshot({ path: path.join(shots, "director-hires.png") });
+  await page.screenshot({ path: NodePath.join(shots, "director-hires.png") });
 });
 
 test("a manager thread renders a markdown reply", async ({ page }) => {
@@ -35,7 +35,7 @@ test("a manager thread renders a markdown reply", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Done" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("This turn is a replay.")).toBeVisible();
   await expect(page.getByRole("cell", { name: "12 passed" })).toBeVisible();
-  await page.screenshot({ path: path.join(shots, "manager-markdown.png") });
+  await page.screenshot({ path: NodePath.join(shots, "manager-markdown.png") });
 });
 
 test("each thread keeps its own history across a reload", async ({ page }) => {
@@ -61,7 +61,7 @@ test("each thread keeps its own history across a reload", async ({ page }) => {
   await expect(page.getByText("shop 프로젝트 시작하자")).toBeVisible();
   await expect(page.getByText("start a project called e2e-en")).toBeVisible();
   await expect(page.getByText("only on the english manager")).toHaveCount(0);
-  await page.screenshot({ path: path.join(shots, "sessions.png") });
+  await page.screenshot({ path: NodePath.join(shots, "sessions.png") });
 });
 
 test("quick add stores a due day and a handoff reaches the detail panel", async ({ page }) => {
@@ -82,7 +82,7 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
   await add.press("Enter");
   await expect(page.getByRole("button", { name: /ship/ })).toBeVisible();
   await expect(page.getByText("3pm")).toHaveCount(0);
-  await page.screenshot({ path: path.join(shots, "todos-quick-add.png") });
+  await page.screenshot({ path: NodePath.join(shots, "todos-quick-add.png") });
 
   await page
     .getByRole("navigation", { name: "할 일 목록" })
@@ -99,18 +99,19 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
     name: task.name,
     due: task.due_date,
   }));
-  expect(titles).toContainEqual({ name: "장보기", due: tomorrow() });
-  expect(titles).toContainEqual({ name: "회의", due: friday() });
-  expect(titles).toContainEqual({ name: "ship", due: tomorrow() });
+  const days = stack();
+  expect(titles).toContainEqual({ name: "장보기", due: days.tomorrow });
+  expect(titles).toContainEqual({ name: "회의", due: days.friday });
+  expect(titles).toContainEqual({ name: "ship", due: days.tomorrow });
   expect(titles).toContainEqual({ name: "스펙 작성", due: null });
 
   const info = stack();
-  const shopRoot = path.join(info.home, "projects", "shop");
-  const configPath = path.join(info.home, "busyboy", "tududi.json");
+  const shopRoot = NodePath.join(info.home, "projects", "shop");
+  const configPath = NodePath.join(info.home, "busyboy", "tududi.json");
   const config = readJson(configPath) as { project: string; allowedProjects: string[] };
   config.project = shopRoot;
   config.allowedProjects = [shopRoot];
-  fs.writeFileSync(configPath, JSON.stringify(config));
+  NodeFS.writeFileSync(configPath, JSON.stringify(config));
 
   await page.getByRole("button", { name: /스펙 작성/ }).click();
   await page.getByRole("button", { name: "에이전트에게 넘기기" }).click();
@@ -119,11 +120,11 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
     timeout: 60_000,
   });
   await expect(lists.getByLabel("확인 필요").first()).toBeVisible();
-  await page.screenshot({ path: path.join(shots, "todos-handoff.png") });
+  await page.screenshot({ path: NodePath.join(shots, "todos-handoff.png") });
   await page.getByRole("button", { name: "스펙 확정" }).click();
   await expect(lists.getByLabel("확인 필요")).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByText("shop 매니저가 작업 중이에요.")).toBeVisible();
-  await page.screenshot({ path: path.join(shots, "todos-needs-you-cleared.png") });
+  await page.screenshot({ path: NodePath.join(shots, "todos-needs-you-cleared.png") });
 });
 
 function chat(page: Page) {
@@ -147,22 +148,30 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "Submit message" }).click();
 }
 
-function stack(): { pairingUrl: string; baseDir: string; home: string } {
-  const info = readJson(path.join(import.meta.dirname, ".stack.json")) as {
+function stack(): {
+  pairingUrl: string;
+  baseDir: string;
+  home: string;
+  tomorrow: string;
+  friday: string;
+} {
+  const info = readJson(NodePath.join(import.meta.dirname, ".stack.json")) as {
     pairingUrl: string;
     baseDir: string;
     home: string;
+    tomorrow: string;
+    friday: string;
   };
   return info;
 }
 
 function linksFile(baseDir: string): string {
   const candidates = [
-    path.join(baseDir, "busyboy", "project-links.json"),
-    path.join(baseDir, "userdata", "busyboy", "project-links.json"),
-    path.join(baseDir, "dev", "busyboy", "project-links.json"),
+    NodePath.join(baseDir, "busyboy", "project-links.json"),
+    NodePath.join(baseDir, "userdata", "busyboy", "project-links.json"),
+    NodePath.join(baseDir, "dev", "busyboy", "project-links.json"),
   ];
-  const found = candidates.find((file) => fs.existsSync(file));
+  const found = candidates.find((file) => NodeFS.existsSync(file));
   if (found === undefined) {
     throw new Error(`project-links.json was not written under ${baseDir}`);
   }
@@ -170,24 +179,5 @@ function linksFile(baseDir: string): string {
 }
 
 function readJson(file: string): unknown {
-  return JSON.parse(fs.readFileSync(file, "utf8"));
-}
-
-function tomorrow(): string {
-  return shift(1);
-}
-
-function friday(): string {
-  const now = new Date();
-  const day = now.getDay();
-  const delta = (5 - day + 7) % 7;
-  return shift(delta);
-}
-
-function shift(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
+  return JSON.parse(NodeFS.readFileSync(file, "utf8"));
 }

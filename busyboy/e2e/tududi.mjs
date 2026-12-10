@@ -1,4 +1,4 @@
-import * as http from "node:http";
+import * as NodeHttp from "node:http";
 
 /** Enough of tududi's `/api/v1` for the task view and the director's project link. */
 export function startTududi(port) {
@@ -7,7 +7,7 @@ export function startTududi(port) {
   let projectSeq = 0;
   let taskSeq = 0;
 
-  const server = http.createServer((request, response) => {
+  const server = NodeHttp.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const chunks = [];
     request.on("data", (chunk) => chunks.push(chunk));
@@ -103,7 +103,10 @@ export function startTududi(port) {
         }
       }
       if (/^\/api\/v1\/task\/[^/]+\/comments$/u.test(url.pathname)) {
-        send(request.method === "GET" ? 200 : 204, request.method === "GET" ? { comments: [] } : undefined);
+        send(
+          request.method === "GET" ? 200 : 204,
+          request.method === "GET" ? { comments: [] } : undefined,
+        );
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/v1/tags") {

@@ -1,9 +1,6 @@
 /**
- * Tududi inbox quick-add: `#tag`, `+project`, and a due day.
- * A tag is `[A-Za-z0-9_-]+`. `+"quoted name"` keeps spaces; the first project wins.
- * 오늘/내일/모레, today/tomorrow/"day after tomorrow", a weekday, and a
- * following time of day become a due date. The stored value is a calendar day.
- * The first due word wins. Later ones are still removed from the title.
+ * `#tag`, `+project`, and a due word become a task. A weekday or a time of day
+ * sets the calendar day and leaves the title. The first due word wins.
  */
 import { addCalendarDays, isCalendarDay } from "./calendar.ts";
 

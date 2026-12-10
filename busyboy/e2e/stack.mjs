@@ -1,25 +1,25 @@
-import * as fs from "node:fs";
-import * as http from "node:http";
-import * as os from "node:os";
-import * as path from "node:path";
-import { spawn } from "node:child_process";
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeHttp from "node:http";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 
 import { startTududi } from "./tududi.mjs";
 
 const offset = Number(process.argv[2] ?? "220");
 const webPort = 5733 + offset;
 const gatePort = 19000 + offset;
-const repo = path.resolve(import.meta.dirname, "../..");
-const home = fs.mkdtempSync(path.join(os.tmpdir(), "busyboy-e2e-"));
-const stub = path.join(home, "tududi-stub");
+const repo = NodePath.resolve(import.meta.dirname, "../..");
+const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "busyboy-e2e-"));
+const stub = NodePath.join(home, "tududi-stub");
 const token = "tt_busyboy_e2e_token_000000000000";
 const auth = "busyboy-e2e-dev-auth-token-32chars";
 
-fs.mkdirSync(path.join(stub, "backend"), { recursive: true });
-fs.writeFileSync(path.join(stub, "backend", ".env"), "");
-fs.mkdirSync(path.join(home, "busyboy"), { recursive: true });
-fs.writeFileSync(
-  path.join(home, "busyboy", "tududi.json"),
+NodeFS.mkdirSync(NodePath.join(stub, "backend"), { recursive: true });
+NodeFS.writeFileSync(NodePath.join(stub, "backend", ".env"), "");
+NodeFS.mkdirSync(NodePath.join(home, "busyboy"), { recursive: true });
+NodeFS.writeFileSync(
+  NodePath.join(home, "busyboy", "tududi.json"),
   JSON.stringify({
     enabled: true,
     dir: stub,
@@ -31,19 +31,19 @@ fs.writeFileSync(
     e2eSpec: true,
   }),
 );
-fs.writeFileSync(
-  path.join(home, "busyboy", "credentials.json"),
+NodeFS.writeFileSync(
+  NodePath.join(home, "busyboy", "credentials.json"),
   JSON.stringify({ email: "e2e@busyboy.test", source: "stored", token }),
   { mode: 0o600 },
 );
 
-const infoPath = path.join(import.meta.dirname, ".stack.json");
+const infoPath = NodePath.join(import.meta.dirname, ".stack.json");
 const tududi = await startTududi(3002);
 
-const nodeBin = path.join(os.homedir(), ".nvm/versions/node/v26.13.1/bin");
+const nodeBin = NodePath.join(NodeOS.homedir(), ".nvm/versions/node/v26.13.1/bin");
 const env = {
   ...process.env,
-  PATH: fs.existsSync(nodeBin) ? `${nodeBin}:${process.env.PATH}` : process.env.PATH,
+  PATH: NodeFS.existsSync(nodeBin) ? `${nodeBin}:${process.env.PATH}` : process.env.PATH,
   T3CODE_PORT_OFFSET: String(offset),
   T3CODE_DEV_SEED: "0",
   T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
@@ -51,7 +51,7 @@ const env = {
   T3_DEV_REPLAY_AUTO_ALLOW: "1",
   BUSYBOY_E2E_SPEC: "1",
 };
-const child = spawn("node", ["scripts/dev-runner.ts", "dev", "--home-dir", home], {
+const child = NodeChildProcess.spawn("node", ["scripts/dev-runner.ts", "dev", "--home-dir", home], {
   cwd: repo,
   env,
   detached: true,
@@ -88,7 +88,7 @@ const started = await ready;
 if (started.webPort !== webPort) {
   throw new Error(`expected web port ${webPort}, runner bound ${started.webPort}`);
 }
-fs.writeFileSync(
+NodeFS.writeFileSync(
   infoPath,
   JSON.stringify(
     {
@@ -96,16 +96,26 @@ fs.writeFileSync(
       home,
       expectedWebPort: webPort,
       pairingUrl: `http://127.0.0.1:${webPort}/pair#token=${auth}`,
+      tomorrow: calendarDay(1),
+      friday: calendarDay((5 - new Date().getDay() + 7) % 7),
     },
     null,
     2,
   ),
 );
-const gate = http.createServer((_request, response) => {
+const gate = NodeHttp.createServer((_request, response) => {
   response.writeHead(200, { "content-type": "text/plain" });
   response.end("ready");
 });
 await new Promise((resolve) => gate.listen(gatePort, "127.0.0.1", () => resolve()));
+
+function calendarDay(offset) {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
 
 const shutdown = async () => {
   try {
