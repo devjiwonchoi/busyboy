@@ -86,4 +86,29 @@ describe("parseQuickAdd", () => {
     expect(parseQuickAdd("장보기 내일 모레", today).dueDate).toBe("2026-12-08");
     expect(parseQuickAdd("장보기 내일")).toMatchObject({ title: "장보기", dueDate: null });
   });
+
+  it("reads a weekday and a time of day as that calendar day", () => {
+    const thursday = "2026-12-10";
+    expect(parseQuickAdd("회의 금요일", thursday)).toEqual({
+      title: "회의",
+      tags: [],
+      projectName: null,
+      dueDate: "2026-12-11",
+    });
+    expect(parseQuickAdd("회의 금요일", "2026-12-11")).toMatchObject({ dueDate: "2026-12-11" });
+    expect(parseQuickAdd("plan next monday", thursday)).toMatchObject({
+      title: "plan",
+      dueDate: "2026-12-14",
+    });
+    expect(parseQuickAdd("ship tomorrow 3pm", thursday)).toEqual({
+      title: "ship",
+      tags: [],
+      projectName: null,
+      dueDate: "2026-12-11",
+    });
+    expect(parseQuickAdd("통화 내일 오후 3시", thursday)).toMatchObject({
+      title: "통화",
+      dueDate: "2026-12-11",
+    });
+  });
 });
