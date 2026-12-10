@@ -25,6 +25,7 @@ import {
 import { ComposerSurface } from "../components/chat/ComposerSurface";
 import type { ComposerPromptHistory } from "../components/chat/composerPromptHistory";
 import { useComposerDraftStore } from "../composerDraftStore";
+import { toastManager } from "../components/ui/toast";
 import { useEnvironmentSettings } from "../hooks/useSettings";
 import { useTheme } from "../hooks/useTheme";
 import type { ShortcutMatchContext } from "../keybindings";
@@ -95,7 +96,10 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
     if (text.length === 0) return;
     const target = threadRef;
     void host.sendMessage(text).then((result) => {
-      if (!result.ok) return;
+      if (!result.ok) {
+        toastManager.add({ type: "error", title: result.message });
+        return;
+      }
       promptRef.current = "";
       useComposerDraftStore.getState().clearComposerContent(target);
     });

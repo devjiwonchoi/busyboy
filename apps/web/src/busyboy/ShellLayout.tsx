@@ -29,6 +29,7 @@ import { planManagerAdoption, projectManagerThreadId } from "@busyboy/taskview-h
 import { TaskViewProvider } from "@busyboy/taskview/react";
 import { TaskViewUiProvider } from "@busyboy/taskview-ui";
 
+import { busyboyRequest } from "./primaryRequest";
 import { createResilientTaskViewClient } from "./taskClient";
 import {
   MANAGER_GREETING,
@@ -688,10 +689,10 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   useEffect(() => {
     if (surface.kind !== "director") return;
     let alive = true;
-    void fetch("/api/busyboy/director", { credentials: "same-origin" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body: { messages?: readonly DirectorLine[] } | null) => {
-        if (alive && body?.messages) setDirectorLog(body.messages);
+    void busyboyRequest("/api/busyboy/director")
+      .then((response) => {
+        const body = response.body as { messages?: readonly DirectorLine[] } | null;
+        if (alive && response.ok && body?.messages) setDirectorLog(body.messages);
       })
       .catch(() => undefined);
     return () => {
@@ -700,14 +701,12 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   }, [surface.kind]);
 
   const askDirectorMessage = async (text: string) => {
-    const response = await fetch("/api/busyboy/director/ask", {
+    const response = await busyboyRequest("/api/busyboy/director/ask", {
       method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text }),
+      json: { text },
     }).catch(() => null);
     if (!response) return { ok: false as const, message: shellCopy.requestFailed };
-    const body = (await response.json().catch(() => null)) as {
+    const body = response.body as {
       handled?: boolean;
       error?: string;
       messages?: readonly DirectorLine[];
@@ -1212,14 +1211,12 @@ function hrefProjectId(href: string): string | null {
 }
 
 async function bindTududi(projectId: string, title: string): Promise<string | null> {
-  const response = await fetch("/api/busyboy/director/bind", {
+  const response = await busyboyRequest("/api/busyboy/director/bind", {
     method: "POST",
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ projectId, title }),
+    json: { projectId, title },
   }).catch(() => null);
   if (!response?.ok) return null;
-  const body = (await response.json().catch(() => null)) as { name?: string } | null;
+  const body = response.body as { name?: string } | null;
   return body?.name ?? title;
 }
 
