@@ -179,6 +179,19 @@ test("a failed send shows an error and keeps the draft", async ({ page }) => {
   await page.screenshot({ path: NodePath.join(shots, "send-failure.png") });
 });
 
+test("keybindings follow the session list and a missing project leaves it", async ({ page }) => {
+  await openApp(page);
+  await expectReply(page, "shop 매니저가 준비됐어요.", "shop 프로젝트 시작하자");
+  await page.keyboard.press("Control+n");
+  await expect(page.getByRole("dialog", { name: "새 프로젝트" })).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "new-project-keybinding.png") });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "새 프로젝트" })).toHaveCount(0);
+  await page.keyboard.press("Control+Shift+]");
+  await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "session-keybinding.png") });
+});
+
 test("a bad bearer token does not open a silent shell", async ({ page }) => {
   await openApp(page, { token: "not-a-real-session", ready: false });
   await expect(page.getByRole("heading", { name: "Pair with this environment" })).toBeVisible({

@@ -8,6 +8,7 @@ import {
   getCloneDirectoryName,
   getCloneDirectoryPath,
 } from "@t3tools/client-runtime/operations/projects";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { request } from "@t3tools/client-runtime/rpc";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { createEnvironmentCommand } from "@t3tools/client-runtime/state/runtime";
@@ -79,7 +80,8 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
 import { Separator } from "../components/ui/separator";
 import { Textarea } from "../components/ui/textarea";
 import ChatView from "../components/ChatView";
-import { dispatchCommandPalette } from "../commandPaletteStore";
+import { dispatchCommandPalette, useCommandPaletteStore } from "../commandPaletteStore";
+import { registerCommands } from "../shortcuts/dispatcher";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useUpdateEnvironmentSettings } from "../hooks/useSettings";
 import { createLocalApi } from "../localApi";
@@ -253,6 +255,39 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   const [directorLog, setDirectorLog] = useState<readonly DirectorLine[]>([]);
   const [extraTags, setExtraTags] = useState<Readonly<Record<string, true>>>({});
   const surface = parseShellPath(pathname, hash);
+  const reportedRoute = useRef<string | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- replaces a missing project URL the way ThreadRouteView replaces a missing thread
+  useEffect(() => {
+    if (projects.length === 0) return;
+    if (surface.kind !== "manager" && surface.kind !== "worker") {
+      reportedRoute.current = null;
+      return;
+    }
+    const project = projects.find(
+      (item) => item.id === surface.projectId && item.deletedAt == null && item.isScratch !== true,
+    );
+    const routeKey =
+      surface.kind === "worker" ? `${surface.projectId}/${surface.threadId}` : surface.projectId;
+    if (!project) {
+      if (reportedRoute.current === routeKey) return;
+      reportedRoute.current = routeKey;
+      toastManager.add({ type: "error", title: shellCopy.missingProject });
+      void navigate({ to: "/", replace: true, hash: "" });
+      return;
+    }
+    if (surface.kind !== "worker") return;
+    const thread = threads.find((item) => item.id === surface.threadId && item.deletedAt == null);
+    if (thread) return;
+    if (reportedRoute.current === routeKey) return;
+    reportedRoute.current = routeKey;
+    toastManager.add({ type: "error", title: shellCopy.missingWork });
+    void navigate({
+      to: "/m/$projectId",
+      params: { projectId: surface.projectId },
+      replace: true,
+      hash: "",
+    });
+  }, [navigate, projects, surface, threads]);
   const activeId =
     surface.kind === "manager" || surface.kind === "worker"
       ? surface.projectId
@@ -405,6 +440,36 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     });
   };
   const prefsRef = useRef(prefs);
+  const shellActions = useRef<{
+    openNewProject(): void;
+    cycleSession(direction: 1 | -1): void;
+  } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps T3's keybinding listener in step with the shell route while mounted
+  useEffect(() => {
+    return registerCommands(
+      {
+        "chat.new": (event) => {
+          event.preventDefault();
+          shellActions.current?.openNewProject();
+        },
+        "chat.newLocal": (event) => {
+          event.preventDefault();
+          shellActions.current?.openNewProject();
+        },
+        "thread.next": (event) => {
+          event.preventDefault();
+          shellActions.current?.cycleSession(1);
+        },
+        "thread.previous": (event) => {
+          event.preventDefault();
+          shellActions.current?.cycleSession(-1);
+        },
+      },
+      {
+        when: () => busyboyOwnsKeys(pathname) && !useCommandPaletteStore.getState().open,
+      },
+    );
+  }, [pathname]);
   const projectsRef = useRef(projects);
   const threadsRef = useRef(threads);
   const extraTagsRef = useRef(extraTags);
@@ -808,6 +873,9 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     prefs,
     taskBadge,
     navigate: go,
+    bindActions: (actions) => {
+      shellActions.current = actions;
+    },
     openSearch: () => dispatchCommandPalette({ _tag: "SetOpen", open: true }),
     pickFolder: async () => (await createLocalApi().dialogs.pickFolder()) ?? null,
     createProject: async (input) => {
@@ -933,11 +1001,34 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           input: { projectId: project.id, archived },
         })
         .then((result) => {
-          toastManager.add(
-            result._tag === "Failure"
-              ? { type: "error", title: failureText(result) }
-              : { type: "success", title: archived ? shellCopy.archived : shellCopy.unarchived },
-          );
+          if (result._tag === "Failure") {
+            toastManager.add({ type: "error", title: failureText(result) });
+            return;
+          }
+          if (!archived) {
+            toastManager.add({ type: "success", title: shellCopy.unarchived });
+            return;
+          }
+          toastManager.add({
+            type: "success",
+            title: shellCopy.archived,
+            data: {
+              additionalActions: [
+                {
+                  id: "undo-archive",
+                  props: {
+                    children: shellCopy.undo,
+                    onClick: () => {
+                      void commands.current.updateProject({
+                        environmentId: project.environmentId,
+                        input: { projectId: project.id, archived: false },
+                      });
+                    },
+                  },
+                },
+              ],
+            },
+          });
         });
       const managerThread = threadsRef.current.find(
         (thread) =>
@@ -1312,7 +1403,11 @@ function omitKey(
 function failureText(result: { readonly _tag: string }): string {
   if (result._tag !== "Failure") return shellCopy.requestFailed;
   const error = squashAtomCommandFailure(result as never);
-  return error instanceof Error && error.message ? error.message : shellCopy.requestFailed;
+  return thrownErrorMessage(error) ?? shellCopy.requestFailed;
+}
+
+function busyboyOwnsKeys(pathname: string): boolean {
+  return pathname === "/" || pathname.startsWith("/m/") || pathname.startsWith("/tasks");
 }
 
 function readPrefs(): ShellPrefs {

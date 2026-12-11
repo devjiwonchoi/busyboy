@@ -44,6 +44,12 @@ export interface ShellHost {
   readonly prefs: ShellPrefs;
   readonly taskBadge: number | null;
   navigate(destination: ShellDestination): void;
+  bindActions(
+    actions: {
+      openNewProject(): void;
+      cycleSession(direction: 1 | -1): void;
+    } | null,
+  ): void;
   openSearch(): void;
   pickFolder(): Promise<string | null>;
   createProject(

@@ -1,21 +1,85 @@
 # Busyboy and T3 UX
 
-Busyboy screens were compared with the T3 web app. Where T3 already has the behavior, busyboy now calls it. The Grok-style shell (dark cards, actions at the bottom right, no captions outside cards) stays.
+Each area names T3's flow, busyboy's flow, and the decision. Reuse means busyboy calls the existing T3 code. Align means the same behavior with busyboy's routes and Korean copy. Keep means the approved shell look, or T3 has no piece that fits inside a card.
 
-| Busyboy behavior                                                                                        | T3 equivalent                                                                                                                | Decision                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Send failure toast in the shell composer                                                                | `toastManager` in `apps/web/src/components/ui/toast.tsx`, used by `apps/web/src/components/chat/ChatComposer.tsx`            | Reuse. Already wired.                                                                                                                         |
-| New project error rendered as `.bb-error` under the form                                                | Project create failures toast from `apps/web/src/hooks/useNewProject.ts`                                                     | Reuse. The dialog stays open and `toastManager` shows the message. `.bb-error` is removed.                                                    |
-| Project open, manager hire, todo add, handoff, spec confirm, pin, and archive had no success notice     | Success toasts from `useNewProject.ts` and `apps/web/src/hooks/useThreadActions.ts`                                          | Align. Those outcomes call `toastManager` with `type: "success"`. A chat reply stays in the transcript, which is how T3 shows a sent turn.    |
-| Manager prep failure was only the sidebar string "매니저 준비 안 됨"                                    | Blocked work stays on the page and a toast names the failure (`useNewProject.ts`)                                            | Align. The card and the retry button stay, because the person lands on that screen. The failure also toasts.                                  |
-| Director log load, tududi bind, task badge, and project wait swallowed errors with `.catch(() => null)` | Command failures toast instead of returning quietly (`useThreadActions.ts`)                                                  | Reuse. A failed request toasts `요청이 실패했습니다.` or the server error.                                                                    |
-| Task list load error was a muted line in `TaskView`                                                     | Toasts, not a second inline caption                                                                                          | Reuse. The line is gone. The store error toasts once per distinct message.                                                                    |
-| Quick add, toggle, reorder, and handoff dropped rejections                                              | `toastManager.add({ type: "error" })`                                                                                        | Reuse. Success toasts for add, handoff, and spec confirm. The draft stays when add fails.                                                     |
-| Buttons, inputs, checkbox, dialog, menu, separator, badge                                               | `apps/web/src/components/ui/button.tsx`, `input.tsx`, `checkbox.tsx`, `dialog.tsx`, `menu.tsx`, `separator.tsx`, `badge.tsx` | Reuse. `ShellUi` in `busyboy/packages/shell/src/ui.tsx` is only the injection point so the package does not import the app.                   |
-| Composer, approvals, stop, and draft retention                                                          | `ChatComposer.tsx` and `usePendingThreadRequests.ts`                                                                         | Reuse. `ShellComposer` mounts `ChatComposer` and the pending-approval actions.                                                                |
-| Search                                                                                                  | `apps/web/src/commandPaletteStore.ts`                                                                                        | Reuse. The search button dispatches the command palette.                                                                                      |
-| Empty home, pending manager, and "할 일 없음"                                                           | T3 empty pages are full-screen and sit outside the card                                                                      | Keep. A T3 empty page would put a caption outside the card. The card copy is the empty state.                                                 |
-| Sidebar row for "매니저 준비 중"                                                                        | T3 list skeletons in the sidebar                                                                                             | Keep. A skeleton would replace the approved row. The row is the loading state.                                                                |
-| Archive and pin                                                                                         | Thread archive toasts with undo in `apps/web/src/hooks/showThreadUndoNotice.ts`                                              | Align on the toast. Undo stays out: project archive is a flag on the T3 project command, and there is no matching undo command in this shell. |
-| Korean product copy in `shellCopy`                                                                      | `gt-react` catalogs in `apps/web/src/i18n`                                                                                   | Keep. The shell speaks Korean on purpose. Errors and outcomes go through T3's toast chrome, not a second toast widget.                        |
-| Dark card layout and bottom-right actions                                                               | T3 light/dark tokens                                                                                                         | Keep. The approved Grok look overrides color tokens inside `.bb-app`.                                                                         |
+## 1. Keyboard
+
+T3 binds commands in `packages/shared/src/keybindings.ts` and dispatches them from `apps/web/src/shortcuts/dispatcher.ts`. `apps/web/src/shortcuts/chatRouteCommands.ts` handles `chat.new`. `apps/web/src/components/AppSidebarLayout.tsx` handles `sidebar.toggle`, `navigation.back`, and `navigation.forward`. The composer handles send and newline inside `apps/web/src/components/chat/ChatComposer.tsx`. Escape inside the command palette is `apps/web/src/shortcuts/commandPaletteCommands.ts`. The palette itself is `apps/web/src/components/CommandPalette.tsx`, opened with `commandPalette.toggle`.
+
+Busyboy had its own Ctrl+N listener in `busyboy/packages/shell/src/ShellApp.tsx` and a search button that only called `dispatchCommandPalette`. The rail did not use `sidebar.toggle`.
+
+Decision: reuse. On `/`, `/m`, and `/tasks`, `chat.new` and `chat.newLocal` open the new-project dialog, and `thread.next` / `thread.previous` move through the director and projects. The palette, Escape inside it, send, and newline stay on T3's composer and palette. `sidebar.toggle` still drives T3's sidebar, which this shell does not show, so it is not remapped onto the rail.
+
+## 2. Navigation
+
+T3 thread URLs are `/_chat/$environmentId/$threadId` (`apps/web/src/routes/_chat.$environmentId.$threadId.tsx`). A missing thread is replaced with `/` in `apps/web/src/components/ThreadRouteView.tsx`. Back and forward are `navigation.back` and `navigation.forward`.
+
+Busyboy routes are `/` (home and `#director`), `/m/$projectId`, `/m/$projectId/w/$threadId`, `/tasks`, and `/tasks/$todoUid` (`apps/web/src/routes/_chat.m.$projectId.tsx`, `_chat.tasks.tsx`). `parseShellPath` in `busyboy/packages/shell/src/model.ts` reads them. The open project is remembered in `lastProjectId` and shown again on `/`.
+
+Decision: align. A missing project or worker replaces the URL with home or the manager and toasts, the same as `ThreadRouteView`. History back and forward stay T3's commands. The director stays on `#director` because adding a route would fork the generated route tree for one hash the shell already reloads.
+
+## 3. Loading and streaming
+
+T3 shows composer banners from `apps/web/src/components/chat/useSystemComposerBanners.tsx`, streams through `ChatMarkdown`, and marks a thread working from `threadRuntimeIsActive` in `apps/web/src/busyboy/ShellLayout.tsx`. Skeletons live in sidebar lists, not in the composer.
+
+Busyboy shows "매니저 준비 중" on the row and a card while the manager thread is created. Assistant text uses `ChatMarkdown` with `isStreaming`. The task list renders an empty list until `listReady`.
+
+Decision: reuse the banners by passing `useSystemComposerBanners` into `ChatComposer`. Keep the preparing row and the empty card. A sidebar skeleton would replace the approved row. Handoff progress stays the needs-you and working copy in the task detail, which is the status the suite asserts.
+
+## 4. Connection and provider health
+
+T3's reconnect, offline, and server-update copy is the banner hook above. Provider setup is `apps/web/src/routes/_chat.settings.providers.tsx`. A provider that fails a turn becomes a command error, formatted by `thrownErrorMessage` in `packages/client-runtime/src/errors/translatable.ts`. Pairing is the `/pair` route, already required before `_chat` renders (`apps/web/src/routes/_chat.tsx`).
+
+Busyboy previously passed `bannerItems={[]}` and `onOpenProviderSetup` did nothing. Claude exit 127 is that provider binary missing. The composer already receives `providerStatuses` from `resolveProvidersForCwd`, so a missing provider disables send the way T3 does.
+
+Decision: reuse. Banners render in the shell composer. Provider setup opens `/settings/providers`. Turn failures toast `thrownErrorMessage`. Pairing stays T3's screen. There is no separate busyboy provider page.
+
+## 5. Destructive actions
+
+T3 archives a thread and offers undo from `apps/web/src/hooks/showThreadUndoNotice.ts`. The toast action slot is `additionalActions` on `apps/web/src/components/ui/toast.tsx`. Project delete is a settings flow, not a one-click row.
+
+Busyboy archives and pins with `updateProject`. There is no remove-project or cancel-handoff command in the shell.
+
+Decision: align archive with the toast undo slot. The undo calls the same `updateProject` with `archived: false`. Pin still toasts. Keep the absence of delete and cancel-handoff: T3's project delete is a different settings surface, and the handoff API has confirm and request-changes, not a cancel.
+
+## 6. Composer
+
+`ChatComposer` owns attachments, slash commands, the model picker, plan mode, and per-thread drafts (`apps/web/src/composerDraftStore.ts`). `ShellComposer` mounts it with `omitControls`, `composerDraftTarget` set to the thread, and pending approvals from `usePendingThreadRequests`.
+
+Decision: keep `omitControls`. The model and effort chrome is the Showcase row the shell was asked to hide. Drafts, send, newline, approvals, and attachments stay the T3 composer. The Korean placeholder passed into the shell is unused because the composer uses T3's own placeholder.
+
+## 7. Session list
+
+T3's sidebar (`apps/web/src/components/Sidebar.tsx`) groups threads, shows working state, relative time, and a context menu.
+
+Busyboy's list is `buildManagerRows` in `busyboy/packages/shell/src/model.ts`. A row shows the snippet, a failed or pending manager, a needs-you dot, and `formatActivityTime`. Pin and archive are buttons in the info panel.
+
+Decision: keep the row. A T3 context menu on the rail would add a control outside the card. `thread.next` and `thread.previous` now move through this list. Working and needs-you stay the dot and the snippet, which are the shell's badges.
+
+## 8. Settings
+
+T3 settings are the `/settings/*` routes, including keybindings and providers. Busyboy's gear navigates to `/settings`, and the route layout leaves that page to T3 (`apps/web/src/routes/_chat.tsx`). Shell prefs (`patchPrefs`: panel, avatar, last project, lift-needs-you) are local UI state in `localStorage`, not server settings. Routine toggles call `serverEnvironment.setScheduledTaskEnabled` and `useUpdateEnvironmentSettings`.
+
+Decision: reuse the settings pages. Keep shell prefs. They are layout, not account settings, and T3 has no field for them.
+
+## 9. Error text
+
+T3 formats command failures with `thrownErrorMessage` (`packages/client-runtime/src/errors/translatable.ts`) after `squashAtomCommandFailure`.
+
+Busyboy used `error.message` in `failureText`. Product sentences live in `shellCopy` (`busyboy/packages/shell/src/model.ts`).
+
+Decision: reuse `thrownErrorMessage` for command failures. Keep `shellCopy` for the shell's own sentences. Those strings are the product voice, not a second error formatter.
+
+## 10. Focus and accessibility
+
+T3 dialogs use `apps/web/src/components/ui/dialog.tsx`, which restores focus when a trigger opened them. The composer textbox is named `Message ${title}`. Toasts render in a region named Notifications (`toast.tsx`).
+
+The new-project dialog is controlled, so it has no trigger to restore. Busyboy focuses the shell textbox when that dialog closes. Rail tiles and the search button keep their aria-labels. The suite looks up the Notifications region.
+
+Decision: align the dialog close. Reuse the dialog, the textbox name, and the toast region.
+
+## 11. Copy
+
+T3 UI copy is English, translated through `gt-react` (`apps/web/src/i18n`). Busyboy chrome is Korean: director, manager, todos, empty cards. The composer placeholder and provider banners are T3's English (or the active catalog).
+
+Decision: keep both. Translating the shell into the catalog would rewrite the approved voice. T3 components keep their own copy so busyboy does not fork the strings.

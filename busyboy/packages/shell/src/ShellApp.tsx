@@ -17,6 +17,7 @@ import {
   parseShellPath,
   projectRequestFromFolder,
   projectThreads,
+  shellCopy,
   showsAuthorHeader,
   visibleMessages,
   workerPhase,
@@ -86,13 +87,9 @@ export function ShellApp({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
-        event.preventDefault();
-        setCreating(true);
-      }
-      if (event.key === "Escape" && workerProjectId) {
-        navigate({ kind: "manager", projectId: workerProjectId });
-      }
+      if (event.key !== "Escape" || !workerProjectId) return;
+      if (event.target instanceof Element && event.target.closest("dialog,[role=dialog]")) return;
+      navigate({ kind: "manager", projectId: workerProjectId });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -140,6 +137,23 @@ export function ShellApp({
     rows.find((row) => row.project.projectId === activeProject?.projectId)?.manager ??
     archivedRows.find((row) => row.project.projectId === activeProject?.projectId)?.manager ??
     null;
+  useEffect(() => {
+    host.bindActions({
+      openNewProject: () => setCreating(true),
+      cycleSession: (direction) => {
+        const ids = ["director", ...rows.map((row) => row.project.projectId)];
+        const current =
+          surface.kind === "director" ? "director" : (activeProject?.projectId ?? "director");
+        const index = ids.indexOf(current);
+        const start = index < 0 ? 0 : index;
+        const next = ids[(start + direction + ids.length) % ids.length];
+        if (!next || next === current) return;
+        if (next === "director") host.navigate({ kind: "director" });
+        else host.navigate({ kind: "manager", projectId: next });
+      },
+    });
+    return () => host.bindActions(null);
+  }, [activeProject?.projectId, host, rows, surface.kind]);
 
   return (
     <div className="bb-app dark" data-busyboy-shell="">
@@ -245,7 +259,15 @@ export function ShellApp({
           }
         />
       ) : null}
-      {creating ? <NewProjectDialog onClose={() => setCreating(false)} /> : null}
+      {creating ? (
+        <NewProjectDialog
+          onClose={() => {
+            setCreating(false);
+            const box = document.querySelector<HTMLElement>("[data-busyboy-shell] [role=textbox]");
+            box?.focus();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -869,7 +891,7 @@ function WorkerDrillIn({
   if (!thread) {
     return (
       <div className="bb-empty">
-        <div className="bb-card">작업을 찾지 못했어요.</div>
+        <div className="bb-card">{shellCopy.missingWork}</div>
       </div>
     );
   }
