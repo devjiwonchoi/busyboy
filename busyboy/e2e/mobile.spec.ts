@@ -24,10 +24,10 @@ test("a phone can hire, open a manager, add a todo, and see a send failure", asy
     .getByRole("button", { name: /할 일/ })
     .click();
   const add = page.getByRole("textbox", { name: "할 일 추가" });
-  await add.fill("장보기 내일");
+  await add.fill("휴대폰 장보기");
   await add.press("Enter");
   await expect(page.getByText("할 일을 추가했어요.").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /장보기/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "휴대폰 장보기" })).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "mobile-todo.png") });
 
   await page
