@@ -59,6 +59,7 @@ import {
   type DirectorLine,
 } from "@busyboy/shell";
 import { useNavigate, useLocation } from "@tanstack/react-router";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import * as DateTime from "effect/DateTime";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
@@ -75,6 +76,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../components/ui/dialog";
+import { Sheet, SheetHeader, SheetPopup, SheetTitle } from "../components/ui/sheet";
 import { Input } from "../components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
 import { Separator } from "../components/ui/separator";
@@ -182,6 +184,21 @@ const shellUi: ShellUi = {
   ),
   MenuItem: ({ onClick, children }) => <MenuItem onClick={onClick}>{children}</MenuItem>,
   Composer: ShellComposer,
+  Sheet: ({ open, onClose, title, children }) => (
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <SheetPopup side="left">
+        <SheetHeader className="sr-only">
+          <SheetTitle>{title}</SheetTitle>
+        </SheetHeader>
+        <div data-busyboy-sheet="">{children}</div>
+      </SheetPopup>
+    </Sheet>
+  ),
   notify: (notice) => {
     toastManager.add({
       type: notice.type,
@@ -238,6 +255,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   const projects = useProjects();
   const threads = useThreadShells();
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
+  const phone = useMediaQuery("max-md");
   const localEnvironmentId = useAtomValue(localEnvironmentIdAtom);
   const providersByEnvironment = useEnvironmentProviders();
   const [prefs, setPrefs] = useState<ShellPrefs>(readPrefs);
@@ -264,7 +282,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       return;
     }
     const project = projects.find(
-      (item) => item.id === surface.projectId && item.deletedAt == null && item.isScratch !== true,
+      (item) => item.id === surface.projectId && item.isScratch !== true,
     );
     const routeKey =
       surface.kind === "worker" ? `${surface.projectId}/${surface.threadId}` : surface.projectId;
@@ -872,6 +890,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     managerNote,
     prefs,
     taskBadge,
+    phone,
     navigate: go,
     bindActions: (actions) => {
       shellActions.current = actions;

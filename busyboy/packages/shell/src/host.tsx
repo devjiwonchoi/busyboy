@@ -43,6 +43,8 @@ export interface ShellHost {
   readonly managerNote: Readonly<Record<string, string>>;
   readonly prefs: ShellPrefs;
   readonly taskBadge: number | null;
+  /** T3's phone breakpoint, max-width 767px. */
+  readonly phone: boolean;
   navigate(destination: ShellDestination): void;
   bindActions(
     actions: {

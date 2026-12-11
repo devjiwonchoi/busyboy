@@ -83,3 +83,13 @@ Decision: align the dialog close. Reuse the dialog, the textbox name, and the to
 T3 UI copy is English, translated through `gt-react` (`apps/web/src/i18n`). Busyboy chrome is Korean: director, manager, todos, empty cards. The composer placeholder and provider banners are T3's English (or the active catalog).
 
 Decision: keep both. Translating the shell into the catalog would rewrite the approved voice. T3 components keep their own copy so busyboy does not fork the strings.
+
+## 12. Phone and tablet
+
+T3's breakpoints live in `apps/web/src/hooks/useMediaQuery.ts` (`md` is 768, `lg` is 1024). The sidebar treats a phone as `max-width: 767px` (`SIDEBAR_MOBILE_QUERY` in `apps/web/src/components/ui/sidebar.tsx`) and replaces the docked sidebar with a sheet (`Sheet` in `apps/web/src/components/ui/sheet.tsx`). Chat and the sidebar read that same flag. Tablet widths keep a docked, narrower sidebar. There is no separate phone app in the web client.
+
+Busyboy had one rule, `@media (max-width: 1080px)`, which squeezed the session list to 76px and left the chat, info panel, and task detail fighting for the rest. A 390px browser could not open sessions without covering the composer.
+
+Decision: reuse. `ShellLayout` reads `useMediaQuery("max-md")`, the same 767px query. On a phone the session list and the info panel open in T3's sheet instead of sitting in the row. A 세션 button in the chat header opens the list. Between 768px and 1023px the session list stays docked and icon-sized, which is T3's `lg` band, not the old 1080px cut. Task lists sit in a horizontal strip under `max-md`, and the task detail covers the screen. The rail, cards, and dark tokens stay.
+
+A phone browser reaches a dev server only when the server is shared. `vp run dev` binds loopback, so a phone on the LAN cannot open it. `vp run dev --share` publishes the web port on Tailscale and prints a pairing URL (`scripts/dev-runner.ts`, `docs/operations/00_development.md`). `--host` with a wildcard serves the LAN. Dev stays single-origin: Vite proxies `/api` and `/ws`, and `VITE_HTTP_URL` must stay unset. `dev:desktop` is pinned to loopback and does not share. Once a phone is paired, busyboy's routes are the same SPA paths (`/`, `/m/$projectId`, `/tasks`). A real phone uses the pairing cookie. The desktop bearer is what the Electron bridge and this suite send. No new remote-access feature was added.

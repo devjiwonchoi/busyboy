@@ -56,6 +56,12 @@ export type ShellUi = {
   }) => ReactNode;
   readonly Composer: (props: { readonly placeholder: string }) => ReactNode;
   readonly notify: (notice: ShellNotice) => void;
+  readonly Sheet: (props: {
+    readonly open: boolean;
+    readonly onClose: () => void;
+    readonly title: string;
+    readonly children: ReactNode;
+  }) => ReactNode;
 };
 
 const ShellUiContext = createContext<ShellUi | null>(null);

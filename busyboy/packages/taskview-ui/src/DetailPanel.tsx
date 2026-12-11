@@ -36,7 +36,7 @@ export function DetailPanel({
   const project = projects.find((item) => item.id === todo.projectId) ?? null;
   const [handingOff, setHandingOff] = useState(false);
   return (
-    <aside className="flex w-[380px] shrink-0 flex-col border-l border-border bg-background">
+    <aside className="flex w-[380px] shrink-0 flex-col border-l border-border bg-background max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-full max-md:border-l-0">
       <div className="flex items-center justify-end gap-1 px-3 pt-3">
         <DetailMenu todo={todo} onUpdate={onUpdate} onToggle={() => onToggle(!todo.completed)} />
         <TaskIconButton label="닫기" onClick={onClose}>

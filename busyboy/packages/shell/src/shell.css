@@ -773,7 +773,7 @@
   display: none;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1023px) and (min-width: 768px) {
   .bb-list {
     width: 76px;
   }
@@ -859,6 +859,30 @@
   .bb-profile {
     flex: none;
   }
+}
+
+[data-busyboy-sheet] {
+  display: flex;
+  height: 100%;
+  min-height: 100dvh;
+  flex-direction: column;
+  background: var(--card);
+  color: var(--foreground);
+  --bb-side: var(--card);
+  --bb-bg: var(--background);
+  --bb-text: var(--foreground);
+  --bb-line: var(--border);
+  --bb-muted: var(--muted-foreground);
+  --bb-faint: var(--placeholder);
+  --bb-yellow: var(--warning);
+  --bb-green: var(--success);
+}
+
+[data-busyboy-sheet] .bb-list,
+[data-busyboy-sheet] .bb-info {
+  width: 100%;
+  flex: 1;
+  border: 0;
 }
 
 .bb-link-wrap {

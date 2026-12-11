@@ -25,7 +25,7 @@ export function TaskSidebar({
   return (
     <nav
       aria-label="할 일 목록"
-      className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 py-3"
+      className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 py-3 max-md:w-full max-md:flex-row max-md:gap-1 max-md:overflow-x-auto max-md:border-r-0 max-md:border-b"
     >
       {SMART_LISTS.map((item) => (
         <ListRow

@@ -99,12 +99,19 @@ export async function openApp(page: Page, options?: { token?: string; ready?: bo
   await page.goto("/");
   if (options?.ready === false) return;
   const director = chat(page).getByRole("button", { name: "디렉터" });
-  await expect(director).toBeVisible({ timeout: 60_000 });
+  const sessions = page.getByRole("button", { name: "세션" });
+  await expect(director.or(sessions)).toBeVisible({ timeout: 60_000 });
+  if (!(await director.isVisible())) await sessions.click();
+  await expect(director).toBeVisible();
   await director.click();
+  const expand = page.getByRole("button", { name: "Expand composer" });
+  if (await expand.isVisible().catch(() => false)) await expand.click();
   await expect(page.getByRole("textbox", { name: /Message/ })).toBeVisible();
 }
 
 export async function send(page: Page, text: string) {
+  const expand = page.getByRole("button", { name: "Expand composer" });
+  if (await expand.isVisible().catch(() => false)) await expand.click();
   const box = page.getByRole("textbox", { name: /Message/ });
   await box.click();
   await page.keyboard.press("Control+A");

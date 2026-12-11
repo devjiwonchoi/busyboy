@@ -81,6 +81,7 @@ export function ShellApp({
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
   const [creating, setCreating] = useState(false);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const navigate = host.navigate;
@@ -155,8 +156,38 @@ export function ShellApp({
     return () => host.bindActions(null);
   }, [activeProject?.projectId, host, rows, surface.kind]);
 
+  const openProject = (projectId: string) => {
+    setSessionsOpen(false);
+    host.navigate({ kind: "manager", projectId });
+  };
+  const openDirector = () => {
+    setSessionsOpen(false);
+    host.navigate({ kind: "director" });
+  };
+  const sessionList = (
+    <ManagerList
+      rows={rows}
+      activeProjectId={surface.kind === "director" ? null : (activeProject?.projectId ?? null)}
+      directorActive={surface.kind === "director"}
+      now={now}
+      profileLabel={host.profileLabel}
+      archiveOpen={archiveOpen}
+      archivedRows={archivedRows}
+      onOpen={openProject}
+      onOpenDirector={openDirector}
+      onRetry={(projectKey) => host.retryManager(projectKey)}
+      onCreate={() => {
+        setSessionsOpen(false);
+        setCreating(true);
+      }}
+      onSearch={() => host.openSearch()}
+      onToggleArchive={() => setArchiveOpen((open) => !open)}
+      onRestore={(projectKey) => host.archiveProject(projectKey, false)}
+    />
+  );
+
   return (
-    <div className="bb-app dark" data-busyboy-shell="">
+    <div className="bb-app dark" data-busyboy-shell="" data-phone={host.phone ? "true" : "false"}>
       <Rail
         active={
           chat
@@ -172,27 +203,18 @@ export function ShellApp({
         onTasks={() => host.navigate({ kind: "tasks" })}
         onSettings={() => host.navigate({ kind: "settings" })}
       />
-      {chat ? (
-        <ManagerList
-          rows={rows}
-          activeProjectId={surface.kind === "director" ? null : (activeProject?.projectId ?? null)}
-          directorActive={surface.kind === "director"}
-          now={now}
-          profileLabel={host.profileLabel}
-          archiveOpen={archiveOpen}
-          archivedRows={archivedRows}
-          onOpen={(projectId) => host.navigate({ kind: "manager", projectId })}
-          onOpenDirector={() => host.navigate({ kind: "director" })}
-          onRetry={(projectKey) => host.retryManager(projectKey)}
-          onCreate={() => setCreating(true)}
-          onSearch={() => host.openSearch()}
-          onToggleArchive={() => setArchiveOpen((open) => !open)}
-          onRestore={(projectKey) => host.archiveProject(projectKey, false)}
-        />
+      {chat && !host.phone ? sessionList : null}
+      {chat && host.phone ? (
+        <PhoneSheet open={sessionsOpen} title="세션" onClose={() => setSessionsOpen(false)}>
+          {sessionList}
+        </PhoneSheet>
       ) : null}
       <div className="bb-main">
         {chat && surface.kind === "director" ? (
-          <DirectorChat {...(renderMarkdown ? { renderMarkdown } : {})} />
+          <DirectorChat
+            onOpenSessions={() => setSessionsOpen(true)}
+            {...(renderMarkdown ? { renderMarkdown } : {})}
+          />
         ) : null}
         {chat && surface.kind !== "director" && activeProject && surface.kind === "worker" ? (
           <WorkerDrillIn
@@ -218,6 +240,7 @@ export function ShellApp({
             project={activeProject}
             manager={manager}
             threads={activeThreads}
+            onOpenSessions={() => setSessionsOpen(true)}
             {...(renderMarkdown ? { renderMarkdown } : {})}
             onOpenWork={() => openPanel(host, activeProject.projectId, "work")}
             onOpenThread={(threadId) =>
@@ -238,7 +261,11 @@ export function ShellApp({
           />
         ) : null}
         {chat && surface.kind !== "director" && !activeProject ? (
-          <EmptyHome bootstrapped={host.bootstrapped} onCreate={() => setCreating(true)} />
+          <EmptyHome
+            bootstrapped={host.bootstrapped}
+            onCreate={() => setCreating(true)}
+            onOpenSessions={() => setSessionsOpen(true)}
+          />
         ) : null}
         {chat ? null : children}
       </div>
@@ -246,7 +273,8 @@ export function ShellApp({
       surface.kind !== "director" &&
       activeProject &&
       host.prefs.panelOpen &&
-      surface.kind !== "worker" ? (
+      surface.kind !== "worker" &&
+      !host.phone ? (
         <InfoPanel
           project={activeProject}
           manager={manager}
@@ -258,6 +286,22 @@ export function ShellApp({
             host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId })
           }
         />
+      ) : null}
+      {chat && host.phone && activeProject && host.prefs.panelOpen && surface.kind !== "worker" ? (
+        <PhoneSheet open title="정보" onClose={() => host.patchPrefs({ panelOpen: false })}>
+          <InfoPanel
+            project={activeProject}
+            manager={manager}
+            threads={activeThreads}
+            panel={parsePanel(host.search) ?? host.prefs.panel}
+            onPanel={(panel) => openPanel(host, activeProject.projectId, panel)}
+            onClose={() => host.patchPrefs({ panelOpen: false })}
+            onOpenThread={(threadId) => {
+              host.patchPrefs({ panelOpen: false });
+              host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId });
+            }}
+          />
+        </PhoneSheet>
       ) : null}
       {creating ? (
         <NewProjectDialog
@@ -532,12 +576,15 @@ function Avatar({
 function EmptyHome({
   bootstrapped,
   onCreate,
+  onOpenSessions,
 }: {
   readonly bootstrapped: boolean;
   readonly onCreate: () => void;
+  readonly onOpenSessions: () => void;
 }) {
   return (
     <div className="bb-empty">
+      <SessionsButton onOpen={onOpenSessions} />
       <div className="bb-card">
         <strong>{bootstrapped ? "프로젝트 매니저" : "연결 중"}</strong>
         <div className="bb-actions">
@@ -557,6 +604,7 @@ function ManagerChat({
   renderMarkdown,
   onOpenWork,
   onOpenThread,
+  onOpenSessions,
 }: {
   readonly project: ShellProject;
   readonly manager: ShellThread;
@@ -567,6 +615,7 @@ function ManagerChat({
   }) => ReactNode;
   readonly onOpenWork: () => void;
   readonly onOpenThread: (threadId: string) => void;
+  readonly onOpenSessions: () => void;
 }) {
   const host = useShellHost();
   const color = host.prefs.avatar[project.key] ?? "violet";
@@ -582,6 +631,7 @@ function ManagerChat({
   return (
     <>
       <header className="bb-chat-head">
+        <SessionsButton onOpen={onOpenSessions} />
         <div className="bb-who">
           <span className="bb-avatar" data-color={isAvatarColor(color) ? color : "violet"}>
             {project.title.slice(0, 1).toUpperCase()}
@@ -822,19 +872,51 @@ function MessageLink({
   );
 }
 
+function PhoneSheet({
+  open,
+  title,
+  onClose,
+  children,
+}: {
+  readonly open: boolean;
+  readonly title: string;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}) {
+  const { Sheet } = useShellUi();
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      {children}
+    </Sheet>
+  );
+}
+
+function SessionsButton({ onOpen }: { readonly onOpen: () => void }) {
+  const host = useShellHost();
+  if (!host.phone) return null;
+  return (
+    <ShellButton variant="ghost" size="sm" aria-label="세션" onClick={onOpen}>
+      세션
+    </ShellButton>
+  );
+}
+
 function DirectorChat({
   renderMarkdown,
+  onOpenSessions,
 }: {
   readonly renderMarkdown?: (input: {
     readonly text: string;
     readonly streaming: boolean;
   }) => ReactNode;
+  readonly onOpenSessions: () => void;
 }) {
   const host = useShellHost();
   const messages = visibleMessages(host.messages);
   return (
     <>
       <header className="bb-chat-head">
+        <SessionsButton onOpen={onOpenSessions} />
         <div className="bb-who">
           <span className="bb-avatar" data-color="blue">
             디
