@@ -36,6 +36,22 @@ NodeFS.writeFileSync(
   JSON.stringify({ email: "e2e@busyboy.test", source: "stored", token }),
   { mode: 0o600 },
 );
+if (process.env.BUSYBOY_E2E_REAL_PROVIDER === "1") {
+  NodeFS.mkdirSync(NodePath.join(home, "userdata"), { recursive: true });
+  NodeFS.writeFileSync(
+    NodePath.join(home, "userdata", "settings.json"),
+    JSON.stringify({
+      providerInstances: {
+        devReplay: {
+          enabled: false,
+          driver: "acpRegistry",
+          displayName: "Replay (dev)",
+          config: { source: "local" },
+        },
+      },
+    }),
+  );
+}
 
 const infoPath = NodePath.join(import.meta.dirname, ".stack.json");
 const tududi = await startTududi(3002);
