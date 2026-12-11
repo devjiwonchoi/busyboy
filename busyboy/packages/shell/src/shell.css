@@ -861,10 +861,24 @@
   }
 }
 
+/* Same width as T3's mobile sidebar (SIDEBAR_WIDTH_MOBILE in sidebar.tsx). */
+[data-slot="sheet-viewport"]:has([data-busyboy-sheet]),
+[data-slot="sheet-backdrop"]:has(~ [data-slot="sheet-viewport"] [data-busyboy-sheet]) {
+  z-index: 46;
+}
+
+[data-slot="sheet-popup"]:has([data-busyboy-sheet]) {
+  width: calc(100vw - var(--spacing, 0.25rem) * 3);
+  max-width: none;
+  height: 100%;
+  background: var(--card, #141416);
+  color: var(--foreground);
+}
+
 [data-busyboy-sheet] {
   display: flex;
   height: 100%;
-  min-height: 100dvh;
+  min-height: 0;
   flex-direction: column;
   background: var(--card);
   color: var(--foreground);
