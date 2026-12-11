@@ -13,6 +13,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   outputDir: NodePath.join(import.meta.dirname, "output"),
+  ...(process.env.BUSYBOY_E2E_REAL_PROVIDER === "1" ? {} : { testIgnore: /real-provider/ }),
   reporter: [["list"]],
   webServer: {
     command: `node stack.mjs ${offset}`,
@@ -25,7 +26,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${webPort}`,
     viewport: { width: 1440, height: 900 },
-    trace: "retain-on-failure",
-    screenshot: "off",
+    trace: "on",
+    video: "on",
+    screenshot: "on",
   },
 });

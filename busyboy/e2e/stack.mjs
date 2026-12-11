@@ -64,7 +64,6 @@ const env = {
   T3CODE_DEV_SEED: "0",
   T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
   T3CODE_DEV_AUTH_TOKEN: auth,
-  T3_DEV_REPLAY_AUTO_ALLOW: "1",
   BUSYBOY_E2E_SPEC: "1",
 };
 const child = NodeChildProcess.spawn("node", ["scripts/dev-runner.ts", "dev", "--home-dir", home], {
