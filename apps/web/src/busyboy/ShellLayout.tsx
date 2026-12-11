@@ -63,6 +63,7 @@ import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from
 
 import ChatMarkdown from "../components/ChatMarkdown";
 import { ShellComposer } from "./ShellComposer";
+import { toastManager } from "../components/ui/toast";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
@@ -179,6 +180,13 @@ const shellUi: ShellUi = {
   ),
   MenuItem: ({ onClick, children }) => <MenuItem onClick={onClick}>{children}</MenuItem>,
   Composer: ShellComposer,
+  notify: (notice) => {
+    toastManager.add({
+      type: notice.type,
+      title: notice.title,
+      ...(notice.description === undefined ? {} : { description: notice.description }),
+    });
+  },
 };
 
 const tagManagerThread = createEnvironmentCommand(connectionAtomRuntime, {
@@ -438,6 +446,15 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     archiveThreadCmd,
     unarchiveThreadCmd,
   });
+  const failPrepare = (key: string, message: string) => {
+    setPreparing((current) => ({ ...current, [key]: "failed" }));
+    setManagerNote((notes) => ({ ...notes, [key]: message }));
+    toastManager.add({
+      type: "error",
+      title: shellCopy.managerBlocked,
+      description: message,
+    });
+  };
   const provision = async (
     project: ClientProject,
     greet: boolean,
@@ -489,8 +506,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           input: { threadId: ThreadId.make(adoption.threadId), title: adoption.title },
         });
         if (renamed._tag === "Failure") {
-          setPreparing((currentState) => ({ ...currentState, [key]: "failed" }));
-          setManagerNote((notes) => ({ ...notes, [key]: failureText(renamed) }));
+          failPrepare(key, failureText(renamed));
           return false;
         }
       }
@@ -499,8 +515,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         input: { threadId: ThreadId.make(adoption.threadId) },
       });
       if (adopted._tag === "Failure") {
-        setPreparing((currentState) => ({ ...currentState, [key]: "failed" }));
-        setManagerNote((notes) => ({ ...notes, [key]: failureText(adopted) }));
+        failPrepare(key, failureText(adopted));
         return false;
       }
       setExtraTags((currentTags) => ({ ...currentTags, [adoption.threadId]: true }));
@@ -514,8 +529,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       return false;
     }
     if (decision.kind === "blocked") {
-      setPreparing((current) => ({ ...current, [key]: "failed" }));
-      setManagerNote((current) => ({ ...current, [key]: decision.reason }));
+      failPrepare(key, decision.reason);
       return false;
     }
     const model = decision.model;
@@ -549,8 +563,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         },
       });
       if (created._tag === "Failure" && !failureText(created).includes("already exists")) {
-        setPreparing((current) => ({ ...current, [key]: "failed" }));
-        setManagerNote((current) => ({ ...current, [key]: failureText(created) }));
+        failPrepare(key, failureText(created));
         return false;
       }
       if (created._tag !== "Failure") {
@@ -565,14 +578,13 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       input: { threadId },
     });
     if (taggedResult._tag === "Failure") {
-      setPreparing((current) => ({ ...current, [key]: "failed" }));
-      setManagerNote((current) => ({ ...current, [key]: failureText(taggedResult) }));
+      failPrepare(key, failureText(taggedResult));
       return false;
     }
     setExtraTags((current) => ({ ...current, [threadId]: true }));
     setPreparing((current) => omitKey(current, key));
     if (greet) {
-      await commands.current.startTurn({
+      const started = await commands.current.startTurn({
         environmentId: project.environmentId,
         input: {
           threadId,
@@ -587,6 +599,11 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           modelSelection: model,
         },
       });
+      if (started._tag === "Failure") {
+        failPrepare(key, failureText(started));
+        return false;
+      }
+      toastManager.add({ type: "success", title: shellCopy.managerReady });
     }
     return true;
   };
@@ -670,12 +687,20 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the rail badge follows the task socket, which is outside React state
   useEffect(() => {
     let alive = true;
+    let told = false;
     const load = () => {
-      void taskClient.listTodos({ kind: "smart", id: "all" }).then((todos) => {
-        if (!alive) return;
-        const count = needsYouCount(todos);
-        setTaskBadge(count > 0 ? count : null);
-      });
+      void taskClient
+        .listTodos({ kind: "smart", id: "all" })
+        .then((todos) => {
+          if (!alive) return;
+          const count = needsYouCount(todos);
+          setTaskBadge(count > 0 ? count : null);
+        })
+        .catch(() => {
+          if (!alive || told) return;
+          told = true;
+          toastManager.add({ type: "error", title: shellCopy.tasksUnavailable });
+        });
     };
     load();
     const stop = taskClient.subscribe(load);
@@ -691,10 +716,20 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     let alive = true;
     void busyboyRequest("/api/busyboy/director")
       .then((response) => {
-        const body = response.body as { messages?: readonly DirectorLine[] } | null;
-        if (alive && response.ok && body?.messages) setDirectorLog(body.messages);
+        if (!alive) return;
+        const body = response.body as { messages?: readonly DirectorLine[]; error?: string } | null;
+        if (!response.ok) {
+          toastManager.add({
+            type: "error",
+            title: body?.error ?? shellCopy.requestFailed,
+          });
+          return;
+        }
+        if (body?.messages) setDirectorLog(body.messages);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (alive) toastManager.add({ type: "error", title: shellCopy.requestFailed });
+      });
     return () => {
       alive = false;
     };
@@ -711,12 +746,16 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       error?: string;
       messages?: readonly DirectorLine[];
       threadId?: string;
+      projectId?: string;
     } | null;
     if (!response.ok) {
       return { ok: false as const, message: body?.error ?? shellCopy.requestFailed };
     }
     if (body?.handled) {
       if (body.messages) setDirectorLog(body.messages);
+      if (body.projectId) {
+        toastManager.add({ type: "success", title: shellCopy.managerReady });
+      }
       return { ok: true as const };
     }
     const environmentId = directorShell
@@ -788,6 +827,9 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       const project = await waitForProject(
         scopeProjectRef(localEnvironmentId, created.projectId),
       ).catch(() => null);
+      if (!project) {
+        toastManager.add({ type: "error", title: shellCopy.requestFailed });
+      }
       const key = projectKey(localEnvironmentId, created.projectId);
       const letter = [...input.name][0];
       if (letter && /^[\p{L}\p{N}]$/u.test(letter)) {
@@ -851,21 +893,33 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           list: active ? { kind: "project", id: active.id } : { kind: "smart", id: "all" },
           ...(active ? { projectTitle: active.title } : {}),
         });
+        toastManager.add({ type: "success", title: shellCopy.todoAdded });
         return null;
       } catch (error) {
-        return error instanceof Error ? error.message : shellCopy.todoFailed;
+        const message = error instanceof Error ? error.message : shellCopy.todoFailed;
+        toastManager.add({ type: "error", title: message });
+        return message;
       }
     },
     setRoutineEnabled: (id, enabled) => {
-      if (!environmentId) return;
+      if (!environmentId) {
+        toastManager.add({ type: "error", title: shellCopy.offline });
+        return;
+      }
       if (id.startsWith("workflow:")) {
         void updateSettings({ workflowsEnabled: enabled });
         return;
       }
-      void commands.current.setTaskEnabled({
-        environmentId,
-        input: { id: ScheduledTaskId.make(id), enabled },
-      });
+      void commands.current
+        .setTaskEnabled({
+          environmentId,
+          input: { id: ScheduledTaskId.make(id), enabled },
+        })
+        .then((result) => {
+          if (result._tag === "Failure") {
+            toastManager.add({ type: "error", title: failureText(result) });
+          }
+        });
     },
     patchPrefs,
     archiveProject: (key, archived) => {
@@ -873,10 +927,18 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         (item) => projectKey(item.environmentId, item.id) === key,
       );
       if (!project) return;
-      void commands.current.updateProject({
-        environmentId: project.environmentId,
-        input: { projectId: project.id, archived },
-      });
+      void commands.current
+        .updateProject({
+          environmentId: project.environmentId,
+          input: { projectId: project.id, archived },
+        })
+        .then((result) => {
+          toastManager.add(
+            result._tag === "Failure"
+              ? { type: "error", title: failureText(result) }
+              : { type: "success", title: archived ? shellCopy.archived : shellCopy.unarchived },
+          );
+        });
       const managerThread = threadsRef.current.find(
         (thread) =>
           thread.projectId === project.id &&
@@ -894,10 +956,19 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         (item) => projectKey(item.environmentId, item.id) === key,
       );
       if (!project) return;
-      void commands.current.updateProject({
-        environmentId: project.environmentId,
-        input: { projectId: project.id, pinned: project.pinnedAt == null },
-      });
+      const pinned = project.pinnedAt == null;
+      void commands.current
+        .updateProject({
+          environmentId: project.environmentId,
+          input: { projectId: project.id, pinned },
+        })
+        .then((result) => {
+          toastManager.add(
+            result._tag === "Failure"
+              ? { type: "error", title: failureText(result) }
+              : { type: "success", title: pinned ? shellCopy.pinned : shellCopy.unpinned },
+          );
+        });
     },
     openManagerThread: (threadId) => {
       const thread = threadsRef.current.find((item) => item.id === threadId);
@@ -918,7 +989,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
 
   return (
     <TaskViewProvider client={taskClient}>
-      <TaskViewUiProvider button={taskButton}>
+      <TaskViewUiProvider button={taskButton} notify={shellUi.notify}>
         <ShellHostProvider value={host}>
           <ShellUiProvider value={shellUi}>
             <ShellApp
@@ -1215,7 +1286,15 @@ async function bindTududi(projectId: string, title: string): Promise<string | nu
     method: "POST",
     json: { projectId, title },
   }).catch(() => null);
-  if (!response?.ok) return null;
+  if (!response) {
+    toastManager.add({ type: "error", title: shellCopy.requestFailed });
+    return null;
+  }
+  if (!response.ok) {
+    const body = response.body as { error?: string } | null;
+    toastManager.add({ type: "error", title: body?.error ?? shellCopy.requestFailed });
+    return null;
+  }
   const body = response.body as { name?: string } | null;
   return body?.name ?? title;
 }

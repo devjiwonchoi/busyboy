@@ -574,13 +574,6 @@
   color: var(--bb-text);
 }
 
-.bb-error {
-  width: min(780px, calc(100% - 48px));
-  margin: 0 auto 8px;
-  color: var(--bb-danger);
-  font-size: 12px;
-}
-
 .bb-tabs {
   display: flex;
   gap: 4px;

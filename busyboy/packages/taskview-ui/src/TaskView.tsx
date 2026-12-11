@@ -1,5 +1,5 @@
 import type { ListRef, ListViewSettings, TaskViewClient, TodoPatch } from "@busyboy/taskview";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useTaskViewClient } from "./context.tsx";
 import { DetailPanel } from "./DetailPanel.tsx";
@@ -8,6 +8,7 @@ import { MoreMenu, SortMenu } from "./Menus.tsx";
 import { TaskSidebar } from "./Sidebar.tsx";
 import { taskStore, useTaskSnapshot } from "./store.ts";
 import { TodoList } from "./TodoList.tsx";
+import { useTaskNotify } from "./ui.tsx";
 
 export function TaskView({
   client,
@@ -24,6 +25,13 @@ export function TaskView({
   const resolved = client ?? contextual;
   const snapshot = useTaskSnapshot(resolved);
   const store = taskStore(resolved);
+  const notify = useTaskNotify();
+  const toldError = useRef<string | null>(null);
+  useEffect(() => {
+    if (snapshot.error === toldError.current) return;
+    toldError.current = snapshot.error;
+    if (snapshot.error) notify({ type: "error", title: snapshot.error });
+  }, [notify, snapshot.error]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = snapshot.todos.find((todo) => todo.id === selectedId) ?? null;
   const showList = snapshot.listReady && snapshot.todosListKey === snapshot.listKey;
@@ -56,9 +64,6 @@ export function TaskView({
             <MoreMenu settings={snapshot.settings} onChange={changeSettings} />
           </div>
         </header>
-        {snapshot.error ? (
-          <p className="px-5 pb-1 text-sm text-muted-foreground">{snapshot.error}</p>
-        ) : null}
         <TodoList
           todos={showList ? snapshot.todos : []}
           projects={snapshot.projects}
@@ -70,9 +75,16 @@ export function TaskView({
             resolved.createTodo({ text, list: snapshot.list }).then(() => undefined)
           }
           onToggle={(id, completed) => {
-            void resolved.setCompleted(id, completed);
+            void resolved.setCompleted(id, completed).catch(() => {
+              notify({ type: "error", title: "할 일을 바꾸지 못했어요." });
+            });
           }}
-          onReorder={(id, order) => resolved.updateTodo(id, { order }).then(() => undefined)}
+          onReorder={(id, order) =>
+            resolved.updateTodo(id, { order }).then(
+              () => undefined,
+              () => notify({ type: "error", title: "순서를 바꾸지 못했어요." }),
+            )
+          }
           onShowCompleted={(showCompleted) => changeSettings({ showCompleted })}
         />
       </section>
@@ -86,16 +98,29 @@ export function TaskView({
             void resolved.setCompleted(selected.id, completed);
           }}
           onUpdate={(patch: TodoPatch) => {
-            void resolved.updateTodo(selected.id, patch);
+            void resolved.updateTodo(selected.id, patch).catch(() => {
+              notify({ type: "error", title: "할 일을 바꾸지 못했어요." });
+            });
           }}
-          onHandOff={() => resolved.handOff(selected.id).then(() => undefined)}
+          onHandOff={() =>
+            resolved.handOff(selected.id).then(
+              () => notify({ type: "success", title: "매니저에게 넘겼어요." }),
+              () => notify({ type: "error", title: "넘기지 못했어요." }),
+            )
+          }
           onOpenManagerThread={onOpenManagerThread}
           onRequestSpecChanges={(id, text) => {
-            void resolved.requestSpecChanges(id, text);
+            void resolved.requestSpecChanges(id, text).then(
+              () => notify({ type: "success", title: "수정 요청을 보냈어요." }),
+              () => notify({ type: "error", title: "수정 요청을 보내지 못했어요." }),
+            );
             onRequestSpecChanges?.(id);
           }}
           onConfirmSpec={(id) => {
-            void resolved.confirmSpec(id);
+            void resolved.confirmSpec(id).then(
+              () => notify({ type: "success", title: "스펙을 확정했어요." }),
+              () => notify({ type: "error", title: "스펙을 확정하지 못했어요." }),
+            );
             onConfirmSpec?.(id);
           }}
         />

@@ -25,6 +25,10 @@ test("director hires a manager for a Korean and an English project", async ({ pa
   const busyboy = watchBusyboy(page);
   await openApp(page);
   await expectReply(page, "shop 매니저가 준비됐어요.", "shop 프로젝트 시작하자");
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText("매니저를 준비했어요."),
+  ).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "director-hired-toast.png") });
   await expect(chat(page).getByRole("button", { name: /shop/ })).toBeVisible();
 
   await expectReply(page, "e2e-en 매니저가 준비됐어요.", "start a project called e2e-en");
@@ -91,7 +95,9 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
   const add = page.getByRole("textbox", { name: "할 일 추가" });
   await add.fill("장보기 내일");
   await add.press("Enter");
+  await expect(page.getByText("할 일을 추가했어요.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /장보기/ })).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "todos-added-toast.png") });
   await add.fill("회의 금요일");
   await add.press("Enter");
   await expect(page.getByRole("button", { name: /회의/ })).toBeVisible();
@@ -132,6 +138,7 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
 
   await page.getByRole("button", { name: /스펙 작성/ }).click();
   await page.getByRole("button", { name: "에이전트에게 넘기기" }).click();
+  await expect(page.getByText("매니저에게 넘겼어요.").first()).toBeVisible();
   const lists = page.getByRole("navigation", { name: "할 일 목록" });
   await expect(page.getByText("shop 매니저가 스펙 초안을 올렸어요. 확인이 필요해요.")).toBeVisible({
     timeout: 60_000,
@@ -139,6 +146,7 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
   await expect(lists.getByLabel("확인 필요").first()).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "todos-handoff.png") });
   await page.getByRole("button", { name: "스펙 확정" }).click();
+  await expect(page.getByText("스펙을 확정했어요.").first()).toBeVisible();
   await expect(lists.getByLabel("확인 필요")).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByText("shop 매니저가 스펙 초안을 올렸어요. 확인이 필요해요.")).toHaveCount(
     0,
@@ -152,13 +160,18 @@ test("a failed send shows an error and keeps the draft", async ({ page }) => {
   const box = page.getByRole("textbox", { name: /Message/ });
   await failAsk(page, 401, "unauthorized");
   await send(page, "keep this draft");
-  await expect(page.getByText("unauthorized")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText("unauthorized"),
+  ).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "send-error-toast.png") });
   await expect(box).toContainText("keep this draft");
   await page.unroute("**/api/busyboy/director/ask");
 
   await failAsk(page, 500, "the provider could not start");
   await send(page, "keep this draft");
-  await expect(page.getByText("the provider could not start")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText("the provider could not start"),
+  ).toBeVisible();
   await expect(box).toContainText("keep this draft");
   await page.unroute("**/api/busyboy/director/ask");
 

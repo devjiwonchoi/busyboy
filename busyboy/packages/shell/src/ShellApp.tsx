@@ -922,15 +922,20 @@ function ProjectTodos({
   readonly projectTitle: string;
 }) {
   const client = useTaskViewClient();
-  const { Checkbox, Input } = useShellUi();
+  const { Checkbox, Input, notify } = useShellUi();
   const [todos, setTodos] = useState<readonly Todo[]>([]);
   const [draft, setDraft] = useState("");
   useEffect(() => {
     let alive = true;
     const load = () => {
-      void client.listTodos({ kind: "project", id: projectId }).then((next) => {
-        if (alive) setTodos(next);
-      });
+      void client
+        .listTodos({ kind: "project", id: projectId })
+        .then((next) => {
+          if (alive) setTodos(next);
+        })
+        .catch(() => {
+          if (alive) notify({ type: "error", title: "할 일을 불러오지 못했어요." });
+        });
     };
     load();
     const stop = client.subscribe(load);
@@ -938,7 +943,7 @@ function ProjectTodos({
       alive = false;
       stop();
     };
-  }, [client, projectId]);
+  }, [client, notify, projectId]);
   const open = todos.filter((todo) => !todo.completed);
   return (
     <div className="bb-card">
@@ -948,7 +953,9 @@ function ProjectTodos({
           <Checkbox
             checked={todo.completed}
             onCheckedChange={(checked) => {
-              void client.setCompleted(todo.id, checked);
+              void client.setCompleted(todo.id, checked).catch(() => {
+                notify({ type: "error", title: "할 일을 바꾸지 못했어요." });
+              });
             }}
           />
           <span className="bb-todo-title">{todo.title}</span>
@@ -963,11 +970,19 @@ function ProjectTodos({
           const text = draft.trim();
           if (!text) return;
           setDraft("");
-          void client.createTodo({
-            text,
-            list: { kind: "project", id: projectId },
-            projectTitle,
-          });
+          void client
+            .createTodo({
+              text,
+              list: { kind: "project", id: projectId },
+              projectTitle,
+            })
+            .then(
+              () => notify({ type: "success", title: "할 일을 추가했어요." }),
+              () => {
+                setDraft(text);
+                notify({ type: "error", title: "할 일을 넣지 못했어요." });
+              },
+            );
         }}
       >
         <Input
@@ -1186,9 +1201,8 @@ function InfoPanel({
 
 function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
   const host = useShellHost();
-  const { Dialog, Input } = useShellUi();
+  const { Dialog, Input, notify } = useShellUi();
   const [folderPath, setFolderPath] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const request = projectRequestFromFolder(folderPath);
   const ready = (request.folderPath?.length ?? 0) > 0 && request.name.length > 0;
@@ -1205,9 +1219,10 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
     const result = await host.createProject(request);
     setPending(false);
     if (!result.ok) {
-      setError(result.message);
+      notify({ type: "error", title: result.message });
       return;
     }
+    notify({ type: "success", title: "프로젝트를 열었어요." });
     onClose();
   };
 
@@ -1231,7 +1246,6 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
             찾기
           </ShellButton>
         </div>
-        {error ? <p className="bb-error">{error}</p> : null}
         <div className="bb-actions">
           <ShellButton variant="ghost" size="sm" onClick={onClose}>
             취소
