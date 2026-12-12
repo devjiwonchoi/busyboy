@@ -157,15 +157,37 @@ function loadConfig() {
   return { project, allowedProjects, baseUrl, webhookSecret };
 }
 
-function e2eSpecEnabled() {
+// Browser-suite stand-in. A canned spec and the 20s hold exist only when
+// `<t3-home>/busyboy/tududi.json` sets `e2eSpec`. Any other run gets null and
+// never sleeps. See busyboy/docs/e2e-spec.md.
+function e2eSpecStandIn(snap, config) {
+  let enabled = false;
   try {
     const file = JSON.parse(
       NodeFS.readFileSync(NodePath.join(t3Home(), "busyboy", "tududi.json"), "utf8"),
     );
-    return file.e2eSpec === true;
+    enabled = file.e2eSpec === true;
   } catch {
-    return false;
+    enabled = false;
   }
+  if (!enabled) return null;
+  return {
+    spec: {
+      value: {
+        title: snap.title,
+        goal: "Ship the todo.",
+        project: config.project,
+        baseRef: "origin/main",
+        acceptance: ["The change lands in the project."],
+        outOfScope: [],
+        risks: [],
+        size: "S",
+        questions: [],
+      },
+      thread: { threadId: "busyboy-e2e" },
+    },
+    hold: Effect.sleep("20 seconds"),
+  };
 }
 
 function taskUrl(config, uid) {
@@ -316,41 +338,28 @@ const developTodo = workflow(
         );
         yield* step("store-draft", { returns: Schema.Void }, remember(todo.uid, "draft", null));
 
-        // The browser suite has no model that can call t3_submit_output. It still
-        // walks the real ask, so a person can confirm the spec.
-        let spec = e2eSpecEnabled()
-          ? {
-              value: {
-                title: snap.title,
-                goal: "Ship the todo.",
+        const standIn = e2eSpecStandIn(snap, config);
+        let spec =
+          standIn === null
+            ? yield* agent("draft-spec", {
                 project: config.project,
-                baseRef: "origin/main",
-                acceptance: ["The change lands in the project."],
-                outOfScope: [],
-                risks: [],
-                size: "S",
-                questions: [],
-              },
-              thread: { threadId: "busyboy-e2e" },
-            }
-          : yield* agent("draft-spec", {
-              project: config.project,
-              interactionMode: "plan",
-              issue: addr,
-              brief: [
-                "Write a coding-agent task spec for this tududi todo. Do not change any file.",
-                `Todo: ${url}`,
-                `Title: ${snap.title}`,
-                "Body:",
-                snap.body,
-                "",
-                `project must be an absolute path. Prefer ${config.project} when this todo is about that repo.`,
-                "baseRef is usually origin/main.",
-                "size L means the work should be split; still return one spec.",
-              ].join("\n"),
-              returns: TaskSpec,
-              timeout: "30 minutes",
-            });
+                interactionMode: "plan",
+                issue: addr,
+                brief: [
+                  "Write a coding-agent task spec for this tududi todo. Do not change any file.",
+                  `Todo: ${url}`,
+                  `Title: ${snap.title}`,
+                  "Body:",
+                  snap.body,
+                  "",
+                  `project must be an absolute path. Prefer ${config.project} when this todo is about that repo.`,
+                  "baseRef is usually origin/main.",
+                  "size L means the work should be split; still return one spec.",
+                ].join("\n"),
+                returns: TaskSpec,
+                timeout: "30 minutes",
+              })
+            : standIn.spec;
         let answer = yield* ask("confirm", {
           kind: "spec",
           title: `스펙 확정? ${spec.value.title}${spec.value.size === "L" ? " (큼, 쪼개기를 권합니다)" : ""}`,
@@ -398,8 +407,8 @@ const developTodo = workflow(
           issues.comment(addr, `확정된 스펙입니다.\n\n${renderSpec(spec.value)}`),
         );
         yield* step("store-ready", { returns: Schema.Void }, remember(todo.uid, "ready", null));
-        if (e2eSpecEnabled()) {
-          yield* step("e2e-hold", { returns: Schema.Void }, Effect.sleep("20 seconds"));
+        if (standIn !== null) {
+          yield* step("e2e-hold", { returns: Schema.Void }, standIn.hold);
           return yield* stop("e2e confirmed the spec");
         }
 

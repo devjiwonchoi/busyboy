@@ -18,16 +18,18 @@ const auth = "busyboy-e2e-dev-auth-token-32chars";
 NodeFS.mkdirSync(NodePath.join(stub, "backend"), { recursive: true });
 NodeFS.writeFileSync(NodePath.join(stub, "backend", ".env"), "");
 NodeFS.mkdirSync(NodePath.join(home, "busyboy"), { recursive: true });
+const tududi = await startTududi(0);
+const tududiUrl = `http://127.0.0.1:${tududi.port}`;
 NodeFS.writeFileSync(
   NodePath.join(home, "busyboy", "tududi.json"),
   JSON.stringify({
     enabled: true,
     dir: stub,
     host: "127.0.0.1",
-    port: 3002,
+    port: tududi.port,
     project: repo,
     allowedProjects: [repo],
-    url: "http://127.0.0.1:3002",
+    url: tududiUrl,
     e2eSpec: true,
   }),
 );
@@ -54,12 +56,12 @@ if (process.env.BUSYBOY_E2E_REAL_PROVIDER === "1") {
 }
 
 const infoPath = NodePath.join(import.meta.dirname, ".stack.json");
-const tududi = await startTududi(3002);
 
-const nodeBin = NodePath.join(NodeOS.homedir(), ".nvm/versions/node/v26.13.1/bin");
+const nodeDir = NodePath.dirname(process.execPath);
+const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
 const env = {
   ...process.env,
-  PATH: NodeFS.existsSync(nodeBin) ? `${nodeBin}:${process.env.PATH}` : process.env.PATH,
+  [pathKey]: `${nodeDir}${NodePath.delimiter}${process.env[pathKey] ?? ""}`,
   T3CODE_PORT_OFFSET: String(offset),
   T3CODE_DEV_SEED: "0",
   T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
@@ -118,6 +120,8 @@ NodeFS.writeFileSync(
       token: auth,
       tomorrow: calendarDay(1),
       friday: calendarDay((5 - new Date().getDay() + 7) % 7),
+      tududiPort: tududi.port,
+      tududiUrl,
     },
     null,
     2,

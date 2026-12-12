@@ -253,6 +253,17 @@ describe("TaskView", () => {
           due_date: tomorrow,
         });
 
+        const timed = yield* view.createTodo({
+          text: "ship tomorrow 3pm",
+          list: { kind: "smart", id: "all" },
+        });
+        expect(timed).toMatchObject({ title: "ship", dueDate: tomorrow });
+        expect(requests.at(-1)?.body).toEqual({
+          name: "ship",
+          due_date: tomorrow,
+          due_time: "15:00",
+        });
+
         const missing = yield* Effect.flip(
           view.createTodo({ text: "nope +Missing", list: { kind: "smart", id: "all" } }),
         );

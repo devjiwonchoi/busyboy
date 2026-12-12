@@ -63,25 +63,43 @@ export async function ensureTududiAccess(input: {
   return { token, baseUrl: origin, email: account.email };
 }
 
+/** Args stay free of the password. `create-user.mjs` reads it from the environment. */
+export function tududiUserCreateSpawn(input: {
+  readonly tududiDir: string;
+  readonly databaseUrl: string | null;
+  readonly account: TududiAccount;
+}): {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly cwd: string;
+  readonly env: NodeJS.ProcessEnv;
+} {
+  return {
+    command: process.execPath,
+    args: [NodePath.join(import.meta.dirname, "create-user.mjs")],
+    cwd: NodePath.join(input.tududiDir, "backend"),
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      ...(input.databaseUrl === null ? {} : { DATABASE_URL: input.databaseUrl }),
+      BUSYBOY_TUDUDI_USER_EMAIL: input.account.email,
+      BUSYBOY_TUDUDI_USER_PASSWORD: input.account.password,
+      BUSYBOY_TUDUDI_USER_ADMIN: "true",
+    },
+  };
+}
+
 function createTududiUser(
   input: { readonly tududiDir: string; readonly databaseUrl: string | null },
   account: TududiAccount,
 ): Promise<void> {
-  const backend = NodePath.join(input.tududiDir, "backend");
+  const launch = tududiUserCreateSpawn({ ...input, account });
   return new Promise((resolve, reject) => {
-    const child = NodeChildProcess.spawn(
-      process.execPath,
-      ["scripts/user-create.js", account.email, account.password, "true"],
-      {
-        cwd: backend,
-        env: {
-          ...process.env,
-          NODE_ENV: "production",
-          ...(input.databaseUrl === null ? {} : { DATABASE_URL: input.databaseUrl }),
-        },
-        stdio: "ignore",
-      },
-    );
+    const child = NodeChildProcess.spawn(launch.command, [...launch.args], {
+      cwd: launch.cwd,
+      env: launch.env,
+      stdio: "ignore",
+    });
     child.once("error", () => {
       reject(new Error("tududi user-create could not be started."));
     });
