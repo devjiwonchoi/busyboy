@@ -131,14 +131,6 @@ function buildShards(timings = loadTimings(), packages = readWorkspace()) {
   }));
 }
 
-function matrixShard(shard) {
-  return {
-    id: shard.id,
-    libsecret: shard.libsecret,
-    commands: shard.commands,
-  };
-}
-
 function durationFromJson(report) {
   if (typeof report.durationMs === "number") return report.durationMs / 1000;
   const results = Array.isArray(report.testResults) ? report.testResults : [];
@@ -239,7 +231,6 @@ module.exports = {
   buildShards,
   durationFromReport,
   loadTimings,
-  matrixShard,
   packPieces,
 };
 
