@@ -22,6 +22,8 @@
   "dependencies": {
     "@busyboy/director": "workspace:*",
     "@busyboy/taskview": "workspace:*",
+    "@busyboy/taskview-ui": "workspace:*",
+    "lucide-react": "^0.564.0",
     "react": "catalog:"
   },
   "devDependencies": {

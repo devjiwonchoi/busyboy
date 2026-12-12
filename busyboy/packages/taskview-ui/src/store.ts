@@ -32,6 +32,8 @@ interface TaskStore {
   readonly saveSettings: (settings: ListViewSettings) => Promise<void>;
 }
 
+export const TASKS_LOAD_ERROR = "tasks-unavailable";
+
 const stores = new WeakMap<TaskViewClient, TaskStore>();
 
 export function useTaskSnapshot(client: TaskViewClient): TaskSnapshot {
@@ -112,7 +114,7 @@ function createTaskStore(client: TaskViewClient): TaskStore {
         ...snapshot,
         list,
         listKey: listKey(list),
-        error: "할 일을 불러오지 못했어요.",
+        error: TASKS_LOAD_ERROR,
         ready: true,
         listReady: true,
       });

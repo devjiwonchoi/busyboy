@@ -6,9 +6,9 @@ import { DetailPanel } from "./DetailPanel.tsx";
 import { listLabel } from "./labels.ts";
 import { MoreMenu, SortMenu } from "./Menus.tsx";
 import { TaskSidebar } from "./Sidebar.tsx";
-import { taskStore, useTaskSnapshot } from "./store.ts";
+import { TASKS_LOAD_ERROR, taskStore, useTaskSnapshot } from "./store.ts";
 import { TodoList } from "./TodoList.tsx";
-import { useTaskNotify } from "./ui.tsx";
+import { useTaskCopy, useTaskNotify } from "./ui.tsx";
 
 export function TaskView({
   client,
@@ -26,12 +26,17 @@ export function TaskView({
   const snapshot = useTaskSnapshot(resolved);
   const store = taskStore(resolved);
   const notify = useTaskNotify();
+  const copy = useTaskCopy();
   const toldError = useRef<string | null>(null);
   useEffect(() => {
     if (snapshot.error === toldError.current) return;
     toldError.current = snapshot.error;
-    if (snapshot.error) notify({ type: "error", title: snapshot.error });
-  }, [notify, snapshot.error]);
+    if (!snapshot.error) return;
+    notify({
+      type: "error",
+      title: snapshot.error === TASKS_LOAD_ERROR ? copy.tasksUnavailable : snapshot.error,
+    });
+  }, [copy.tasksUnavailable, notify, snapshot.error]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = snapshot.todos.find((todo) => todo.id === selectedId) ?? null;
   const showList = snapshot.listReady && snapshot.todosListKey === snapshot.listKey;
@@ -69,6 +74,7 @@ export function TaskView({
           projects={snapshot.projects}
           settings={snapshot.settings}
           today={snapshot.today}
+          phase={showList ? "ready" : "loading"}
           selectedId={selected?.id ?? null}
           onSelect={setSelectedId}
           onCreate={(text) =>
@@ -76,13 +82,13 @@ export function TaskView({
           }
           onToggle={(id, completed) => {
             void resolved.setCompleted(id, completed).catch(() => {
-              notify({ type: "error", title: "할 일을 바꾸지 못했어요." });
+              notify({ type: "error", title: copy.todoUpdateFailed });
             });
           }}
           onReorder={(id, order) =>
             resolved.updateTodo(id, { order }).then(
               () => undefined,
-              () => notify({ type: "error", title: "순서를 바꾸지 못했어요." }),
+              () => notify({ type: "error", title: copy.reorderFailed }),
             )
           }
           onShowCompleted={(showCompleted) => changeSettings({ showCompleted })}
@@ -95,31 +101,33 @@ export function TaskView({
           today={snapshot.today}
           onClose={() => setSelectedId(null)}
           onToggle={(completed) => {
-            void resolved.setCompleted(selected.id, completed);
+            void resolved.setCompleted(selected.id, completed).catch(() => {
+              notify({ type: "error", title: copy.todoUpdateFailed });
+            });
           }}
           onUpdate={(patch: TodoPatch) => {
             void resolved.updateTodo(selected.id, patch).catch(() => {
-              notify({ type: "error", title: "할 일을 바꾸지 못했어요." });
+              notify({ type: "error", title: copy.todoUpdateFailed });
             });
           }}
           onHandOff={() =>
             resolved.handOff(selected.id).then(
-              () => notify({ type: "success", title: "매니저에게 넘겼어요." }),
-              () => notify({ type: "error", title: "넘기지 못했어요." }),
+              () => notify({ type: "success", title: copy.handedOff }),
+              () => notify({ type: "error", title: copy.handOffFailed }),
             )
           }
           onOpenManagerThread={onOpenManagerThread}
           onRequestSpecChanges={(id, text) => {
             void resolved.requestSpecChanges(id, text).then(
-              () => notify({ type: "success", title: "수정 요청을 보냈어요." }),
-              () => notify({ type: "error", title: "수정 요청을 보내지 못했어요." }),
+              () => notify({ type: "success", title: copy.changesSent }),
+              () => notify({ type: "error", title: copy.changesFailed }),
             );
             onRequestSpecChanges?.(id);
           }}
           onConfirmSpec={(id) => {
             void resolved.confirmSpec(id).then(
-              () => notify({ type: "success", title: "스펙을 확정했어요." }),
-              () => notify({ type: "error", title: "스펙을 확정하지 못했어요." }),
+              () => notify({ type: "success", title: copy.specConfirmed }),
+              () => notify({ type: "error", title: copy.specConfirmFailed }),
             );
             onConfirmSpec?.(id);
           }}
