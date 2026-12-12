@@ -180,11 +180,14 @@ export async function expectSent(page: Page, text: string) {
   await expect(page.getByRole("textbox", { name: /Message/ })).not.toContainText(text);
 }
 
+// Assistant messages after this prompt. A replay turn writes an earlier chunk
+// before the final sentence, and a page-wide count taken before the thread
+// click renders includes the previous thread.
 export async function expectReply(page: Page, text: string, prompt: string) {
-  const replies = page.getByText(text);
-  const before = await replies.count();
   await send(page, prompt);
   await expectSent(page, prompt);
+  const sent = page.locator("article.bb-msg[data-role='user']", { hasText: prompt }).last();
+  const replies = sent.locator("xpath=following-sibling::article[@data-role='assistant']");
   await expect
     .poll(
       async () => {
@@ -192,7 +195,7 @@ export async function expectReply(page: Page, text: string, prompt: string) {
         if (await approve.isVisible().catch(() => false)) {
           await approve.click({ timeout: 2_000 }).catch(() => undefined);
         }
-        return (await replies.count()) > before;
+        return (await replies.filter({ hasText: text }).count()) > 0;
       },
       { timeout: 90_000, intervals: [500] },
     )
