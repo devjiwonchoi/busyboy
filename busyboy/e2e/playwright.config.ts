@@ -1,6 +1,6 @@
 import * as NodePath from "node:path";
 
-import { defineConfig, devices } from "../../apps/web/node_modules/playwright/test.mjs";
+import { defineConfig, devices } from "./playwright.mjs";
 
 const offset = Number(process.env.BUSYBOY_E2E_OFFSET ?? "220");
 const webPort = 5733 + offset;
@@ -25,9 +25,9 @@ export default defineConfig({
   },
   use: {
     baseURL: `http://127.0.0.1:${webPort}`,
-    trace: "on",
-    video: "on",
-    screenshot: "on",
+    trace: "retain-on-failure",
+    video: "retain-on-failure",
+    screenshot: "retain-on-failure",
   },
   projects: [
     {

@@ -1,6 +1,8 @@
 /**
- * `#tag`, `+project`, and a due word become a task. A weekday or a time of day
- * sets the calendar day and leaves the title. The first due word wins.
+ * `#tag`, `+project`, and a due word become a task. A weekday sets the calendar
+ * day. A clock time after that word is `dueTime` (`HH:mm`), which tududi stores
+ * beside the day. The first due word wins. A time that cannot be stored stays
+ * in the title.
  */
 import { addCalendarDays, isCalendarDay } from "./calendar.ts";
 
@@ -9,6 +11,8 @@ export interface QuickAdd {
   readonly tags: readonly string[];
   readonly projectName: string | null;
   readonly dueDate: string | null;
+  /** `HH:mm` in 24-hour form, or null when the phrase named no clock time. */
+  readonly dueTime: string | null;
 }
 
 const QUOTED_CHAR = String.raw`(?:\\["\\]|\\(?!["\\])|[^"\\])`;
@@ -84,6 +88,63 @@ function isTimeToken(token: string): boolean {
   return /^(?:\d{1,2}(?::\d{2})?(?:am|pm)|\d{1,2}시|오전|오후)$/iu.test(token);
 }
 
+function clockFromToken(token: string): {
+  readonly hour: number;
+  readonly minute: number;
+  readonly meridiem: "am" | "pm" | null;
+} | null {
+  const english = /^(\d{1,2})(?::(\d{2}))?(am|pm)$/iu.exec(token);
+  if (english) {
+    const hour = Number(english[1]);
+    const minute = english[2] === undefined ? 0 : Number(english[2]);
+    if (hour < 1 || hour > 12 || minute > 59) return null;
+    return { hour, minute, meridiem: english[3]!.toLowerCase() === "pm" ? "pm" : "am" };
+  }
+  const korean = /^(\d{1,2})시$/u.exec(token);
+  if (!korean) return null;
+  const hour = Number(korean[1]);
+  if (hour > 23) return null;
+  return { hour, minute: 0, meridiem: null };
+}
+
+function formatDueTime(hour: number, minute: number, meridiem: "am" | "pm" | null): string | null {
+  const resolved = meridiem === "am" ? hour % 12 : meridiem === "pm" ? (hour % 12) + 12 : hour;
+  if (resolved > 23 || minute > 59) return null;
+  return `${String(resolved).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+/** The clock phrase that follows a due word. Anything that is not one time stays put. */
+function takeDueTime(
+  tokens: readonly string[],
+  index: number,
+): { readonly dueTime: string | null; readonly next: number } {
+  let cursor = index;
+  let meridiem: "am" | "pm" | null = null;
+  let clock: ReturnType<typeof clockFromToken> = null;
+  while (isTimeToken(tokens[cursor] ?? "")) {
+    const token = tokens[cursor] ?? "";
+    if (token === "오전" || token === "오후") {
+      meridiem = token === "오전" ? "am" : "pm";
+      cursor += 1;
+      continue;
+    }
+    const parsed = clockFromToken(token);
+    if (parsed === null || clock !== null) break;
+    clock = parsed;
+    cursor += 1;
+    const after = tokens[cursor] ?? "";
+    if (after === "오전" || after === "오후") {
+      meridiem = after === "오전" ? "am" : "pm";
+      cursor += 1;
+    }
+    break;
+  }
+  if (clock === null) return { dueTime: null, next: index };
+  const dueTime = formatDueTime(clock.hour, clock.minute, clock.meridiem ?? meridiem);
+  if (dueTime === null) return { dueTime: null, next: index };
+  return { dueTime, next: cursor };
+}
+
 function weekdayOf(day: string): number {
   const [year, month, date] = day.split("-").map(Number);
   return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, date ?? 1)).getUTCDay();
@@ -140,6 +201,7 @@ export function parseQuickAdd(text: string, today?: string): QuickAdd {
   const projects: string[] = [];
   const kept: string[] = [];
   let dueOffset: number | null = null;
+  let dueTime: string | null = null;
   let index = 0;
   while (index < tokens.length) {
     const token = tokens[index] ?? "";
@@ -148,7 +210,12 @@ export function parseQuickAdd(text: string, today?: string): QuickAdd {
       if (span > 0) {
         if (dueOffset === null) dueOffset = dateOffset(tokens, index, span, today ?? "");
         index += span;
-        while (isTimeToken(tokens[index] ?? "")) index += 1;
+        const taken = takeDueTime(tokens, index);
+        // Without a calendar day the time cannot be stored, so it stays in the title.
+        if (isCalendarDay(today) && taken.dueTime !== null) {
+          if (dueTime === null) dueTime = taken.dueTime;
+          index = taken.next;
+        }
         continue;
       }
       kept.push(token);
@@ -174,5 +241,6 @@ export function parseQuickAdd(text: string, today?: string): QuickAdd {
     tags,
     projectName: projects[0] ?? null,
     dueDate: dueOffset === null || !isCalendarDay(today) ? null : addCalendarDays(today, dueOffset),
+    dueTime,
   };
 }

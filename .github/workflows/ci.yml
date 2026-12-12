@@ -63,5 +63,5 @@ jobs:
       - uses: ./.github/actions/setup-ci-deps
         with:
           save-pnpm-store: "false"
-      - run: node apps/web/node_modules/playwright/cli.js install --with-deps chromium
+      - run: node busyboy/e2e/playwright-cli.mjs install --with-deps chromium
       - run: vp run test:e2e:busyboy

@@ -388,7 +388,12 @@ const make = Effect.gen(function* () {
           name: parsed.title,
           ...(parsed.tags.length === 0 ? {} : { tags: [...parsed.tags] }),
           ...(projectUid === null ? {} : { project_uid: projectUid }),
-          ...(parsed.dueDate === null ? {} : { due_date: parsed.dueDate }),
+          ...(parsed.dueDate === null
+            ? {}
+            : {
+                due_date: parsed.dueDate,
+                ...(parsed.dueTime === null ? {} : { due_time: parsed.dueTime }),
+              }),
         }),
         "tududi could not create the task.",
       );

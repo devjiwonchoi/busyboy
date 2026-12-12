@@ -4,6 +4,8 @@ v1 turns a tududi task into an agent task inside this T3 Code fork.
 
 A person dumps a todo in tududi. busyboy drafts a spec, waits for a confirm, then one agent works in a worktree and opens a pull request. A person reviews and merges. busyboy marks the tududi task done.
 
+The browser suite cannot draft that spec. It sets `e2eSpec` in its own `tududi.json`, and the workflow then uses a canned spec and a 20 second hold. A normal config does not. See [docs/e2e-spec.md](docs/e2e-spec.md).
+
 tududi itself is not modified. It stays a separate checkout and is reached over its REST API, env, and MCP.
 
 ## Decisions
