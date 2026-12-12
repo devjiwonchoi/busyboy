@@ -92,6 +92,40 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         }),
     );
 
+    it.effect("bootstraps the cwd project for dev:desktop unless the flag says otherwise", () =>
+      Effect.gen(function* () {
+        const input = {
+          serverOffset: 0,
+          webOffset: 0,
+          t3Home: undefined,
+          browser: undefined,
+          logWebSocketEvents: undefined,
+          host: undefined,
+          port: undefined,
+          devUrl: undefined,
+          baseEnv: {},
+        } as const;
+        const desktop = yield* createDevRunnerEnv({
+          ...input,
+          mode: "dev:desktop",
+          autoBootstrapProjectFromCwd: undefined,
+        });
+        const refused = yield* createDevRunnerEnv({
+          ...input,
+          mode: "dev:desktop",
+          autoBootstrapProjectFromCwd: false,
+        });
+        const web = yield* createDevRunnerEnv({
+          ...input,
+          mode: "dev",
+          autoBootstrapProjectFromCwd: undefined,
+        });
+        assert.equal(desktop.T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD, "1");
+        assert.equal(refused.T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD, "0");
+        assert.equal(web.T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD, undefined);
+      }),
+    );
+
     it.effect("turns product analytics off unless the developer opts in", () =>
       Effect.gen(function* () {
         const input = {
@@ -364,16 +398,30 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           return captured?.T3CODE_HOME;
         });
 
-      it.effect("prefers the worktree .t3 over an ambient T3CODE_HOME", () =>
+      it.effect("keeps a worktree home outside the repo, and honors an outside T3CODE_HOME", () =>
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const root = yield* makeWorktree;
-          const home = yield* spawnedHome({
+          const inside = yield* spawnedHome({
             t3Home: undefined,
             cwd: root,
             ambientHome: path.join(root, "ambient-home"),
           });
-          assert.equal(home, path.join(path.resolve(root), ".t3"));
+          assert.equal(
+            inside,
+            path.join(
+              path.resolve(root),
+              "home",
+              ".t3",
+              "worktrees",
+              path.basename(path.resolve(root)),
+            ),
+          );
+          const outside = NodePath.join(NodeOS.tmpdir(), "t3-outside-home");
+          assert.equal(
+            yield* spawnedHome({ t3Home: undefined, cwd: root, ambientHome: outside }),
+            outside,
+          );
         }).pipe(Effect.scoped),
       );
 
@@ -413,11 +461,12 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
 
           assert.deepStrictEqual(yield* spawnedArgs(false), []);
           const [seedArgs] = yield* spawnedArgs(undefined);
-          assert.includeMembers([...(seedArgs ?? [])], ["--base-dir", path.join(root, ".t3")]);
+          const isolated = path.join(home, ".t3", "worktrees", path.basename(path.resolve(root)));
+          assert.includeMembers([...(seedArgs ?? [])], ["--base-dir", isolated]);
 
           // Either database means the worktree already has data.
           for (const name of ["state.sqlite", "statev2.sqlite"]) {
-            const file = path.join(root, ".t3", "userdata", name);
+            const file = path.join(isolated, "userdata", name);
             NodeFS.mkdirSync(path.dirname(file), { recursive: true });
             NodeFS.writeFileSync(file, "");
             assert.deepStrictEqual(yield* spawnedArgs(undefined), []);

@@ -1,0 +1,998 @@
+import {
+  threadRuntimeIsActive,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
+import {
+  getAddProjectInitialQuery,
+  getCloneDestinationPath,
+  getCloneDirectoryName,
+  getCloneDirectoryPath,
+} from "@t3tools/client-runtime/operations/projects";
+import { request } from "@t3tools/client-runtime/rpc";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { createEnvironmentCommand } from "@t3tools/client-runtime/state/runtime";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  CommandId,
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  ORCHESTRATION_V2_WS_METHODS,
+  ProjectId,
+  ScheduledTaskId,
+  ThreadId,
+  type ModelSelection,
+  type ScheduledTask,
+} from "@t3tools/contracts";
+import type { EnvironmentProject as ClientProject } from "@t3tools/client-runtime/state/shell";
+import { needsYouCount } from "@busyboy/taskview";
+import { planManagerAdoption } from "@busyboy/taskview-handoff";
+import { TaskViewProvider } from "@busyboy/taskview/react";
+
+import { createResilientTaskViewClient } from "./taskClient";
+import {
+  MANAGER_GREETING,
+  MANAGER_TAG,
+  ShellApp,
+  ShellHostProvider,
+  managerTitle,
+  parseShellPath,
+  pickManager,
+  projectKey,
+  projectThreads,
+  type ShellDestination,
+  type ShellFile,
+  type ShellHost,
+  type ShellMessage,
+  type ShellPrefs,
+  type ShellProject,
+  type ShellRoutine,
+  type ShellThread,
+  DEFAULT_PREFS,
+  shellCopy,
+  type CreateProjectRequest,
+} from "@busyboy/shell";
+import { useNavigate, useLocation } from "@tanstack/react-router";
+import * as DateTime from "effect/DateTime";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import ChatView from "../components/ChatView";
+import { dispatchCommandPalette } from "../commandPaletteStore";
+import { connectionAtomRuntime } from "../connection/runtime";
+import { useUpdateEnvironmentSettings } from "../hooks/useSettings";
+import { createLocalApi } from "../localApi";
+import { newMessageId, newProjectId, newThreadId, randomUUID } from "../lib/utils";
+import { providerInstanceEntriesFor } from "../providerInstances";
+import { revealThreadTerminal } from "../lib/revealThreadTerminal";
+import { useRightPanelStore } from "../rightPanelStore";
+import {
+  readEnvironment,
+  readEnvironmentProviders,
+  useEnvironment,
+  useEnvironmentProviders,
+} from "../state/environments";
+import {
+  useAllEnvironmentShellsBootstrapped,
+  useProjects,
+  useThreadProjection,
+  useThreadShells,
+  waitForProject,
+} from "../state/entities";
+import { issueTrackerEnvironment } from "../state/issueTrackers";
+import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
+import { projectEnvironment } from "../state/projects";
+import { useEnvironmentQuery } from "../state/query";
+import { serverEnvironment } from "../state/server";
+import { sourceControlEnvironment } from "../state/sourceControl";
+import { threadEnvironment } from "../state/threads";
+import { useAtomCommand } from "../state/use-atom-command";
+import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import { vcsEnvironment } from "../state/vcs";
+import { SidebarProvider } from "../components/ui/sidebar";
+import { useAtomValue } from "@effect/atom-react";
+
+const PREFS_KEY = "busyboy.shell.v1";
+
+const tagManagerThread = createEnvironmentCommand(connectionAtomRuntime, {
+  label: "busyboy:tag-manager",
+  // thread.tag.set has no dedicated client helper; dispatch is the command the server stores.
+  execute: (input: { readonly threadId: ThreadId }) =>
+    request(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, {
+      type: "thread.tag.set",
+      commandId: CommandId.make(randomUUID()),
+      threadId: input.threadId,
+      tag: MANAGER_TAG,
+      tagged: true,
+    }),
+});
+
+const renameManagerThread = createEnvironmentCommand(connectionAtomRuntime, {
+  label: "busyboy:rename-manager",
+  execute: (input: { readonly threadId: ThreadId; readonly title: string }) =>
+    request(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, {
+      type: "thread.metadata.update",
+      commandId: CommandId.make(randomUUID()),
+      threadId: input.threadId,
+      title: input.title,
+    }),
+});
+
+export function BusyboyShellLayout({
+  bare = false,
+  children,
+}: {
+  readonly bare?: boolean;
+  readonly children: ReactNode;
+}) {
+  if (bare) return children;
+  return (
+    <SidebarProvider className="flex-col">
+      <ShellBridge>{children}</ShellBridge>
+    </SidebarProvider>
+  );
+}
+
+function ShellBridge({ children }: { readonly children: ReactNode }) {
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const search = useLocation({ select: (location) => location.searchStr });
+  const navigate = useNavigate();
+  const projects = useProjects();
+  const threads = useThreadShells();
+  const bootstrapped = useAllEnvironmentShellsBootstrapped();
+  const localEnvironmentId = useAtomValue(localEnvironmentIdAtom);
+  const providersByEnvironment = useEnvironmentProviders();
+  const [prefs, setPrefs] = useState<ShellPrefs>(readPrefs);
+  const [preparing, setPreparing] = useState<Readonly<Record<string, "pending" | "failed">>>({});
+  const [managerNote, setManagerNote] = useState<Readonly<Record<string, string>>>({});
+  const [extraTags, setExtraTags] = useState<Readonly<Record<string, true>>>({});
+  const surface = parseShellPath(pathname);
+  const activeId =
+    surface.kind === "manager" || surface.kind === "worker"
+      ? surface.projectId
+      : prefs.lastProjectId;
+  const active =
+    projects.find((project) => project.id === activeId && project.isScratch !== true) ?? null;
+  const environmentId = active?.environmentId ?? localEnvironmentId;
+  const environment = useEnvironment(environmentId);
+  const settings = environment?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS;
+  const updateSettings = useUpdateEnvironmentSettings(environmentId);
+  const workflows = useEnvironmentQuery(
+    environmentId ? serverEnvironment.workflowsLive({ environmentId, input: {} }) : null,
+  );
+  const schedules = useEnvironmentQuery(
+    environmentId ? serverEnvironment.scheduledTasksLive({ environmentId, input: {} }) : null,
+  );
+  const trackers = useEnvironmentQueryDataSafe(environmentId);
+  const git = useEnvironmentQuery(
+    environmentId && active
+      ? vcsEnvironment.status({
+          environmentId,
+          input: { cwd: active.workspaceRoot, omitWorkingTreeFiles: false },
+        })
+      : null,
+  );
+
+  const shellProjects = projects.map(presentProject);
+  const shellThreads = threads.map((thread) => presentThread(thread, extraTags));
+  const activeShell = active
+    ? (shellProjects.find((project) => project.projectId === active.id) ?? null)
+    : null;
+  const manager = activeShell ? pickManager(projectThreads(shellThreads, activeShell)) : null;
+  const projection = useThreadProjection(
+    manager && active
+      ? scopeThreadRef(active.environmentId, ThreadId.make(manager.threadId))
+      : null,
+  );
+  const messages: readonly ShellMessage[] = (projection?.projection.messages ?? []).map(
+    (message) => ({
+      id: message.id,
+      role: message.role,
+      text: message.text,
+      streaming: message.streaming,
+    }),
+  );
+  const attachmentFiles: ShellFile[] = [];
+  for (const message of projection?.projection.messages ?? []) {
+    for (const attachment of message.attachments) {
+      const name =
+        "name" in attachment && typeof attachment.name === "string" ? attachment.name : null;
+      if (!name) continue;
+      const attachmentId =
+        "id" in attachment && typeof attachment.id === "string" ? attachment.id : name;
+      attachmentFiles.push({
+        id: `${message.id}:${attachmentId}`,
+        name,
+        meta: shellCopy.attachment,
+        kind: "attachment",
+      });
+    }
+  }
+  const changeFiles: readonly ShellFile[] = git.data?.isRepo
+    ? git.data.workingTree.files.map((file) => ({
+        id: `git:${file.path}`,
+        name: file.path,
+        meta: `+${file.insertions} -${file.deletions}`,
+        kind: "change" as const,
+      }))
+    : [];
+  const folderChanges = git.data
+    ? git.data.isRepo
+      ? "listed"
+      : "unavailable"
+    : git.error
+      ? "unavailable"
+      : "listed";
+
+  const workflowsOn = settings.workflowsEnabled === true;
+  const listedWorkflows = (workflows.data?.workflows ?? []).map((workflow) => ({
+    id: `workflow:${workflow.name}`,
+    name: workflow.name,
+    detail: workflow.triggers.join(" · ") || shellCopy.workflowManual,
+    enabled: workflowsOn,
+    kind: "workflow" as const,
+  }));
+  const routines: readonly ShellRoutine[] = [
+    ...(listedWorkflows.length > 0
+      ? listedWorkflows
+      : [
+          {
+            id: "workflow:",
+            name: shellCopy.workflowName,
+            detail: shellCopy.workflowServer,
+            enabled: workflowsOn,
+            kind: "workflow" as const,
+          },
+        ]),
+    ...(schedules.data?.tasks ?? [])
+      .filter((task) => active !== null && task.projectId === active.id)
+      .map((task) => ({
+        id: task.id,
+        name: task.title,
+        detail: scheduleDetail(task),
+        enabled: task.enabled,
+        kind: "schedule" as const,
+      })),
+  ];
+  const models = !environmentId
+    ? []
+    : providerInstanceEntriesFor(
+        providersByEnvironment.get(environmentId) ?? [],
+        settings,
+        active?.id ?? null,
+      ).flatMap((entry) =>
+        entry.enabled && entry.isAvailable
+          ? entry.models
+              .filter((model) => !model.isCustom)
+              .map((model) => ({
+                id: `${entry.instanceId}\t${model.slug}`,
+                label: `${entry.displayName} · ${model.name}`,
+              }))
+          : [],
+      );
+  const scopes = !trackers.data
+    ? []
+    : [...trackers.data.trackers, ...(trackers.data.accounts ?? [])]
+        .filter((tracker) => tracker.tracker === "tududi")
+        .flatMap((tracker) =>
+          tracker.scopes.map((scope) => ({ key: scope.key, label: scope.name })),
+        );
+
+  const patchPrefs = (patch: Partial<ShellPrefs>) => {
+    setPrefs((current) => {
+      const next = { ...current, ...patch };
+      writePrefs(next);
+      return next;
+    });
+  };
+  const prefsRef = useRef(prefs);
+  const projectsRef = useRef(projects);
+  const threadsRef = useRef(threads);
+  const extraTagsRef = useRef(extraTags);
+  const createdThreads = useRef(new Set<string>());
+  const inflight = useRef(new Set<string>());
+
+  const createThread = useAtomCommand(threadEnvironment.create, { reportFailure: false });
+  const startTurn = useAtomCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const tagThread = useAtomCommand(tagManagerThread, { reportFailure: false });
+  const renameThread = useAtomCommand(renameManagerThread, { reportFailure: false });
+  const createExisting = useAtomCommand(projectEnvironment.create, { reportFailure: false });
+  const createNew = useAtomCommand(projectEnvironment.createNew, { reportFailure: false });
+  const updateProject = useOrchestrationCommand(projectEnvironment.update, {
+    label: "busyboy project",
+    reportFailure: false,
+  });
+  const archiveThreadCmd = useOrchestrationCommand(threadEnvironment.archive, {
+    label: "busyboy archive",
+    reportFailure: false,
+  });
+  const unarchiveThreadCmd = useOrchestrationCommand(threadEnvironment.unarchive, {
+    label: "busyboy unarchive",
+    reportFailure: false,
+  });
+  const startClone = useAtomCommand(sourceControlEnvironment.startProjectClone, {
+    reportFailure: false,
+  });
+  const setTaskEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
+    label: "busyboy routine",
+    reportFailure: false,
+  });
+  const commands = useRef({
+    createThread,
+    startTurn,
+    tagThread,
+    renameThread,
+    setTaskEnabled,
+    updateProject,
+    archiveThreadCmd,
+    unarchiveThreadCmd,
+  });
+  const provision = async (
+    project: ClientProject,
+    greet: boolean,
+    modelId: string | null = null,
+  ): Promise<boolean> => {
+    const key = projectKey(project.environmentId, project.id);
+    const tagged = threadsRef.current.find(
+      (thread) =>
+        thread.projectId === project.id &&
+        thread.environmentId === project.environmentId &&
+        thread.archivedAt === null &&
+        ((thread.source.tags ?? []).includes(MANAGER_TAG) ||
+          extraTagsRef.current[thread.id] === true),
+    );
+    if (tagged) {
+      setPreparing((current) => omitKey(current, key));
+      return true;
+    }
+    const adoption = planManagerAdoption(
+      project.title,
+      threadsRef.current
+        .filter(
+          (thread) =>
+            thread.projectId === project.id && thread.environmentId === project.environmentId,
+        )
+        .map((thread) => ({
+          id: thread.id,
+          title: thread.title,
+          createdBy: thread.source.createdBy,
+          creationSource: thread.source.creationSource,
+          archived: thread.archivedAt !== null,
+          deleted: thread.deletedAt !== null,
+          tags:
+            extraTagsRef.current[thread.id] === true
+              ? [...(thread.source.tags ?? []), MANAGER_TAG]
+              : (thread.source.tags ?? []),
+        })),
+    );
+    if (adoption.action === "ready") {
+      setPreparing((current) => omitKey(current, key));
+      return true;
+    }
+    if (adoption.action === "adopt") {
+      setPreparing((current) => ({ ...current, [key]: "pending" }));
+      const current = threadsRef.current.find((thread) => thread.id === adoption.threadId);
+      if (current && current.title !== adoption.title) {
+        const renamed = await commands.current.renameThread({
+          environmentId: project.environmentId,
+          input: { threadId: ThreadId.make(adoption.threadId), title: adoption.title },
+        });
+        if (renamed._tag === "Failure") {
+          setPreparing((currentState) => ({ ...currentState, [key]: "failed" }));
+          setManagerNote((notes) => ({ ...notes, [key]: failureText(renamed) }));
+          return false;
+        }
+      }
+      const adopted = await commands.current.tagThread({
+        environmentId: project.environmentId,
+        input: { threadId: ThreadId.make(adoption.threadId) },
+      });
+      if (adopted._tag === "Failure") {
+        setPreparing((currentState) => ({ ...currentState, [key]: "failed" }));
+        setManagerNote((notes) => ({ ...notes, [key]: failureText(adopted) }));
+        return false;
+      }
+      setExtraTags((currentTags) => ({ ...currentTags, [adoption.threadId]: true }));
+      setPreparing((currentState) => omitKey(currentState, key));
+      return true;
+    }
+    setPreparing((current) => ({ ...current, [key]: "pending" }));
+    const decision = managerModel(project.environmentId, project.id, modelId);
+    if (decision.kind === "wait") {
+      setPreparing((current) => ({ ...current, [key]: "pending" }));
+      return false;
+    }
+    if (decision.kind === "blocked") {
+      setPreparing((current) => ({ ...current, [key]: "failed" }));
+      setManagerNote((current) => ({ ...current, [key]: decision.reason }));
+      return false;
+    }
+    const model = decision.model;
+    const runtimeMode =
+      readEnvironment(project.environmentId)?.serverConfig?.settings.defaultRuntimeMode ??
+      "full-access";
+    const remembered = prefsRef.current.rememberedThread[key];
+    const known =
+      remembered !== undefined &&
+      (createdThreads.current.has(remembered) ||
+        threadsRef.current.some(
+          (thread) => thread.id === remembered && thread.archivedAt === null,
+        ));
+    const threadId = known && remembered ? ThreadId.make(remembered) : newThreadId();
+    if (!known) {
+      const created = await commands.current.createThread({
+        environmentId: project.environmentId,
+        input: {
+          threadId,
+          projectId: project.id,
+          title: managerTitle(project.title),
+          modelSelection: model,
+          runtimeMode,
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          creationSource: "web",
+        },
+      });
+      if (created._tag === "Failure") {
+        setPreparing((current) => ({ ...current, [key]: "failed" }));
+        setManagerNote((current) => ({ ...current, [key]: failureText(created) }));
+        return false;
+      }
+      createdThreads.current.add(threadId);
+      patchPrefs({
+        rememberedThread: { ...prefsRef.current.rememberedThread, [key]: threadId },
+      });
+    }
+    const taggedResult = await commands.current.tagThread({
+      environmentId: project.environmentId,
+      input: { threadId },
+    });
+    if (taggedResult._tag === "Failure") {
+      setPreparing((current) => ({ ...current, [key]: "failed" }));
+      setManagerNote((current) => ({ ...current, [key]: failureText(taggedResult) }));
+      return false;
+    }
+    setExtraTags((current) => ({ ...current, [threadId]: true }));
+    setPreparing((current) => omitKey(current, key));
+    if (greet) {
+      await commands.current.startTurn({
+        environmentId: project.environmentId,
+        input: {
+          threadId,
+          message: {
+            messageId: newMessageId(),
+            role: "user",
+            text: MANAGER_GREETING,
+            attachments: [],
+          },
+          runtimeMode,
+          interactionMode: "default",
+          modelSelection: model,
+        },
+      });
+    }
+    return true;
+  };
+  const provisionRef = useRef(provision);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- handlers started from effects read the latest projects, threads, and commands
+  useEffect(() => {
+    prefsRef.current = prefs;
+    projectsRef.current = projects;
+    threadsRef.current = threads;
+    extraTagsRef.current = extraTags;
+    provisionRef.current = provision;
+    commands.current = {
+      createThread,
+      startTurn,
+      tagThread,
+      renameThread,
+      setTaskEnabled,
+      updateProject,
+      archiveThreadCmd,
+      unarchiveThreadCmd,
+    };
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives each project its manager thread once the shell snapshot is in
+  useEffect(() => {
+    if (!bootstrapped) return;
+    for (const project of projects) {
+      if (project.isScratch === true || project.archivedAt != null) continue;
+      if (!providersByEnvironment.has(project.environmentId)) continue;
+      const key = projectKey(project.environmentId, project.id);
+      if (inflight.current.has(key)) continue;
+      const ready = threads.some(
+        (thread) =>
+          thread.projectId === project.id &&
+          thread.archivedAt === null &&
+          ((thread.source.tags ?? []).includes(MANAGER_TAG) || extraTags[thread.id] === true),
+      );
+      if (ready) continue;
+      inflight.current.add(key);
+      void provisionRef.current(project, false).finally(() => {
+        inflight.current.delete(key);
+      });
+    }
+  }, [bootstrapped, extraTags, projects, providersByEnvironment, threads]);
+
+  const go = (destination: ShellDestination) => {
+    if (destination.kind === "home") {
+      void navigate({ to: "/" });
+      return;
+    }
+    if (destination.kind === "tasks") {
+      void navigate({ to: "/tasks" });
+      return;
+    }
+    if (destination.kind === "settings") {
+      void navigate({ to: "/settings" });
+      return;
+    }
+    if (destination.kind === "worker") {
+      void navigate({
+        to: "/m/$projectId/w/$threadId",
+        params: { projectId: destination.projectId, threadId: destination.threadId },
+      });
+      return;
+    }
+    void navigate({
+      to: "/m/$projectId",
+      params: { projectId: destination.projectId },
+      search: destination.panel ? { panel: destination.panel } : {},
+    });
+  };
+
+  const taskClient = useState(createResilientTaskViewClient)[0];
+  const [taskBadge, setTaskBadge] = useState<number | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the rail badge follows the task socket, which is outside React state
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      void taskClient.listTodos({ kind: "smart", id: "all" }).then((todos) => {
+        if (!alive) return;
+        const count = needsYouCount(todos);
+        setTaskBadge(count > 0 ? count : null);
+      });
+    };
+    load();
+    const stop = taskClient.subscribe(load);
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [taskClient]);
+
+  const host: ShellHost = {
+    pathname,
+    search,
+    projects: shellProjects,
+    threads: shellThreads,
+    messages,
+    bootstrapped,
+    profileLabel: shellCopy.profile,
+    scopes,
+    models,
+    routines,
+    files: [...attachmentFiles, ...changeFiles],
+    folderChanges,
+    preparing,
+    managerNote,
+    prefs,
+    taskBadge,
+    navigate: go,
+    openSearch: () => dispatchCommandPalette({ _tag: "SetOpen", open: true }),
+    pickFolder: async () => (await createLocalApi().dialogs.pickFolder()) ?? null,
+    createProject: async (input) => {
+      const target = localEnvironmentId ? readEnvironment(localEnvironmentId) : null;
+      if (!target?.serverConfig || localEnvironmentId === null) {
+        return { ok: false as const, message: shellCopy.offline };
+      }
+      const created = await createShellProject({
+        environmentId: localEnvironmentId,
+        serverConfig: target.serverConfig,
+        input,
+        createExisting,
+        createNew,
+        startClone,
+      });
+      if (!created.ok) return created;
+      const project = await waitForProject(
+        scopeProjectRef(localEnvironmentId, created.projectId),
+      ).catch(() => null);
+      const key = projectKey(localEnvironmentId, created.projectId);
+      patchPrefs({
+        avatar: { ...prefsRef.current.avatar, [key]: input.avatar },
+        worktreeMode: { ...prefsRef.current.worktreeMode, [key]: input.worktreeMode },
+        ...(input.tududiScope
+          ? { tududiScope: { ...prefsRef.current.tududiScope, [key]: input.tududiScope } }
+          : {}),
+        lastProjectId: created.projectId,
+      });
+      if (project) await provisionRef.current(project, true, input.modelId);
+      go({ kind: "manager", projectId: created.projectId });
+      return { ok: true as const };
+    },
+    retryManager: (key) => {
+      const project = projectsRef.current.find(
+        (item) => projectKey(item.environmentId, item.id) === key,
+      );
+      if (!project || inflight.current.has(key)) return;
+      inflight.current.add(key);
+      void provisionRef.current(project, false).finally(() => inflight.current.delete(key));
+    },
+    sendMessage: async (text) => {
+      if (!active || !manager) return { ok: false, message: shellCopy.noManager };
+      const model = resolveModel(active.environmentId, active.id, null);
+      const runtimeMode = settings.defaultRuntimeMode ?? "full-access";
+      const result = await commands.current.startTurn({
+        environmentId: active.environmentId,
+        input: {
+          threadId: ThreadId.make(manager.threadId),
+          message: {
+            messageId: newMessageId(),
+            role: "user",
+            text,
+            attachments: [],
+          },
+          runtimeMode,
+          interactionMode: "default",
+          ...(model ? { modelSelection: model } : {}),
+        },
+      });
+      return result._tag === "Failure" ? { ok: false, message: failureText(result) } : { ok: true };
+    },
+    addTodo: async (text) => {
+      try {
+        await taskClient.createTodo({
+          text,
+          list: active ? { kind: "project", id: active.id } : { kind: "smart", id: "all" },
+          ...(active ? { projectTitle: active.title } : {}),
+        });
+        return null;
+      } catch (error) {
+        return error instanceof Error ? error.message : shellCopy.todoFailed;
+      }
+    },
+    setRoutineEnabled: (id, enabled) => {
+      if (!environmentId) return;
+      if (id.startsWith("workflow:")) {
+        void updateSettings({ workflowsEnabled: enabled });
+        return;
+      }
+      void commands.current.setTaskEnabled({
+        environmentId,
+        input: { id: ScheduledTaskId.make(id), enabled },
+      });
+    },
+    patchPrefs,
+    archiveProject: (key, archived) => {
+      const project = projectsRef.current.find(
+        (item) => projectKey(item.environmentId, item.id) === key,
+      );
+      if (!project) return;
+      void commands.current.updateProject({
+        environmentId: project.environmentId,
+        input: { projectId: project.id, archived },
+      });
+      const managerThread = threadsRef.current.find(
+        (thread) =>
+          thread.projectId === project.id &&
+          ((thread.source.tags ?? []).includes(MANAGER_TAG) ||
+            extraTagsRef.current[thread.id] === true),
+      );
+      if (!managerThread) return;
+      const run = archived
+        ? commands.current.archiveThreadCmd
+        : commands.current.unarchiveThreadCmd;
+      void run({ environmentId: project.environmentId, input: { threadId: managerThread.id } });
+    },
+    togglePin: (key) => {
+      const project = projectsRef.current.find(
+        (item) => projectKey(item.environmentId, item.id) === key,
+      );
+      if (!project) return;
+      void commands.current.updateProject({
+        environmentId: project.environmentId,
+        input: { projectId: project.id, pinned: project.pinnedAt == null },
+      });
+    },
+    openManagerThread: (threadId) => {
+      const thread = threadsRef.current.find((item) => item.id === threadId);
+      if (!thread) return;
+      go({ kind: "manager", projectId: thread.projectId });
+    },
+    openWorkerTool: (environment, thread, tool) => {
+      const ref = scopeThreadRef(EnvironmentId.make(environment), ThreadId.make(thread));
+      const panels = useRightPanelStore.getState();
+      if (tool === "diff") {
+        panels.toggle(ref, "diff");
+        panels.show(ref);
+        return;
+      }
+      revealThreadTerminal(ref, "busyboy");
+    },
+  };
+
+  return (
+    <TaskViewProvider client={taskClient}>
+      <ShellHostProvider value={host}>
+        <ShellApp
+          renderWorker={(input) => (
+            <WorkerBody
+              environmentId={input.environmentId}
+              threadId={input.threadId}
+              locked={input.locked}
+            />
+          )}
+        >
+          {children}
+        </ShellApp>
+      </ShellHostProvider>
+    </TaskViewProvider>
+  );
+}
+
+function WorkerBody({
+  environmentId,
+  threadId,
+  locked,
+}: {
+  readonly environmentId: string;
+  readonly threadId: string;
+  readonly locked: boolean;
+}) {
+  return (
+    <div data-locked={locked ? "true" : "false"} style={{ display: "contents" }}>
+      <ChatView
+        environmentId={EnvironmentId.make(environmentId)}
+        threadId={ThreadId.make(threadId)}
+        routeKind="server"
+      />
+    </div>
+  );
+}
+
+function useEnvironmentQueryDataSafe(environmentId: EnvironmentId | null) {
+  return useEnvironmentQuery(
+    environmentId ? issueTrackerEnvironment.connections({ environmentId, input: {} }) : null,
+  );
+}
+
+function presentProject(project: ClientProject): ShellProject {
+  return {
+    key: projectKey(project.environmentId, project.id),
+    environmentId: project.environmentId,
+    projectId: project.id,
+    title: project.title,
+    workspaceRoot: project.workspaceRoot,
+    archived: project.archivedAt != null,
+    pinned: project.pinnedAt != null,
+    scratch: project.isScratch === true,
+    createdAt: project.createdAt,
+    updatedAt: project.updatedAt,
+  };
+}
+
+function presentThread(
+  thread: EnvironmentThreadShell,
+  extraTags: Readonly<Record<string, true>>,
+): ShellThread {
+  const tags = thread.source.tags ?? [];
+  const withTag =
+    extraTags[thread.id] === true && !tags.includes(MANAGER_TAG) ? [...tags, MANAGER_TAG] : tags;
+  const pull = thread.linkedPullRequest ?? thread.branchPullRequest;
+  return {
+    environmentId: thread.environmentId,
+    threadId: thread.id,
+    projectId: thread.projectId,
+    title: thread.title,
+    createdAt: thread.createdAt,
+    updatedAt: thread.updatedAt,
+    archived: thread.archivedAt !== null,
+    tags: withTag,
+    snippet: (thread.source.latestVisibleMessage?.text ?? "").replace(/\s+/g, " ").slice(0, 80),
+    branch: thread.branch,
+    worktreePath: thread.worktreePath,
+    parentThreadId: thread.lineage.parentThreadId,
+    working: threadRuntimeIsActive(thread.runtime),
+    needsYou:
+      thread.hasPendingApprovals || thread.hasPendingUserInput || thread.hasActionableProposedPlan,
+    prUrl: pull?.url ?? null,
+    prLabel: pull ? `#${pull.number}` : null,
+    startedAt: thread.runtime?.activityStartedAt ?? null,
+    modelLabel: thread.modelSelection.model,
+  };
+}
+
+function managerModel(
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  modelId: string | null,
+):
+  | { readonly kind: "ready"; readonly model: ModelSelection }
+  | { readonly kind: "wait" }
+  | { readonly kind: "blocked"; readonly reason: string } {
+  const listed = readEnvironmentProviders(environmentId);
+  if (listed === undefined || listed.length === 0) return { kind: "wait" };
+  const settings =
+    readEnvironment(environmentId)?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS;
+  const entries = providerInstanceEntriesFor(listed, settings, projectId);
+  if (modelId) {
+    const chosen = resolveModel(environmentId, projectId, modelId);
+    if (chosen) return { kind: "ready", model: chosen };
+  }
+  const entry = entries.find(
+    (item) => item.enabled && item.isAvailable && item.models.some((model) => !model.isCustom),
+  );
+  const model =
+    entry?.models.find((item) => item.isDefault && !item.isCustom) ??
+    entry?.models.find((item) => !item.isCustom);
+  if (entry && model)
+    return { kind: "ready", model: { instanceId: entry.instanceId, model: model.slug } };
+  const loading = entries.some(
+    (item) =>
+      item.enabled &&
+      item.status !== "error" &&
+      item.status !== "disabled" &&
+      item.models.length === 0,
+  );
+  if (loading) return { kind: "wait" };
+  return {
+    kind: "blocked",
+    reason: "사용할 수 있는 모델이 없어요. 설정에서 제공자에 로그인한 뒤 다시 시도해 주세요.",
+  };
+}
+
+function resolveModel(
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  modelId: string | null,
+): ModelSelection | null {
+  const providers = readEnvironmentProviders(environmentId) ?? [];
+  const settings =
+    readEnvironment(environmentId)?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS;
+  const entries = providerInstanceEntriesFor(providers, settings, projectId);
+  if (modelId) {
+    const [instanceId, slug] = modelId.split("\t");
+    const entry = entries.find((item) => item.instanceId === instanceId);
+    if (entry && slug) return { instanceId: entry.instanceId, model: slug };
+  }
+  const entry = entries.find((item) => item.enabled && item.isAvailable);
+  const model =
+    entry?.models.find((item) => item.isDefault && !item.isCustom) ??
+    entry?.models.find((item) => !item.isCustom);
+  if (!entry || !model) return null;
+  return { instanceId: entry.instanceId, model: model.slug };
+}
+
+async function createShellProject(input: {
+  readonly environmentId: EnvironmentId;
+  readonly serverConfig: {
+    readonly newProjectsRoot?: string;
+    readonly settings: {
+      readonly ghqCloneLayout?: boolean;
+      readonly addProjectBaseDirectory?: string;
+    };
+  };
+  readonly input: CreateProjectRequest;
+  readonly createExisting: (value: {
+    environmentId: EnvironmentId;
+    input: {
+      projectId: ProjectId;
+      title: string;
+      workspaceRoot: string;
+      createWorkspaceRootIfMissing: false;
+      defaultModelSelection: null;
+    };
+  }) => Promise<{ readonly _tag: string }>;
+  readonly createNew: (value: {
+    environmentId: EnvironmentId;
+    input: { name: string };
+  }) => Promise<{ readonly _tag: string; readonly value?: { projectId: ProjectId } }>;
+  readonly startClone: (value: {
+    environmentId: EnvironmentId;
+    input: {
+      projectId: ProjectId;
+      title: string;
+      createdAt: string;
+      remoteUrl: string;
+      destinationPath: string;
+    };
+  }) => Promise<{ readonly _tag: string; readonly value?: { projectId: ProjectId } }>;
+}): Promise<{ ok: true; projectId: ProjectId } | { ok: false; message: string }> {
+  const name = input.input.name.trim();
+  if (!name) return { ok: false, message: shellCopy.needName };
+  if (input.input.kind === "empty") {
+    const result = await input.createNew({ environmentId: input.environmentId, input: { name } });
+    if (result._tag === "Failure" || !result.value)
+      return { ok: false, message: failureText(result) };
+    return { ok: true, projectId: result.value.projectId };
+  }
+  if (input.input.kind === "folder") {
+    if (!input.input.folderPath) return { ok: false, message: shellCopy.needFolder };
+    const projectId = newProjectId();
+    const result = await input.createExisting({
+      environmentId: input.environmentId,
+      input: {
+        projectId,
+        title: name,
+        workspaceRoot: input.input.folderPath,
+        createWorkspaceRootIfMissing: false,
+        defaultModelSelection: null,
+      },
+    });
+    if (result._tag === "Failure") return { ok: false, message: failureText(result) };
+    return { ok: true, projectId };
+  }
+  const root = input.serverConfig.newProjectsRoot;
+  if (!input.input.cloneUrl || !root) return { ok: false, message: shellCopy.needClone };
+  const projectId = newProjectId();
+  const ghq = input.serverConfig.settings.ghqCloneLayout === true;
+  const result = await input.startClone({
+    environmentId: input.environmentId,
+    input: {
+      projectId,
+      title: name || getCloneDirectoryName(input.input.cloneUrl),
+      createdAt: DateTime.formatIso(DateTime.makeUnsafe(Date.now())),
+      remoteUrl: input.input.cloneUrl,
+      destinationPath: getCloneDestinationPath(
+        ghq ? getAddProjectInitialQuery(input.serverConfig.settings.addProjectBaseDirectory) : root,
+        getCloneDirectoryPath(input.input.cloneUrl, ghq),
+      ),
+    },
+  });
+  if (result._tag === "Failure" || !result.value)
+    return { ok: false, message: failureText(result) };
+  return { ok: true, projectId: result.value.projectId };
+}
+
+function scheduleDetail(task: ScheduledTask): string {
+  const schedule = task.schedule;
+  if (schedule.type === "interval") {
+    return shellCopy.everyMinutes(Math.max(1, Math.round(schedule.everyMs / 60_000)));
+  }
+  if (schedule.type === "fixed_time") return schedule.timeOfDay;
+  if (schedule.type === "once") return schedule.runAt;
+  return "webhook";
+}
+
+function omitKey(
+  current: Readonly<Record<string, "pending" | "failed">>,
+  key: string,
+): Readonly<Record<string, "pending" | "failed">> {
+  if (!(key in current)) return current;
+  const next = { ...current };
+  delete next[key];
+  return next;
+}
+
+function failureText(result: { readonly _tag: string }): string {
+  if (result._tag !== "Failure") return shellCopy.requestFailed;
+  const error = squashAtomCommandFailure(result as never);
+  return error instanceof Error && error.message ? error.message : shellCopy.requestFailed;
+}
+
+function readPrefs(): ShellPrefs {
+  try {
+    const raw = globalThis.localStorage?.getItem(PREFS_KEY);
+    if (!raw) return DEFAULT_PREFS;
+    const parsed = JSON.parse(raw) as Partial<ShellPrefs>;
+    return {
+      ...DEFAULT_PREFS,
+      ...parsed,
+      avatar: parsed.avatar ?? {},
+      worktreeMode: parsed.worktreeMode ?? {},
+      tududiScope: parsed.tududiScope ?? {},
+      rememberedThread: parsed.rememberedThread ?? {},
+    };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+function writePrefs(prefs: ShellPrefs) {
+  try {
+    globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // A private window can refuse storage. The session still works.
+  }
+}

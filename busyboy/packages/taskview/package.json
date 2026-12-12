@@ -26,6 +26,10 @@
       "types": "./src/client.ts",
       "import": "./src/client.ts"
     },
+    "./react": {
+      "types": "./src/react.tsx",
+      "import": "./src/react.tsx"
+    },
     "./server": {
       "types": "./src/server/index.ts",
       "import": "./src/server/index.ts"
@@ -37,13 +41,15 @@
   },
   "dependencies": {
     "@busyboy/tududi": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "react": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@t3tools/source-control-core": "workspace:*",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
     "vite-plus": "catalog:"
   }
 }

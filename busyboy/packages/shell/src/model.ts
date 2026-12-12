@@ -1,0 +1,309 @@
+export const MANAGER_TAG = "busyboy:manager";
+
+/** Sent once when a project is created so the manager greets first. Hidden in the transcript. */
+export const MANAGER_GREETING =
+  "안녕. 이 저장소에서 지금 맡길 수 있는 일을 짧게 제안해 줘. 인사 한 줄 다음에 할 일 세 가지만.";
+
+export const AVATAR_COLORS = ["violet", "green", "amber", "blue"] as const;
+export type AvatarColor = (typeof AVATAR_COLORS)[number];
+
+export const PANELS = ["overview", "todos", "work", "routines", "files"] as const;
+export type PanelId = (typeof PANELS)[number];
+
+export type WorktreeMode = "worktree" | "root";
+
+export interface ShellProject {
+  readonly key: string;
+  readonly environmentId: string;
+  readonly projectId: string;
+  readonly title: string;
+  readonly workspaceRoot: string;
+  readonly archived: boolean;
+  readonly pinned: boolean;
+  readonly scratch: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ShellThread {
+  readonly environmentId: string;
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly title: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly archived: boolean;
+  readonly tags: readonly string[];
+  readonly snippet: string;
+  readonly branch: string | null;
+  readonly worktreePath: string | null;
+  readonly parentThreadId: string | null;
+  readonly working: boolean;
+  readonly needsYou: boolean;
+  readonly prUrl: string | null;
+  readonly prLabel: string | null;
+  readonly startedAt: string | null;
+  readonly modelLabel: string | null;
+}
+
+export interface ShellMessage {
+  readonly id: string;
+  readonly role: "user" | "assistant" | "system";
+  readonly text: string;
+  readonly streaming: boolean;
+}
+
+export interface ModelOption {
+  readonly id: string;
+  readonly label: string;
+}
+
+export interface ShellRoutine {
+  readonly id: string;
+  readonly name: string;
+  readonly detail: string;
+  readonly enabled: boolean;
+  readonly kind: "workflow" | "schedule";
+}
+
+export interface ShellFile {
+  readonly id: string;
+  readonly name: string;
+  readonly meta: string;
+  readonly kind: "attachment" | "change";
+}
+
+export const shellCopy = {
+  profile: "나",
+  offline: "이 컴퓨터에 연결되지 않았어요.",
+  needName: "이름을 적어 주세요.",
+  needFolder: "폴더를 고르세요.",
+  needClone: "저장소 주소를 적어 주세요.",
+  noManager: "매니저가 아직 없어요.",
+  todoFailed: "할 일을 넣지 못했어요.",
+  requestFailed: "요청이 실패했습니다.",
+  workflowManual: "직접 시작",
+  workflowServer: "이 서버",
+  workflowName: "워크플로",
+  attachment: "첨부",
+  everyMinutes: (minutes: number) => `${minutes}분마다`,
+} as const;
+
+export interface ScopeOption {
+  readonly key: string;
+  readonly label: string;
+}
+
+export type ImportKind = "folder" | "clone" | "empty";
+
+export interface CreateProjectRequest {
+  readonly kind: ImportKind;
+  readonly name: string;
+  readonly folderPath: string | null;
+  readonly cloneUrl: string | null;
+  readonly avatar: AvatarColor;
+  readonly tududiScope: string | null;
+  readonly modelId: string | null;
+  readonly worktreeMode: WorktreeMode;
+}
+
+export interface ShellPrefs {
+  readonly liftNeedsYou: boolean;
+  readonly panelOpen: boolean;
+  readonly panel: PanelId;
+  readonly avatar: Readonly<Record<string, AvatarColor>>;
+  readonly worktreeMode: Readonly<Record<string, WorktreeMode>>;
+  readonly tududiScope: Readonly<Record<string, string>>;
+  readonly rememberedThread: Readonly<Record<string, string>>;
+  readonly lastProjectId: string | null;
+}
+
+export const DEFAULT_PREFS: ShellPrefs = {
+  liftNeedsYou: false,
+  panelOpen: false,
+  panel: "overview",
+  avatar: {},
+  worktreeMode: {},
+  tududiScope: {},
+  rememberedThread: {},
+  lastProjectId: null,
+};
+
+export type ShellSurface =
+  | { readonly kind: "home" }
+  | { readonly kind: "manager"; readonly projectId: string }
+  | { readonly kind: "worker"; readonly projectId: string; readonly threadId: string }
+  | { readonly kind: "tasks"; readonly todoUid: string | null }
+  | { readonly kind: "settings" }
+  | { readonly kind: "other" };
+
+export interface ManagerRow {
+  readonly project: ShellProject;
+  readonly manager: ShellThread | null;
+  readonly preparing: "pending" | "failed" | null;
+  readonly needsYou: boolean;
+  readonly working: boolean;
+  readonly snippet: string;
+  readonly activityAt: string;
+  readonly activeCount: number;
+  readonly reviewCount: number;
+}
+
+export type WorkerPhase = "progress" | "review" | "waiting";
+
+export function managerTitle(name: string): string {
+  return `${name.trim()} 매니저`;
+}
+
+export function projectKey(environmentId: string, projectId: string): string {
+  return `${environmentId}:${projectId}`;
+}
+
+export function baseName(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  const parts = trimmed.split(/[\\/]/);
+  return parts[parts.length - 1] ?? trimmed;
+}
+
+export function parseShellPath(pathname: string): ShellSurface {
+  if (pathname === "/") return { kind: "home" };
+  if (pathname === "/tasks") return { kind: "tasks", todoUid: null };
+  if (pathname === "/settings" || pathname.startsWith("/settings/")) return { kind: "settings" };
+  const task = /^\/tasks\/([^/]+)$/.exec(pathname);
+  if (task?.[1]) return { kind: "tasks", todoUid: decodeURIComponent(task[1]) };
+  const worker = /^\/m\/([^/]+)\/w\/([^/]+)$/.exec(pathname);
+  if (worker?.[1] && worker[2]) {
+    return {
+      kind: "worker",
+      projectId: decodeURIComponent(worker[1]),
+      threadId: decodeURIComponent(worker[2]),
+    };
+  }
+  const manager = /^\/m\/([^/]+)$/.exec(pathname);
+  if (manager?.[1]) return { kind: "manager", projectId: decodeURIComponent(manager[1]) };
+  return { kind: "other" };
+}
+
+export function isChatSurface(surface: ShellSurface): boolean {
+  return surface.kind === "home" || surface.kind === "manager" || surface.kind === "worker";
+}
+
+export function parsePanel(search: string): PanelId | null {
+  const value = new URLSearchParams(search).get("panel");
+  return PANELS.find((panel) => panel === value) ?? null;
+}
+
+export function pickManager(threads: readonly ShellThread[]): ShellThread | null {
+  const tagged = threads.filter((thread) => !thread.archived && thread.tags.includes(MANAGER_TAG));
+  if (tagged.length === 0) return null;
+  return (
+    [...tagged].sort(
+      (left, right) =>
+        left.createdAt.localeCompare(right.createdAt) ||
+        left.threadId.localeCompare(right.threadId),
+    )[0] ?? null
+  );
+}
+
+export function workerPhase(thread: ShellThread): WorkerPhase {
+  if (thread.needsYou) return "waiting";
+  if (thread.prUrl) return "review";
+  return "progress";
+}
+
+export function workerPhaseLabel(phase: WorkerPhase): string {
+  if (phase === "waiting") return "대기";
+  if (phase === "review") return "리뷰 대기";
+  return "진행 중";
+}
+
+export function isActiveWork(thread: ShellThread): boolean {
+  return thread.working || thread.needsYou || thread.prUrl !== null;
+}
+
+export function projectThreads(
+  threads: readonly ShellThread[],
+  project: ShellProject,
+): readonly ShellThread[] {
+  return threads.filter(
+    (thread) =>
+      thread.environmentId === project.environmentId && thread.projectId === project.projectId,
+  );
+}
+
+export function visibleMessages(messages: readonly ShellMessage[]): readonly ShellMessage[] {
+  return messages.filter(
+    (message) => message.text.trim().length > 0 && message.text !== MANAGER_GREETING,
+  );
+}
+
+export function buildManagerRows(input: {
+  readonly projects: readonly ShellProject[];
+  readonly threads: readonly ShellThread[];
+  readonly preparing: Readonly<Record<string, "pending" | "failed">>;
+  readonly liftNeedsYou: boolean;
+  readonly archived: boolean;
+}): readonly ManagerRow[] {
+  const rows = input.projects
+    .filter((project) => !project.scratch && project.archived === input.archived)
+    .map((project) => {
+      const threads = projectThreads(input.threads, project);
+      const manager = pickManager(threads);
+      const others = threads.filter(
+        (thread) => thread.threadId !== manager?.threadId && !thread.archived,
+      );
+      const active = others.filter(isActiveWork);
+      const needsYou = (manager?.needsYou ?? false) || others.some((thread) => thread.needsYou);
+      const working = others.some((thread) => thread.working);
+      const snippet = manager?.snippet.trim() || (manager ? "" : "");
+      const activityAt = manager?.updatedAt ?? project.updatedAt;
+      return {
+        project,
+        manager,
+        preparing: manager ? null : (input.preparing[project.key] ?? null),
+        needsYou,
+        working,
+        snippet,
+        activityAt,
+        activeCount: active.length,
+        reviewCount: active.filter((thread) => workerPhase(thread) === "review").length,
+      } satisfies ManagerRow;
+    });
+  return [...rows].sort((left, right) => compareRows(left, right, input.liftNeedsYou));
+}
+
+function compareRows(left: ManagerRow, right: ManagerRow, liftNeedsYou: boolean): number {
+  if (left.project.pinned !== right.project.pinned) return left.project.pinned ? -1 : 1;
+  if (liftNeedsYou && left.needsYou !== right.needsYou) return left.needsYou ? -1 : 1;
+  return (
+    right.activityAt.localeCompare(left.activityAt) ||
+    left.project.title.localeCompare(right.project.title)
+  );
+}
+
+export function formatActivityTime(iso: string, now: number): string {
+  const then = Date.parse(iso);
+  if (!Number.isFinite(then)) return "";
+  const minutes = Math.floor(Math.max(0, now - then) / 60_000);
+  if (minutes < 1) return "방금";
+  if (minutes < 60) return `${minutes}분`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}시간`;
+  return `${Math.floor(hours / 24)}일`;
+}
+
+export function formatElapsed(iso: string | null, now: number): string {
+  if (!iso) return "";
+  const start = Date.parse(iso);
+  if (!Number.isFinite(start)) return "";
+  const seconds = Math.max(0, Math.floor((now - start) / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const remain = seconds % 60;
+  if (minutes < 60) return `${minutes}:${String(remain).padStart(2, "0")}`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}:${String(minutes % 60).padStart(2, "0")}:${String(remain).padStart(2, "0")}`;
+}
+
+export function isAvatarColor(value: string): value is AvatarColor {
+  return AVATAR_COLORS.some((color) => color === value);
+}
