@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main, v2]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -13,6 +14,32 @@ permissions:
   contents: read
 
 jobs:
+  # Maps the diff to workspace packages and their dependents (`...[base]`).
+  # A skipped suite still reports through a gate job, so a required check can
+  # pass when the change cannot reach that suite.
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tududi: ${{ steps.plan.outputs.tududi }}
+      test: ${{ steps.plan.outputs.test }}
+      test_web: ${{ steps.plan.outputs.test_web }}
+      test_server: ${{ steps.plan.outputs.test_server }}
+      test_matrix: ${{ steps.plan.outputs.test_matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+      - run: node --test .github/scripts/test-shards.test.cjs
+      - id: plan
+        run: node .github/scripts/ci-plan.cjs
+
   typecheck:
     name: Type check
     runs-on: ubuntu-24.04
@@ -65,14 +92,27 @@ jobs:
       - uses: ./.github/actions/setup-ci-deps
         with:
           save-pnpm-store: "false"
-      - run: node busyboy/e2e/playwright-cli.mjs install --with-deps chromium
+      - uses: ./.github/actions/cache-playwright
+        with:
+          version-file: ./apps/web/node_modules/playwright/package.json
+          browser: chromium
+          install: node busyboy/e2e/playwright-cli.mjs install chromium
+          install-deps: node busyboy/e2e/playwright-cli.mjs install-deps chromium
       - run: vp run test:e2e:busyboy
 
-  # Everything that does not need a browser. apps/server and apps/web run in their own jobs.
+  # Everything that does not need a browser, split by recorded duration.
+  # apps/server and apps/web run in their own jobs. The gate named Test is the
+  # stable check: a shard the diff cannot reach never starts.
   test:
-    name: Test
+    name: Test (${{ matrix.id }})
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.test == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.test_matrix || '[{"id":"skipped","libsecret":"false","commands":[]}]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -85,24 +125,16 @@ jobs:
         with:
           save-pnpm-store: "false"
       # The desktop tests compile the libsecret helper.
-      - run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
-      - run: >-
-          vp run --parallel --concurrency-limit 4
-          --filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' --filter '!@t3tools/scripts'
-          test
-      # These two read the release workflows busyboy does not carry.
-      - run: >-
-          vp run --filter @t3tools/scripts test
-          --exclude '**/build-desktop-artifact.test.ts' --exclude '**/notify-discord-release.test.ts'
-      - run: python3 -B .github/scripts/stage-preview-bundle.test.py
-      - run: >-
-          node --test
-          .github/scripts/asc-next-build-number.test.mjs
-          .github/scripts/check-nightly-release.test.cjs
-          .github/scripts/thread-transfer-report.test.cjs
+      - if: matrix.libsecret == 'true'
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
+      - env:
+          SHARD_PLAN: ${{ toJson(matrix) }}
+        run: node .github/scripts/test-shards.cjs run
 
   test-web:
     name: Test web (${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.test_web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -120,12 +152,19 @@ jobs:
       - uses: ./.github/actions/setup-ci-deps
         with:
           save-pnpm-store: "false"
-      - run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+      - uses: ./.github/actions/cache-playwright
+        with:
+          version-file: ./apps/web/node_modules/playwright/package.json
+          browser: chromium-shell
+          install: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
+          install-deps: node apps/web/node_modules/playwright/cli.js install-deps chromium
       - run: vp run --filter @t3tools/web test --shard ${{ matrix.shard }}/2
 
   # apps/server runs one file at a time, so shards split its files across runners.
   test-server:
     name: Test server (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.test_server == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -143,7 +182,12 @@ jobs:
       - uses: ./.github/actions/setup-ci-deps
         with:
           save-pnpm-store: "false"
-      - run: node apps/server/node_modules/playwright-core/cli.js install --with-deps --only-shell chromium
+      - uses: ./.github/actions/cache-playwright
+        with:
+          version-file: ./apps/server/node_modules/playwright-core/package.json
+          browser: chromium-shell
+          install: node apps/server/node_modules/playwright-core/cli.js install --only-shell chromium
+          install-deps: node apps/server/node_modules/playwright-core/cli.js install-deps chromium
       - run: vp run test:cached -- --shard ${{ matrix.shard }}/4 --concurrency 4 apps/server
 
   rust:
@@ -161,6 +205,162 @@ jobs:
           for crate in resource-monitor kde-snap-shot hyprland-snap-shot; do
             cargo test --locked --manifest-path "native/$crate/Cargo.toml"
           done
+
+  # tududi's own backend tests. The frontend is not bundled, so its jest suite stays out.
+  # Shards are duration-packed file lists (jest --shard splits by path order).
+  tududi:
+    name: tududi backend tests (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.tududi == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tududi
+          POSTGRES_PASSWORD: tududi
+          POSTGRES_DB: tududi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tududi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://tududi:tududi@localhost:5432/tududi_test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            .github/scripts/tududi-backend-shards.cjs
+            .github/tududi-backend-timings.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: chrisvel/tududi
+          # v2.1.6, the API version busyboy's TududiApi is written against.
+          ref: 9d48f26ca34f5b6905473f79670dbc6d6e01288b
+          path: tududi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+      - name: Restore tududi vendor tree
+        id: tududi_vendor
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tududi/node_modules
+          key: tududi-vendor-v1-${{ runner.os }}-node22-${{ hashFiles('tududi/package-lock.json') }}
+      - if: steps.tududi_vendor.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+        working-directory: tududi
+      - name: Save tududi vendor tree
+        if: steps.tududi_vendor.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tududi/node_modules
+          key: ${{ steps.tududi_vendor.outputs.cache-primary-key }}
+      - run: |
+          node scripts/db-prepare.js
+          npx sequelize-cli db:migrate --config config/database.js
+          node scripts/db-prepare.js
+        working-directory: tududi/backend
+        env:
+          NODE_ENV: production
+      - name: Test shard
+        working-directory: tududi/backend
+        env:
+          NODE_ENV: test
+        run: |
+          mapfile -t files < <(node "$GITHUB_WORKSPACE/.github/scripts/tududi-backend-shards.cjs" files ${{ matrix.shard }} .)
+          npx cross-env NODE_ENV=test npx jest --maxWorkers=4 "${files[@]}"
+
+  # busyboy's tududi client and provisioning against a real tududi on Postgres, not the e2e mock.
+  tududi-integration:
+    name: Busyboy against real tududi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tududi
+          POSTGRES_PASSWORD: tududi
+          POSTGRES_DB: tududi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tududi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BUSYBOY_TUDUDI_REAL_URL: http://127.0.0.1:3002
+      BUSYBOY_TUDUDI_REAL_DIR: ${{ github.workspace }}/tududi
+      BUSYBOY_TUDUDI_REAL_DATABASE_URL: postgres://tududi:tududi@localhost:5432/tududi_test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: "false"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: chrisvel/tududi
+          # v2.1.6, the API version busyboy's TududiApi is written against.
+          ref: 9d48f26ca34f5b6905473f79670dbc6d6e01288b
+          path: tududi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+      - name: Restore tududi vendor tree
+        id: tududi_vendor
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tududi/node_modules
+          key: tududi-vendor-v1-${{ runner.os }}-node22-${{ hashFiles('tududi/package-lock.json') }}
+      - if: steps.tududi_vendor.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+        working-directory: tududi
+      - name: Save tududi vendor tree
+        if: steps.tududi_vendor.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tududi/node_modules
+          key: ${{ steps.tududi_vendor.outputs.cache-primary-key }}
+      - name: Start tududi
+        working-directory: tududi/backend
+        env:
+          DATABASE_URL: postgres://tududi:tududi@localhost:5432/tududi_test
+          NODE_ENV: production
+          HOST: 127.0.0.1
+          PORT: "3002"
+          BASE_URL: http://127.0.0.1:3002
+          FRONTEND_URL: http://127.0.0.1:3002
+          BACKEND_URL: http://127.0.0.1:3002
+          TUDUDI_ALLOWED_ORIGINS: http://127.0.0.1:3002
+          COOKIE_SECURE: "false"
+        run: |
+          export TUDUDI_SESSION_SECRET=$(openssl rand -hex 32)
+          nohup sh cmd/start.sh > "$RUNNER_TEMP/tududi.log" 2>&1 &
+          for _ in $(seq 60); do curl -fs http://127.0.0.1:3002/api/health && exit 0; sleep 2; done
+          cat "$RUNNER_TEMP/tududi.log"
+          exit 1
+      - run: vp run --filter @busyboy/tududi test
+      - if: failure()
+        run: cat "$RUNNER_TEMP/tududi.log"
 
   tududi-backend:
     name: Tududi backend
@@ -191,7 +391,20 @@ jobs:
         with:
           install: "false"
           save-pnpm-store: "false"
+      - name: Restore tududi vendor tree
+        id: tududi_tree
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: busyboy/.vendor/tududi
+          key: tududi-vendor-tree-v1-${{ runner.os }}-node${{ hashFiles('package.json') }}-${{ hashFiles('busyboy/vendor/tududi.lock.json') }}
       - run: node busyboy/scripts/vendor-tududi.mjs
+      - name: Save tududi vendor tree
+        if: steps.tududi_tree.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: busyboy/.vendor/tududi
+          key: ${{ steps.tududi_tree.outputs.cache-primary-key }}
       - name: Create pg_trgm
         working-directory: busyboy/.vendor/tududi
         env:
@@ -212,3 +425,81 @@ jobs:
       - run: node busyboy/scripts/tududi-boot-smoke.mjs
         env:
           DATABASE_URL: postgres://postgres@127.0.0.1:5432/tududi
+
+  # Stable names for checks a pull request can skip. Each one fails only when
+  # its suite was supposed to run and did not pass.
+  test-result:
+    name: Test
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pass when the shards ran or were not needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RESULT: ${{ needs.test.result }}
+          WANTED: ${{ needs.changes.outputs.test }}
+        run: |
+          if [ "$CHANGES" != "success" ]; then echo "changes: $CHANGES"; exit 1; fi
+          if [ "$RESULT" = "success" ]; then exit 0; fi
+          if [ "$RESULT" = "skipped" ] && [ "$WANTED" != "true" ]; then exit 0; fi
+          echo "Test shards: $RESULT"
+          exit 1
+
+  tududi-result:
+    name: tududi backend tests
+    needs: [changes, tududi]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pass when the suite ran or was not needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RESULT: ${{ needs.tududi.result }}
+          WANTED: ${{ needs.changes.outputs.tududi }}
+        run: |
+          if [ "$CHANGES" != "success" ]; then echo "changes: $CHANGES"; exit 1; fi
+          if [ "$RESULT" = "success" ]; then exit 0; fi
+          if [ "$RESULT" = "skipped" ] && [ "$WANTED" != "true" ]; then exit 0; fi
+          echo "tududi backend tests: $RESULT"
+          exit 1
+
+  test-web-result:
+    name: Test web
+    needs: [changes, test-web]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pass when the suite ran or was not needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RESULT: ${{ needs.test-web.result }}
+          WANTED: ${{ needs.changes.outputs.test_web }}
+        run: |
+          if [ "$CHANGES" != "success" ]; then echo "changes: $CHANGES"; exit 1; fi
+          if [ "$RESULT" = "success" ]; then exit 0; fi
+          if [ "$RESULT" = "skipped" ] && [ "$WANTED" != "true" ]; then exit 0; fi
+          echo "Test web: $RESULT"
+          exit 1
+
+  test-server-result:
+    name: Test server
+    needs: [changes, test-server]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pass when the suite ran or was not needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RESULT: ${{ needs.test-server.result }}
+          WANTED: ${{ needs.changes.outputs.test_server }}
+        run: |
+          if [ "$CHANGES" != "success" ]; then echo "changes: $CHANGES"; exit 1; fi
+          if [ "$RESULT" = "success" ]; then exit 0; fi
+          if [ "$RESULT" = "skipped" ] && [ "$WANTED" != "true" ]; then exit 0; fi
+          echo "Test server: $RESULT"
+          exit 1
