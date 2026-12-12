@@ -41,6 +41,7 @@ artifacts/mobile-behavior/
 scripts/.e2e/
 busyboy/e2e/output/
 busyboy/e2e/.stack.json
+busyboy/.vendor/
 .github/pr-assets/
 native/**/target/
 node_modules/

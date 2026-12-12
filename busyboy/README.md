@@ -135,6 +135,10 @@ The run asks **스펙 확정** (확정 / 수정 / 버림), then one agent opens 
 
 The run key `tududi/<uid>/` is one run per task. A later webhook for that task returns the same run.
 
+## Vendored backend
+
+Bump `tag`, `commit`, and `sha256` in `busyboy/vendor/tududi.lock.json`, then run `pnpm vendor:tududi`. The script checks that commit's GitHub tarball and installs tududi's backend into gitignored `busyboy/.vendor/tududi`. Tududi's files are not modified.
+
 ## Updating tududi
 
 ```sh
