@@ -2,9 +2,59 @@ import * as NodePath from "node:path";
 
 import { expect, test } from "./playwright.mjs";
 
-import { chat, expectReply, failAsk, openApp, send, shots } from "./support.ts";
+import { chat, expectReply, failAsk, openApp, send, shots, stack } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
+
+test("a phone opens the remote pairing URL, pairs, and sees the task list and a session", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const remoteUrl = new URL(stack().pairingUrl);
+  expect(remoteUrl.pathname).toBe("/pair");
+  expect(remoteUrl.hash).toContain("token=");
+  await page.goto(remoteUrl.toString());
+  await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute(
+    "content",
+    "yes",
+  );
+  await expect(page.locator('meta[name="mobile-web-app-capable"]')).toHaveAttribute(
+    "content",
+    "yes",
+  );
+  const manifestDisplay = await page.evaluate(async () => {
+    const href = document.querySelector('link[rel="manifest"]')?.getAttribute("href");
+    if (!href) return null;
+    const response = await fetch(href);
+    const body: unknown = await response.json();
+    if (typeof body !== "object" || body === null || !("display" in body)) return null;
+    const display = body.display;
+    return typeof display === "string" ? display : null;
+  });
+  expect(manifestDisplay).toBe("standalone");
+
+  const sessions = page.getByRole("button", { name: "세션" });
+  await expect(sessions).toBeVisible({ timeout: 60_000 });
+  expect(page.url()).not.toContain("token=");
+  await sessions.click();
+  const director = chat(page).getByRole("button", { name: "디렉터" });
+  await expect(director).toBeVisible({ timeout: 60_000 });
+  await director.click();
+  await expect(page.locator("header").getByText("디렉터").first()).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "세션" })).toBeHidden();
+  await page.screenshot({ path: NodePath.join(shots, "remote-session.png") });
+
+  await page
+    .getByRole("navigation", { name: "busyboy" })
+    .getByRole("button", { name: /할 일/ })
+    .click();
+  await expect(page.getByRole("textbox", { name: "할 일 추가" })).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "remote-tasks.png") });
+
+  await page.goto(`${remoteUrl.origin}/`);
+  await expect(page.getByRole("button", { name: "세션" })).toBeVisible();
+  expect(page.url()).not.toContain("token=");
+});
 
 test("a phone can hire, open a manager, add a todo, and see a send failure", async ({ page }) => {
   test.setTimeout(180_000);
