@@ -58,14 +58,18 @@ function decodeJson(text: string): unknown {
 export async function taskViewSocketUrl(): Promise<string | null> {
   const target = readPrimaryEnvironmentTarget();
   if (!target) return null;
-  const issued = await runPrimaryHttp(
-    Effect.flatMap(PrimaryEnvironmentHttpClient.PrimaryEnvironmentHttpClient, (client) =>
-      client.auth.webSocketTicketFor({ headers: {}, params: { use: "rpc" } }),
-    ),
-  );
-  const url = new URL(target.target.wsBaseUrl);
-  url.pathname = "/ws/busyboy/taskview";
-  url.search = "";
-  url.searchParams.set("wsTicket", Redacted.value(issued.ticket));
-  return url.toString();
+  try {
+    const issued = await runPrimaryHttp(
+      Effect.flatMap(PrimaryEnvironmentHttpClient.PrimaryEnvironmentHttpClient, (client) =>
+        client.auth.webSocketTicketFor({ headers: {}, params: { use: "rpc" } }),
+      ),
+    );
+    const url = new URL(target.target.wsBaseUrl);
+    url.pathname = "/ws/busyboy/taskview";
+    url.search = "";
+    url.searchParams.set("wsTicket", Redacted.value(issued.ticket));
+    return url.toString();
+  } catch {
+    return null;
+  }
 }
