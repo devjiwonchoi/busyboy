@@ -122,7 +122,9 @@ export function ShellApp({
     if (!host.phone) return;
     const root = document.documentElement;
     root.style.setProperty("--toast-obstruction", "4.5rem");
-    return () => root.style.removeProperty("--toast-obstruction");
+    return () => {
+      root.style.removeProperty("--toast-obstruction");
+    };
   }, [host.phone]);
 
   const openedProjectId =
