@@ -76,7 +76,7 @@ type StagedComposerAttachment =
 
 let stagedComposerAttachments: ReadonlyArray<StagedComposerAttachment> | null = null;
 
-export function stageShellComposerAttachments(
+function stageShellComposerAttachments(
   attachments: ReadonlyArray<StagedComposerAttachment>,
 ): void {
   stagedComposerAttachments = attachments;
