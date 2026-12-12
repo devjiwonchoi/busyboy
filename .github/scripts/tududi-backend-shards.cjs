@@ -14,9 +14,7 @@ function loadTimings(file = TIMINGS_PATH) {
 function packFiles(entries, shardCount) {
   const shards = Array.from({ length: shardCount }, () => []);
   const sums = Array(shardCount).fill(0);
-  const sorted = [...entries].sort(
-    (a, b) => b.seconds - a.seconds || a.file.localeCompare(b.file),
-  );
+  const sorted = [...entries].sort((a, b) => b.seconds - a.seconds || a.file.localeCompare(b.file));
   for (const entry of sorted) {
     let index = 0;
     for (let i = 1; i < shardCount; i += 1) {
