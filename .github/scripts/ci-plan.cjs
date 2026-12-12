@@ -1,14 +1,12 @@
-// Pull requests run the packages a diff can reach, then their dependents — the
-// same selection as `vp run --filter "...[origin/<base>]"` — and fall back to
-// every suite when root config, the lockfile, or this workflow changes.
-// Pushes, including main, run everything. Tududi's pinned backend suite is
-// separate: it runs on pushes, and on pull requests only when its inputs change.
+// `...[origin/<base>]`: changed packages and dependents. Root config, the lockfile,
+// or this workflow runs every suite, and so does a push. The pinned tududi backend
+// suite runs on a pull request only when its lock, scripts, or job lines change.
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const { readWorkspace } = require("./ci-changes.cjs");
-const { buildShards, matrixShard } = require("./test-shards.cjs");
+const { buildShards } = require("./test-shards.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
 const WORKFLOW = ".github/workflows/ci.yml";
