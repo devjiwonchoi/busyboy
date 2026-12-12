@@ -201,6 +201,8 @@ export default defineConfig({
       "pnpm-lock.yaml",
       "*.tsbuildinfo",
       "**/routeTree.gen.ts",
+      // Shared byte-for-byte with the other task-view agents. Formatting it makes the merge conflict.
+      "busyboy/packages/taskview/src/contract.ts",
       "**/*.graphql.ts",
       "packages/source-control-github/schema/**",
       "apps/server/schema/**",

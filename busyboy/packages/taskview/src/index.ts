@@ -17,4 +17,6 @@ export {
   type TodoProject,
   type ViewKind,
 } from "./contract.ts";
+export { addDays, formatDay } from "./dates.ts";
 export { groupAndSort, needsYouCount, type TodoGroup } from "./grouping.ts";
+export { todoInList } from "./lists.ts";
