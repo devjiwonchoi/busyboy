@@ -91,7 +91,7 @@ export function ShellApp({
   readonly children?: ReactNode;
 }) {
   const host = useShellHost();
-  const { Input, Textarea } = useShellUi();
+  const { Input, Textarea, pullRequest } = useShellUi();
   const surface = parseShellPath(host.pathname, host.hash);
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
@@ -202,7 +202,12 @@ export function ShellApp({
   );
 
   return (
-    <TaskViewFieldsProvider input={Input} textarea={Textarea} copy={shellCopy}>
+    <TaskViewFieldsProvider
+      input={Input}
+      textarea={Textarea}
+      pullRequest={pullRequest}
+      copy={shellCopy}
+    >
       <div className="bb-app dark" data-busyboy-shell="" data-phone={host.phone ? "true" : "false"}>
         <Rail
           active={
@@ -1354,7 +1359,9 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
         data-add-project="folder"
         onSubmit={(event) => {
           event.preventDefault();
-          void submit();
+          void submit().catch(() => {
+            notify({ type: "error", title: shellCopy.requestFailed });
+          });
         }}
       >
         <div className="bb-folder-row">
@@ -1364,7 +1371,13 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
             aria-label="폴더 경로"
             onChange={(event) => setFolderPath(event.target.value)}
           />
-          <ShellButton variant="outline" size="sm" onClick={() => void pick()}>
+          <ShellButton
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void pick().catch(() => notify({ type: "error", title: shellCopy.requestFailed }));
+            }}
+          >
             찾기
           </ShellButton>
         </div>

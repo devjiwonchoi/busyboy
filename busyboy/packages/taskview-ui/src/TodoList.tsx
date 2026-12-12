@@ -5,7 +5,7 @@ import { createElement, useState } from "react";
 
 import { dueLabel, notePreview, projectColor } from "./labels.ts";
 import { AgentMark, PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
-import { useTaskCopy, useTaskInput, useTaskNotify } from "./ui.tsx";
+import { useTaskButton, useTaskCopy, useTaskInput, useTaskNotify } from "./ui.tsx";
 
 let draggedId: string | null = null;
 
@@ -39,6 +39,7 @@ export function TodoList({
   const input = useTaskInput();
   const notify = useTaskNotify();
   const copy = useTaskCopy();
+  const button = useTaskButton();
   const open = todos.filter((todo) => !todo.completed);
   const completed = todos.filter((todo) => todo.completed);
   const sections = groupAndSort(open, { ...settings, showCompleted: false }, projects, today);
@@ -113,7 +114,9 @@ export function TodoList({
                 draggedId = null;
                 setDraggingId(null);
                 if (!sourceId) return;
-                void reorder(section, sourceId, todo.id, onReorder);
+                void reorder(section, sourceId, todo.id, onReorder).catch(() => {
+                  notify({ type: "error", title: copy.reorderFailed });
+                });
               }}
             />
           ))}
@@ -121,15 +124,20 @@ export function TodoList({
       ))}
       {completed.length > 0 ? (
         <section className="mt-3">
-          <button
-            type="button"
-            aria-expanded={settings.showCompleted}
-            onClick={() => onShowCompleted(!settings.showCompleted)}
-            className="flex w-full items-center gap-2 px-2 py-2 text-left text-sm text-muted-foreground"
-          >
-            <ChevronRight className={`size-3.5 ${settings.showCompleted ? "rotate-90" : ""}`} />
-            <span>완료 {completed.length}</span>
-          </button>
+          {button({
+            type: "button",
+            variant: "ghost",
+            "aria-expanded": settings.showCompleted,
+            onClick: () => onShowCompleted(!settings.showCompleted),
+            className:
+              "h-auto w-full justify-start gap-2 rounded-none bg-transparent px-2 py-2 text-left text-sm font-normal whitespace-normal text-muted-foreground shadow-none hover:bg-transparent sm:h-auto",
+            children: (
+              <>
+                <ChevronRight className={`size-3.5 ${settings.showCompleted ? "rotate-90" : ""}`} />
+                <span>완료 {completed.length}</span>
+              </>
+            ),
+          })}
           {settings.showCompleted
             ? completed.map((todo) => (
                 <TodoRow
@@ -198,6 +206,7 @@ function TodoRow({
   readonly onDrop: () => void;
 }) {
   const preview = showDetails ? notePreview(todo.note) : null;
+  const button = useTaskButton();
   return (
     <div
       draggable={canReorder}
@@ -223,26 +232,33 @@ function TodoRow({
         label={`${todo.title} 완료`}
         onToggle={onToggle}
       />
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-pressed={selected}
-        className="flex min-w-0 flex-1 items-start gap-3 text-left"
-      >
-        <span className="min-w-0 flex-1">
-          <span
-            className={`block truncate text-sm ${todo.completed ? "text-muted-foreground line-through" : "text-foreground"}`}
-          >
-            {todo.title}
-          </span>
-          {preview ? (
-            <span className="mt-0.5 block truncate text-xs text-muted-foreground">{preview}</span>
-          ) : null}
-        </span>
-        {due ? (
-          <span className="shrink-0 pt-0.5 text-xs text-muted-foreground/80">{due}</span>
-        ) : null}
-      </button>
+      {button({
+        type: "button",
+        variant: "ghost",
+        onClick: onSelect,
+        "aria-pressed": selected,
+        className:
+          "h-auto min-w-0 flex-1 items-start justify-start gap-3 rounded-none border-0 bg-transparent p-0 text-left font-normal whitespace-normal shadow-none hover:!bg-transparent data-pressed:!bg-transparent active:scale-100 active:!bg-transparent sm:h-auto",
+        children: (
+          <>
+            <span className="min-w-0 flex-1">
+              <span
+                className={`block truncate text-sm ${todo.completed ? "text-muted-foreground line-through" : "text-foreground"}`}
+              >
+                {todo.title}
+              </span>
+              {preview ? (
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                  {preview}
+                </span>
+              ) : null}
+            </span>
+            {due ? (
+              <span className="shrink-0 pt-0.5 text-xs text-muted-foreground/80">{due}</span>
+            ) : null}
+          </>
+        ),
+      })}
       <span className="flex h-5 items-center">
         <AgentMark state={todo.agentState} />
       </span>

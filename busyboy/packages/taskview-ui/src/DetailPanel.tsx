@@ -7,7 +7,7 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { agentStatusLine, dueLabel, priorityLabel, projectColor } from "./labels.ts";
 import { MenuFrame } from "./Menus.tsx";
 import { PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
-import { useTaskButton, useTaskInput, useTaskTextarea } from "./ui.tsx";
+import { useTaskButton, useTaskCopy, useTaskInput, useTaskNotify, useTaskTextarea } from "./ui.tsx";
 
 const PRIORITIES: readonly TodoPriority[] = ["high", "medium", "low", "none"];
 
@@ -36,6 +36,8 @@ export function DetailPanel({
 }) {
   const project = projects.find((item) => item.id === todo.projectId) ?? null;
   const [handingOff, setHandingOff] = useState(false);
+  const notify = useTaskNotify();
+  const copy = useTaskCopy();
   return (
     <aside className="flex w-[380px] shrink-0 flex-col border-l border-border bg-background max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-full max-md:border-l-0">
       <div className="flex items-center justify-end gap-1 px-3 pt-3">
@@ -85,7 +87,9 @@ export function DetailPanel({
           pending={handingOff}
           onHandOff={() => {
             setHandingOff(true);
-            void onHandOff().finally(() => setHandingOff(false));
+            void onHandOff()
+              .catch(() => notify({ type: "error", title: copy.handOffFailed }))
+              .finally(() => setHandingOff(false));
           }}
           onOpenManagerThread={onOpenManagerThread}
           onRequestSpecChanges={onRequestSpecChanges}
@@ -106,6 +110,7 @@ function DetailMenu({
   readonly onToggle: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const button = useTaskButton();
   return (
     <MenuFrame
       label="더보기"
@@ -114,32 +119,42 @@ function DetailMenu({
       icon={<MoreHorizontal className="size-4" />}
     >
       {PRIORITIES.map((priority) => (
-        <button
-          key={priority}
-          type="button"
-          role="menuitemradio"
-          aria-checked={todo.priority === priority}
-          onClick={() => {
-            onUpdate({ priority });
-            setOpen(false);
-          }}
-          className={`flex w-full items-center justify-between gap-6 rounded-lg px-3 py-1.5 text-left ${todo.priority === priority ? "text-primary" : "hover:bg-accent"}`}
-        >
-          <span>{priorityLabel(priority)}</span>
-          {todo.priority === priority ? <Check className="size-4" /> : <span className="size-4" />}
-        </button>
+        <span key={priority}>
+          {button({
+            type: "button",
+            variant: "ghost",
+            role: "menuitemradio",
+            "aria-checked": todo.priority === priority,
+            onClick: () => {
+              onUpdate({ priority });
+              setOpen(false);
+            },
+            className: `h-auto w-full justify-between gap-6 rounded-lg px-3 py-1.5 text-left font-normal whitespace-normal shadow-none sm:h-auto ${todo.priority === priority ? "text-primary" : "hover:bg-accent"}`,
+            children: (
+              <>
+                <span>{priorityLabel(priority)}</span>
+                {todo.priority === priority ? (
+                  <Check className="size-4" />
+                ) : (
+                  <span className="size-4" />
+                )}
+              </>
+            ),
+          })}
+        </span>
       ))}
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => {
+      {button({
+        type: "button",
+        variant: "ghost",
+        role: "menuitem",
+        onClick: () => {
           onToggle();
           setOpen(false);
-        }}
-        className="mt-1 flex w-full rounded-lg border-t border-border px-3 py-2 text-left hover:bg-accent"
-      >
-        {todo.completed ? "완료 해제" : "완료로 표시"}
-      </button>
+        },
+        className:
+          "mt-1 h-auto w-full justify-start rounded-lg border-t border-border px-3 py-2 text-left font-normal whitespace-normal shadow-none hover:bg-accent sm:h-auto",
+        children: todo.completed ? "완료 해제" : "완료로 표시",
+      })}
     </MenuFrame>
   );
 }
@@ -154,22 +169,28 @@ function AgentSection({
   const handedOff = todo.managerThreadId !== null;
   const [open, setOpen] = useState(handedOff);
   const status = agentStatusLine(todo, projectName);
+  const button = useTaskButton();
   return (
     <section className="mx-4 mt-2 border-t border-border pt-3">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-2 text-left text-sm"
-      >
-        <ChevronRight className={`size-3.5 text-muted-foreground ${open ? "rotate-90" : ""}`} />
-        <span>에이전트</span>
-        {handedOff ? (
-          <span className="ml-auto text-xs text-muted-foreground">
-            {projectName ?? "받은 할 일"} 매니저
-          </span>
-        ) : null}
-      </button>
+      {button({
+        type: "button",
+        variant: "ghost",
+        "aria-expanded": open,
+        onClick: () => setOpen((value) => !value),
+        className:
+          "h-auto w-full justify-start gap-2 rounded-none bg-transparent px-0 text-left text-sm font-normal whitespace-normal shadow-none hover:bg-transparent sm:h-auto",
+        children: (
+          <>
+            <ChevronRight className={`size-3.5 text-muted-foreground ${open ? "rotate-90" : ""}`} />
+            <span>에이전트</span>
+            {handedOff ? (
+              <span className="ml-auto text-xs text-muted-foreground">
+                {projectName ?? "받은 할 일"} 매니저
+              </span>
+            ) : null}
+          </>
+        ),
+      })}
       {open && status ? <p className="mt-2 text-sm text-foreground/90">{status}</p> : null}
       {open && todo.spec ? (
         <div className="mt-2">
