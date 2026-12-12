@@ -15,6 +15,7 @@ import { createEnvironmentCommand } from "@t3tools/client-runtime/state/runtime"
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   CommandId,
+  DEFAULT_RUNTIME_MODE,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ORCHESTRATION_V2_WS_METHODS,
@@ -64,7 +65,7 @@ import * as DateTime from "effect/DateTime";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import ChatMarkdown from "../components/ChatMarkdown";
-import { ShellComposer } from "./ShellComposer";
+import { ShellComposer, takeShellComposerAttachments } from "./ShellComposer";
 import { toastManager } from "../components/ui/toast";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -87,6 +88,8 @@ import { registerCommands } from "../shortcuts/dispatcher";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useUpdateEnvironmentSettings } from "../hooks/useSettings";
 import { createLocalApi } from "../localApi";
+import { prepareTurnAttachments } from "../components/chat/chatViewSend";
+import { useComposerDraftStore } from "../composerDraftStore";
 import { newMessageId, newProjectId, randomUUID } from "../lib/utils";
 import { providerInstanceEntriesFor } from "../providerInstances";
 import { revealThreadTerminal } from "../lib/revealThreadTerminal";
@@ -618,7 +621,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     const model = decision.model;
     const runtimeMode =
       readEnvironment(project.environmentId)?.serverConfig?.settings.defaultRuntimeMode ??
-      "full-access";
+      DEFAULT_RUNTIME_MODE;
     const remembered = prefsRef.current.rememberedThread[key];
     const known =
       remembered !== undefined &&
@@ -819,39 +822,53 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   }, [surface.kind]);
 
   const askDirectorMessage = async (text: string) => {
-    const response = await busyboyRequest("/api/busyboy/director/ask", {
-      method: "POST",
-      json: { text },
-    }).catch(() => null);
-    if (!response) return { ok: false as const, message: shellCopy.requestFailed };
-    const body = response.body as {
-      handled?: boolean;
-      error?: string;
-      messages?: readonly DirectorLine[];
-      threadId?: string;
-      projectId?: string;
-    } | null;
-    if (!response.ok) {
-      return { ok: false as const, message: body?.error ?? shellCopy.requestFailed };
-    }
-    if (body?.handled) {
-      if (body.messages) setDirectorLog(body.messages);
-      if (body.projectId) {
-        toastManager.add({ type: "success", title: shellCopy.managerReady });
-      }
-      return { ok: true as const };
-    }
     const environmentId = directorShell
       ? EnvironmentId.make(directorShell.environmentId)
       : localEnvironmentId;
-    const threadId = directorShell?.threadId ?? body?.threadId;
+    const knownThreadId = directorShell?.threadId;
+    const prepared =
+      environmentId && knownThreadId
+        ? await shellTurnAttachments(environmentId, ThreadId.make(knownThreadId))
+        : { ok: true as const, attachments: [] };
+    if (!prepared.ok) return prepared;
+    let hintedThreadId: string | undefined;
+    if (prepared.attachments.length === 0) {
+      const response = await busyboyRequest("/api/busyboy/director/ask", {
+        method: "POST",
+        json: { text },
+      }).catch(() => null);
+      if (!response) return { ok: false as const, message: shellCopy.requestFailed };
+      const body = response.body as {
+        handled?: boolean;
+        error?: string;
+        messages?: readonly DirectorLine[];
+        threadId?: string;
+        projectId?: string;
+      } | null;
+      if (!response.ok) {
+        return { ok: false as const, message: body?.error ?? shellCopy.requestFailed };
+      }
+      if (body?.handled) {
+        if (body.messages) setDirectorLog(body.messages);
+        if (body.projectId) {
+          toastManager.add({ type: "success", title: shellCopy.managerReady });
+        }
+        return { ok: true as const };
+      }
+      hintedThreadId = body?.threadId;
+    }
+    const threadId = knownThreadId ?? hintedThreadId;
     if (!environmentId || !threadId) {
       return { ok: false as const, message: shellCopy.noDirector };
     }
     const projectId = directorShell ? ProjectId.make(directorShell.projectId) : null;
-    const model = projectId ? resolveModel(environmentId, projectId, null) : null;
+    const directorThread = threads.find((thread) => thread.id === threadId);
+    const model =
+      directorThread?.modelSelection ??
+      (projectId ? resolveModel(environmentId, projectId, null) : null);
     const runtimeMode =
-      readEnvironment(environmentId)?.serverConfig?.settings.defaultRuntimeMode ?? "full-access";
+      readEnvironment(environmentId)?.serverConfig?.settings.defaultRuntimeMode ??
+      DEFAULT_RUNTIME_MODE;
     const result = await commands.current.startTurn({
       environmentId,
       input: {
@@ -860,7 +877,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           messageId: newMessageId(),
           role: "user",
           text,
-          attachments: [],
+          attachments: prepared.attachments,
         },
         runtimeMode,
         interactionMode: "default",
@@ -954,8 +971,15 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     sendMessage: async (text) => {
       if (surface.kind === "director") return askDirectorMessage(text);
       if (!active || !manager) return { ok: false, message: shellCopy.noManager };
-      const model = resolveModel(active.environmentId, active.id, null);
-      const runtimeMode = settings.defaultRuntimeMode ?? "full-access";
+      const prepared = await shellTurnAttachments(
+        active.environmentId,
+        ThreadId.make(manager.threadId),
+      );
+      if (!prepared.ok) return prepared;
+      const managerShell = threads.find((thread) => thread.id === manager.threadId);
+      const model =
+        managerShell?.modelSelection ?? resolveModel(active.environmentId, active.id, null);
+      const runtimeMode = settings.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE;
       const result = await commands.current.startTurn({
         environmentId: active.environmentId,
         input: {
@@ -964,7 +988,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
             messageId: newMessageId(),
             role: "user",
             text,
-            attachments: [],
+            attachments: prepared.attachments,
           },
           runtimeMode,
           interactionMode: "default",
@@ -983,7 +1007,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         toastManager.add({ type: "success", title: shellCopy.todoAdded });
         return null;
       } catch (error) {
-        const message = error instanceof Error ? error.message : shellCopy.todoFailed;
+        const message = thrownErrorMessage(error) ?? shellCopy.todoFailed;
         toastManager.add({ type: "error", title: message });
         return message;
       }
@@ -1417,6 +1441,25 @@ function omitKey(
   const next = { ...current };
   delete next[key];
   return next;
+}
+
+async function shellTurnAttachments(environmentId: EnvironmentId, threadId: ThreadId) {
+  const draftTarget = scopeThreadRef(environmentId, threadId);
+  const fromComposer = takeShellComposerAttachments();
+  const draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
+  const staged = fromComposer ?? [...(draft?.images ?? []), ...(draft?.files ?? [])];
+  if (staged.length === 0) return { ok: true as const, attachments: [] };
+  try {
+    const attachments = await prepareTurnAttachments({
+      environmentId,
+      attachments: staged,
+      usesAttachmentUploads: readEnvironment(environmentId)?.serverConfig != null,
+      draftTarget,
+    });
+    return { ok: true as const, attachments };
+  } catch (error) {
+    return { ok: false as const, message: thrownErrorMessage(error) ?? shellCopy.requestFailed };
+  }
 }
 
 function failureText(result: { readonly _tag: string }): string {

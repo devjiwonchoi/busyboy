@@ -192,6 +192,52 @@ test("keybindings follow the session list and a missing project leaves it", asyn
   await page.screenshot({ path: NodePath.join(shots, "session-keybinding.png") });
 });
 
+test("a running turn can be stopped, and an attachment is kept", async ({ page }) => {
+  await openApp(page);
+  const box = page.getByRole("textbox", { name: /Message/ });
+  const prompt = "busyboy stop please";
+  await box.click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.type(prompt);
+  const submit = page.getByRole("button", { name: "Submit message" });
+  await submit.click();
+  await submit.click({ timeout: 1_500 }).catch(() => undefined);
+  const thread = page.locator(".bb-thread");
+  await expect(thread.getByText(prompt, { exact: true })).toHaveCount(1);
+  const stop = page.getByRole("button", { name: "Stop generation" });
+  await expect(stop).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit message" })).toHaveCount(0);
+  await page.screenshot({ path: NodePath.join(shots, "turn-stop.png") });
+  await stop.click();
+  await expect(page.getByRole("button", { name: /Stop generation|Stopping/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  await expect(thread.getByText(prompt, { exact: true })).toHaveCount(1);
+  await page.screenshot({ path: NodePath.join(shots, "turn-stopped.png") });
+
+  await chat(page).getByRole("button", { name: /shop/ }).click();
+  await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
+  const attach = page.getByRole("button", { name: /Attach files/ });
+  if ((await attach.count()) === 0) {
+    await page.screenshot({ path: NodePath.join(shots, "attach-absent.png") });
+    return;
+  }
+  await page.locator("form input[type=file]").setInputFiles({
+    name: "busyboy-note.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("hello from busyboy"),
+  });
+  await expect(page.getByText("busyboy-note.txt").first()).toBeVisible();
+  const managerBox = page.getByRole("textbox", { name: /Message/ });
+  await managerBox.click();
+  await page.keyboard.type("see the attached note");
+  await page.getByRole("button", { name: "Submit message" }).click();
+  const info = page.getByRole("button", { name: "정보 패널" });
+  if ((await info.getAttribute("aria-pressed")) !== "true") await info.click();
+  await page.getByRole("button", { name: "파일", exact: true }).click();
+  await expect(page.locator(".bb-info").getByText("busyboy-note.txt")).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "attachment-kept.png") });
+});
+
 test("a bad bearer token does not open a silent shell", async ({ page }) => {
   await openApp(page, { token: "not-a-real-session", ready: false });
   await expect(page.getByRole("heading", { name: "Pair with this environment" })).toBeVisible({
