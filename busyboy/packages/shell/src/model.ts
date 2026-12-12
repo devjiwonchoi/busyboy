@@ -116,6 +116,7 @@ export const shellCopy = {
   pinned: "고정했어요.",
   unpinned: "고정을 해제했어요.",
   requestFailed: "요청이 실패했어요.",
+  interruptFailed: "작업을 멈추지 못했어요.",
   missingProject: "그 프로젝트를 찾지 못했어요.",
   missingWork: "그 작업을 찾지 못했어요.",
   undo: "되돌리기",

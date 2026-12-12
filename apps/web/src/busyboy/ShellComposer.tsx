@@ -1,12 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { sanitizeThreadErrorMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { sanitizeThreadErrorMessage } from "@t3tools/client-runtime/errors";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
   DEFAULT_RUNTIME_MODE,
@@ -21,10 +18,10 @@ import {
   pickManager,
   parseShellPath,
   projectThreads,
+  shellCopy,
   useShellHost,
 } from "@busyboy/shell";
-import { msg } from "gt-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { resolveThreadErrorBanner } from "../components/ChatView.logic";
 import {
@@ -37,11 +34,9 @@ import {
   openExpandedImagePreview,
 } from "../components/chat/ExpandedImageDialog";
 import {
-  dismissThreadErrorBannerForSession,
   getThreadErrorBannerKey,
   isThreadErrorBannerDismissedForSession,
   shouldShowThreadErrorBanner,
-  ThreadErrorBanner,
 } from "../components/chat/ThreadErrorBanner";
 import { ComposerPendingApprovalActions } from "../components/chat/ComposerPendingApprovalActions";
 import { ComposerSurface } from "../components/chat/ComposerSurface";
@@ -49,7 +44,6 @@ import type { ComposerPromptHistory } from "../components/chat/composerPromptHis
 import { useLocalDispatchState } from "../components/chat/useLocalDispatchState";
 import { usePendingThreadRequests } from "../components/chat/usePendingThreadRequests";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
-import { m } from "../i18n/messages";
 import { releaseDraftAttachments } from "../lib/attachmentUploadQueue";
 import { toastManager } from "../components/ui/toast";
 import { useSystemComposerBanners } from "../components/chat/useSystemComposerBanners";
@@ -159,7 +153,6 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
     readonly threadId: ThreadId;
     readonly message: string | null;
   } | null>(null);
-  const [bannerDismissTick, setBannerDismissTick] = useState(0);
   const setThreadError = (targetThreadId: ThreadId | null, error: string | null) => {
     if (!targetThreadId) return;
     setLocalThreadError({
@@ -193,6 +186,18 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
   )
     ? resolvedThreadError.threadError
     : null;
+  const toldError = useRef<string | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A server error that would have been the thread banner becomes a toast.
+  useEffect(() => {
+    if (visibleThreadError === null) {
+      toldError.current = null;
+      return;
+    }
+    if (visibleThreadError === toldError.current) return;
+    toldError.current = visibleThreadError;
+    toastManager.add({ type: "error", title: shellCopy.requestFailed });
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- The toast copy is a module constant. The error string is the only input.
+  }, [visibleThreadError]);
   const pending = usePendingThreadRequests({
     environmentId,
     activeThreadId: threadId,
@@ -236,15 +241,6 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
   if (!threadRef || !threadId) return null;
 
   const runtimeMode: RuntimeMode = settings.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE;
-  const showRuntimeError =
-    visibleThreadError !== null &&
-    localServerError === null &&
-    visibleThreadError === runtime?.lastError;
-  const dismissThreadError = () => {
-    setThreadError(threadId, null);
-    dismissThreadErrorBannerForSession(threadErrorBannerKey);
-    setBannerDismissTick((tick) => tick + 1);
-  };
   const onInterrupt = () => {
     const thread = activeThread;
     if (!thread) return;
@@ -254,11 +250,7 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
       input: { threadId: thread.id },
     }).then((result) => {
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        setThreadError(
-          thread.id,
-          thrownErrorMessage(error, m) ?? m(msg("Failed to interrupt the current turn.")),
-        );
+        toastManager.add({ type: "error", title: shellCopy.interruptFailed });
       }
     });
   };
@@ -286,17 +278,15 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
       .then(
         (result) => {
           if (!result.ok) {
-            toastManager.add({ type: "error", title: result.message });
+            toastManager.add({ type: "error", title: shellCopy.requestFailed });
             return;
           }
           promptRef.current = "";
           useComposerDraftStore.getState().clearComposerContent(target);
           if (supportsAttachmentUploads && snapshot.length > 0) releaseDraftAttachments(snapshot);
         },
-        (error: unknown) => {
-          const message = thrownErrorMessage(error, m) ?? m(msg("Failed to send message."));
-          setThreadError(threadId, message);
-          toastManager.add({ type: "error", title: message });
+        () => {
+          toastManager.add({ type: "error", title: shellCopy.requestFailed });
         },
       );
   };
@@ -304,13 +294,6 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
   return (
     <div className="chat-composer-lane pb-2">
       <div className="relative z-10 mx-auto w-full max-w-(--chat-content-max-width)">
-        <ThreadErrorBanner
-          key={bannerDismissTick}
-          error={visibleThreadError}
-          errorClass={showRuntimeError ? (runtime?.lastErrorClass ?? null) : null}
-          errorCode={showRuntimeError ? (runtime?.lastErrorCode ?? null) : null}
-          onDismiss={dismissThreadError}
-        />
         <ExpandedImageDialogHost threadKey={scopedThreadKey(threadRef)} />
         <ComposerSurface.Shell>
           {pending.activePendingApproval ? (

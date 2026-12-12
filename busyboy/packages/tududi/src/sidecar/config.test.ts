@@ -24,7 +24,7 @@ describe("tududi sidecar config", () => {
         BUSYBOY_TUDUDI_DATABASE_URL: "postgres://localhost:5432/other",
       },
       {
-        dir: "/Users/jiwon/code/tududi",
+        dir: "/repo/dev/code/tududi",
         port: 3002,
         host: "127.0.0.1",
         databaseUrl: "postgres://localhost:5432/tududi_dev",
@@ -44,24 +44,24 @@ describe("tududi sidecar config", () => {
     expect(
       resolveTududiHome({
         envHome: undefined,
-        worktreeRoot: "/Users/jiwon/code/busyboy/.worktrees/tududi",
-        homeDirectory: "/Users/jiwon",
+        worktreeRoot: "/repo/dev/code/busyboy/.worktrees/tududi",
+        homeDirectory: "/repo/dev",
       }),
-    ).toBe("/Users/jiwon/code/busyboy/.worktrees/tududi/.t3");
+    ).toBe("/repo/dev/code/busyboy/.worktrees/tududi/.t3");
     expect(
       resolveTududiHome({
         envHome: " /tmp/explicit/.t3 ",
         worktreeRoot: "/work",
-        homeDirectory: "/Users/jiwon",
+        homeDirectory: "/repo/dev",
       }),
     ).toBe("/tmp/explicit/.t3");
     expect(
       resolveTududiHome({
         envHome: undefined,
         worktreeRoot: undefined,
-        homeDirectory: "/Users/jiwon",
+        homeDirectory: "/repo/dev",
       }),
-    ).toBe("/Users/jiwon/.t3");
+    ).toBe("/repo/dev/.t3");
   });
 
   it("recognizes a linked worktree gitdir", () => {
@@ -70,14 +70,14 @@ describe("tududi sidecar config", () => {
   });
 
   it("finds ~/code/tududi and a sibling checkout", () => {
-    expect(tududiCheckoutCandidates("/Users/jiwon", "/Users/jiwon/code/busyboy")).toContain(
-      "/Users/jiwon/code/tududi",
+    expect(tududiCheckoutCandidates("/repo/dev", "/repo/dev/code/busyboy")).toContain(
+      "/repo/dev/code/tududi",
     );
     const found = firstTududiCheckout(
-      ["/missing/tududi", "/Users/jiwon/code/tududi"],
-      (path) => path === "/Users/jiwon/code/tududi/backend/cmd/start.sh",
+      ["/missing/tududi", "/repo/dev/code/tududi"],
+      (path) => path === "/repo/dev/code/tududi/backend/cmd/start.sh",
     );
-    expect(found).toBe("/Users/jiwon/code/tududi");
+    expect(found).toBe("/repo/dev/code/tududi");
     expect(firstTududiCheckout(["/missing"], () => false)).toBeNull();
   });
 
@@ -95,7 +95,7 @@ describe("tududi sidecar config", () => {
   });
 
   it("turns off when asked, even if a directory is set", () => {
-    const file = { dir: "/Users/jiwon/code/tududi", enabled: true };
+    const file = { dir: "/repo/dev/code/tududi", enabled: true };
     expect(resolveTududiConfig({ BUSYBOY_TUDUDI_ENABLED: "0" }, file).enabled).toBe(false);
     expect(resolveTududiConfig({}, { ...file, enabled: false }).enabled).toBe(false);
     expect(resolveTududiConfig({ BUSYBOY_TUDUDI_ENABLED: "yes" }, file).enabled).toBe(true);

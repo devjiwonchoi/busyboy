@@ -47,6 +47,8 @@ jobs:
       - run: vp lint --report-unused-disable-directives
       - run: vp fmt --check
       - run: vp run knip:check
+      - run: node busyboy/scripts/check-upstream-hooks.mjs
+      - run: node busyboy/scripts/check-hygiene.mjs
 
   e2e-busyboy:
     name: Busyboy e2e
@@ -159,116 +161,6 @@ jobs:
           for crate in resource-monitor kde-snap-shot hyprland-snap-shot; do
             cargo test --locked --manifest-path "native/$crate/Cargo.toml"
           done
-
-  # tududi's own backend tests. The frontend is not bundled, so its jest suite stays out.
-  tududi:
-    name: tududi backend tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: tududi
-          POSTGRES_PASSWORD: tududi
-          POSTGRES_DB: tududi_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U tududi"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgres://tududi:tududi@localhost:5432/tududi_test
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          repository: chrisvel/tududi
-          # v2.1.6, the API version busyboy's TududiApi is written against.
-          ref: 9d48f26ca34f5b6905473f79670dbc6d6e01288b
-          path: tududi
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: "22"
-      - run: npm ci --no-audit --no-fund
-        working-directory: tududi
-      - run: |
-          node scripts/db-prepare.js
-          npx sequelize-cli db:migrate --config config/database.js
-          node scripts/db-prepare.js
-        working-directory: tududi/backend
-        env:
-          NODE_ENV: production
-      - run: npm run backend:test
-        working-directory: tududi
-
-  # busyboy's tududi client and provisioning against a real tududi on Postgres, not the e2e mock.
-  tududi-integration:
-    name: Busyboy against real tududi
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: tududi
-          POSTGRES_PASSWORD: tududi
-          POSTGRES_DB: tududi_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U tududi"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      BUSYBOY_TUDUDI_REAL_URL: http://127.0.0.1:3002
-      BUSYBOY_TUDUDI_REAL_DIR: ${{ github.workspace }}/tududi
-      BUSYBOY_TUDUDI_REAL_DATABASE_URL: postgres://tududi:tududi@localhost:5432/tududi_test
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          sparse-checkout: |
-            /*
-            !/.repos/
-            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
-          sparse-checkout-cone-mode: false
-      - uses: ./.github/actions/setup-ci-deps
-        with:
-          save-pnpm-store: "false"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          repository: chrisvel/tududi
-          # v2.1.6, the API version busyboy's TududiApi is written against.
-          ref: 9d48f26ca34f5b6905473f79670dbc6d6e01288b
-          path: tududi
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: "22"
-      - run: npm ci --no-audit --no-fund
-        working-directory: tududi
-      - name: Start tududi
-        working-directory: tududi/backend
-        env:
-          DATABASE_URL: postgres://tududi:tududi@localhost:5432/tududi_test
-          NODE_ENV: production
-          HOST: 127.0.0.1
-          PORT: "3002"
-          BASE_URL: http://127.0.0.1:3002
-          FRONTEND_URL: http://127.0.0.1:3002
-          BACKEND_URL: http://127.0.0.1:3002
-          TUDUDI_ALLOWED_ORIGINS: http://127.0.0.1:3002
-          COOKIE_SECURE: "false"
-        run: |
-          export TUDUDI_SESSION_SECRET=$(openssl rand -hex 32)
-          nohup sh cmd/start.sh > "$RUNNER_TEMP/tududi.log" 2>&1 &
-          for _ in $(seq 60); do curl -fs http://127.0.0.1:3002/api/health && exit 0; sleep 2; done
-          cat "$RUNNER_TEMP/tududi.log"
-          exit 1
-      - run: vp run --filter @busyboy/tududi test
-      - if: failure()
-        run: cat "$RUNNER_TEMP/tududi.log"
 
   tududi-backend:
     name: Tududi backend

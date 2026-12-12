@@ -43,7 +43,9 @@ export function TaskView({
 
   const changeSettings = (patch: Partial<ListViewSettings>) => {
     if (!snapshot.listReady) return;
-    void store.saveSettings({ ...snapshot.settings, ...patch });
+    void store.saveSettings({ ...snapshot.settings, ...patch }).catch(() => {
+      notify({ type: "error", title: copy.todoUpdateFailed });
+    });
   };
   const selectList = (list: ListRef) => {
     setSelectedId(null);

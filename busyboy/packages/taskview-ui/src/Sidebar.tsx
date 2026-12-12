@@ -3,6 +3,7 @@ import type { ListRef, Todo, TodoProject } from "@busyboy/taskview";
 
 import { listLabel, projectColor } from "./labels.ts";
 import { ProjectSwatch } from "./marks.tsx";
+import { useTaskButton } from "./ui.tsx";
 
 const SMART_LISTS: readonly ListRef[] = [
   { kind: "smart", id: "all" },
@@ -72,25 +73,28 @@ function ListRow({
   readonly color?: string;
   readonly onSelect: () => void;
 }) {
-  return (
-    <button
-      type="button"
-      aria-current={active ? "page" : undefined}
-      onClick={onSelect}
-      className={`flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2.5 text-left text-sm max-md:w-auto ${active ? "bg-accent text-foreground" : "text-foreground/85 hover:bg-accent/70"}`}
-    >
-      {color ? <ProjectSwatch color={color} /> : null}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="flex items-center gap-2">
-        {attention ? (
-          <span aria-label="확인 필요" className="size-1.5 rounded-full bg-yellow-400" />
-        ) : null}
-        {count !== undefined ? (
-          <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
-        ) : null}
-      </span>
-    </button>
-  );
+  const button = useTaskButton();
+  return button({
+    type: "button",
+    variant: "ghost",
+    "aria-current": active ? "page" : undefined,
+    onClick: onSelect,
+    className: `h-8 w-full shrink-0 justify-start gap-2 rounded-md px-2.5 text-left text-sm font-normal max-md:w-auto sm:h-8 ${active ? "bg-accent text-foreground" : "text-foreground/85 hover:bg-accent/70"}`,
+    children: (
+      <>
+        {color ? <ProjectSwatch color={color} /> : null}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="flex items-center gap-2">
+          {attention ? (
+            <span aria-label="확인 필요" className="size-1.5 rounded-full bg-yellow-400" />
+          ) : null}
+          {count !== undefined ? (
+            <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+          ) : null}
+        </span>
+      </>
+    ),
+  });
 }
 
 function sameList(left: ListRef, right: ListRef): boolean {
