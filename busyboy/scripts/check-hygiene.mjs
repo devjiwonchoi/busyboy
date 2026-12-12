@@ -22,7 +22,10 @@ const SECRET_ARG = /\b(?:password|webhookSecret)\b|\btt_/;
 function walk(dir, out) {
   if (!NodeFS.existsSync(dir)) return;
   for (const entry of NodeFS.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name === "output") continue;
+    // `.vendor` is the gitignored tududi checkout, not busyboy source.
+    if (entry.name === "node_modules" || entry.name === "output" || entry.name === ".vendor") {
+      continue;
+    }
     const full = NodePath.join(dir, entry.name);
     if (entry.isDirectory()) {
       walk(full, out);

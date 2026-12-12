@@ -491,6 +491,39 @@ export default defineConfig({
         },
       },
       {
+        // The shell and task view render in the browser. Node builtins are externalized there.
+        files: [
+          "apps/web/src/busyboy/**",
+          "busyboy/packages/director/**",
+          "busyboy/packages/shell/**",
+          "busyboy/packages/taskview-handoff/src/**",
+          "busyboy/packages/taskview-ui/**",
+          "busyboy/packages/taskview/src/**",
+        ],
+        excludeFiles: [
+          "busyboy/packages/taskview-handoff/src/config.ts",
+          "busyboy/packages/taskview-handoff/src/links.ts",
+          "busyboy/packages/taskview/src/server/**",
+          "**/*.{test,spec}.{ts,tsx}",
+        ],
+        rules: {
+          "eslint/no-restricted-imports": [
+            "error",
+            {
+              paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS],
+              patterns: [
+                ...RESTRICTED_UI_VARIANT_PATTERNS,
+                {
+                  group: ["node:*", "node:*/*"],
+                  message:
+                    "This file runs in the browser, where Vite externalizes Node builtins. Use a browser-safe module such as @noble/hashes.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
         files: ["apps/web/src/components/pullRequest/pullRequestIcons.tsx"],
         rules: { "eslint/no-restricted-imports": ["error", { paths: RESTRICTED_IMPORT_PATHS }] },
       },
