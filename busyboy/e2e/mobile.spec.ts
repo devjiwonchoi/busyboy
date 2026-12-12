@@ -50,3 +50,48 @@ test("a phone can hire, open a manager, add a todo, and see a send failure", asy
   await expect(box).toContainText("keep this draft");
   await page.screenshot({ path: NodePath.join(shots, "mobile-send-failure.png") });
 });
+
+test("a phone can stop a turn and keep an attachment", async ({ page }) => {
+  await openApp(page);
+  const prompt = "busyboy stop on phone";
+  const box = page.getByRole("textbox", { name: /Message/ });
+  const expand = page.getByRole("button", { name: "Expand composer" });
+  if (await expand.isVisible().catch(() => false)) await expand.click();
+  await box.click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.type(prompt);
+  const submit = page.getByRole("button", { name: "Submit message" });
+  await submit.click();
+  await submit.click({ timeout: 1_500 }).catch(() => undefined);
+  const thread = page.locator(".bb-thread");
+  await expect(thread.getByText(prompt, { exact: true })).toHaveCount(1);
+  const stop = page.getByRole("button", { name: "Stop generation" });
+  await expect(stop).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit message" })).toHaveCount(0);
+  await page.screenshot({ path: NodePath.join(shots, "mobile-turn-stop.png") });
+  await stop.click();
+  await expect(page.getByRole("button", { name: /Stop generation|Stopping/ })).toHaveCount(0);
+  await expect(thread.getByText(prompt, { exact: true })).toHaveCount(1);
+
+  await page.getByRole("button", { name: "세션" }).click();
+  await chat(page).getByRole("button", { name: /shop/ }).click();
+  await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
+  const expandAgain = page.getByRole("button", { name: "Expand composer" });
+  if (await expandAgain.isVisible().catch(() => false)) await expandAgain.click();
+  await expect(page.getByRole("button", { name: /Attach files/ })).toBeVisible();
+  await page.locator("form input[type=file]").setInputFiles({
+    name: "busyboy-phone.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("hello from the phone"),
+  });
+  await expect(page.getByText("busyboy-phone.txt").first()).toBeVisible();
+  const managerBox = page.getByRole("textbox", { name: /Message/ });
+  await managerBox.click();
+  await page.keyboard.type("see the phone note");
+  await page.getByRole("button", { name: "Submit message" }).click();
+  const info = page.getByRole("button", { name: "정보 패널" });
+  if ((await info.getAttribute("aria-pressed")) !== "true") await info.click();
+  await page.getByRole("button", { name: "파일", exact: true }).click();
+  await expect(page.locator(".bb-info").getByText("busyboy-phone.txt")).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "mobile-attachment-kept.png") });
+});

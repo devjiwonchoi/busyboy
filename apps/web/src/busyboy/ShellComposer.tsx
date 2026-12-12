@@ -1,7 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { sanitizeThreadErrorMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
-import { EnvironmentId, ProjectId, ThreadId, type RuntimeMode } from "@t3tools/contracts";
+import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import {
+  AuthOrchestrationOperateScope,
+  DEFAULT_RUNTIME_MODE,
+  EnvironmentId,
+  ProjectId,
+  ThreadId,
+  type RuntimeMode,
+} from "@t3tools/contracts";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
 import {
   pickDirector,
   pickManager,
@@ -9,18 +23,34 @@ import {
   projectThreads,
   useShellHost,
 } from "@busyboy/shell";
-import { useRef } from "react";
+import { msg } from "gt-react";
+import { useRef, useState } from "react";
 
+import { resolveThreadErrorBanner } from "../components/ChatView.logic";
 import {
   ChatComposer,
   type ChatComposerHandle,
   type ChatComposerProps,
 } from "../components/chat/ChatComposer";
+import {
+  ExpandedImageDialogHost,
+  openExpandedImagePreview,
+} from "../components/chat/ExpandedImageDialog";
+import {
+  dismissThreadErrorBannerForSession,
+  getThreadErrorBannerKey,
+  isThreadErrorBannerDismissedForSession,
+  shouldShowThreadErrorBanner,
+  ThreadErrorBanner,
+} from "../components/chat/ThreadErrorBanner";
 import { ComposerPendingApprovalActions } from "../components/chat/ComposerPendingApprovalActions";
 import { ComposerSurface } from "../components/chat/ComposerSurface";
 import type { ComposerPromptHistory } from "../components/chat/composerPromptHistory";
+import { useLocalDispatchState } from "../components/chat/useLocalDispatchState";
 import { usePendingThreadRequests } from "../components/chat/usePendingThreadRequests";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { m } from "../i18n/messages";
+import { releaseDraftAttachments } from "../lib/attachmentUploadQueue";
 import { toastManager } from "../components/ui/toast";
 import { useSystemComposerBanners } from "../components/chat/useSystemComposerBanners";
 import { useEnvironmentSettings } from "../hooks/useSettings";
@@ -28,12 +58,33 @@ import { useEnvironment } from "../state/environments";
 import { useNavigate } from "@tanstack/react-router";
 import { useTheme } from "../hooks/useTheme";
 import type { ShortcutMatchContext } from "../keybindings";
+import { deriveCanInterruptRunningThread, derivePhase } from "../session-logic";
 import { useQuietThreadProjection, useThreadShells } from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
+import { readEnvironmentScope } from "../state/session";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { threadEnvironment } from "../state/threads";
+import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import type { SessionPhase } from "../types";
 
 const EMPTY_HISTORY: ComposerPromptHistory = { entries: [], earlier: null };
+
+type StagedComposerAttachment =
+  | ChatComposerProps["composerImagesRef"]["current"][number]
+  | ChatComposerProps["composerFilesRef"]["current"][number];
+
+let stagedComposerAttachments: ReadonlyArray<StagedComposerAttachment> | null = null;
+
+function stageShellComposerAttachments(attachments: ReadonlyArray<StagedComposerAttachment>): void {
+  stagedComposerAttachments = attachments;
+}
+
+export function takeShellComposerAttachments(): ReadonlyArray<StagedComposerAttachment> | null {
+  const attachments = stagedComposerAttachments;
+  stagedComposerAttachments = null;
+  return attachments;
+}
 const SHORTCUT_CONTEXT: ShortcutMatchContext = {
   terminalFocus: false,
   terminalOpen: false,
@@ -104,6 +155,44 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
   >([]);
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const serverProjection = useQuietThreadProjection(threadRef)?.projection ?? null;
+  const [localThreadError, setLocalThreadError] = useState<{
+    readonly threadId: ThreadId;
+    readonly message: string | null;
+  } | null>(null);
+  const [bannerDismissTick, setBannerDismissTick] = useState(0);
+  const setThreadError = (targetThreadId: ThreadId | null, error: string | null) => {
+    if (!targetThreadId) return;
+    setLocalThreadError({
+      threadId: targetThreadId,
+      message: sanitizeThreadErrorMessage(error),
+    });
+  };
+  const localServerError =
+    threadId !== null && localThreadError?.threadId === threadId ? localThreadError.message : null;
+  const runtime = activeThread?.runtime ?? null;
+  const resolvedThreadError = resolveThreadErrorBanner({
+    isServerThread: true,
+    localServerError,
+    localDraftError: null,
+    runtimeError: runtime?.lastError ?? null,
+    runtimeErrorSource: runtime?.lastErrorSource ?? null,
+  });
+  const threadKey = threadRef ? scopedThreadKey(threadRef) : "busyboy";
+  const threadErrorBannerKey =
+    resolvedThreadError.sessionDismissal === null
+      ? null
+      : getThreadErrorBannerKey(
+          threadKey,
+          resolvedThreadError.sessionDismissal.error,
+          resolvedThreadError.sessionDismissal.source,
+        );
+  const visibleThreadError = shouldShowThreadErrorBanner(
+    threadKey,
+    resolvedThreadError.threadError,
+    isThreadErrorBannerDismissedForSession(threadErrorBannerKey),
+  )
+    ? resolvedThreadError.threadError
+    : null;
   const pending = usePendingThreadRequests({
     environmentId,
     activeThreadId: threadId,
@@ -113,36 +202,116 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
     setComposerDraftPrompt,
     promptRef,
     composerRef,
-    setThreadError: (_id, error) => {
-      if (error) toastManager.add({ type: "error", title: error });
-    },
+    setThreadError,
   });
+  const phase: SessionPhase = runtime ? derivePhase(runtime) : "ready";
+  const { beginLocalDispatch, resetLocalDispatch, isSendBusy } = useLocalDispatchState({
+    environmentId,
+    threadKey,
+    activeThread,
+    activeLatestRun: activeThread?.latestRun ?? null,
+    latestUserMessageId:
+      serverProjection?.messages.findLast((message) => message.role === "user")?.id ?? null,
+    phase,
+    activePendingApproval: pending.activePendingApproval?.requestId ?? null,
+    activePendingUserInput: pending.pendingUserInputs[0]?.requestId ?? null,
+    threadError: localServerError,
+  });
+  const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
+    reportFailure: false,
+  });
+  const sendInFlightRef = useRef(false);
+  const attachmentEnvironmentConfig = environment?.serverConfig ?? null;
+  const attachmentUploadsCapabilityKnown = attachmentEnvironmentConfig !== null;
+  const supportsAttachmentUploads = attachmentEnvironmentConfig !== null;
+  const advertisedFileAttachmentBytes =
+    attachmentEnvironmentConfig?.environment.capabilities.fileAttachments?.maxUploadBytes ?? null;
+  const maxFileAttachmentBytes =
+    advertisedFileAttachmentBytes === null
+      ? null
+      : clampFileAttachmentUploadBytes(advertisedFileAttachmentBytes);
+  const canInterrupt =
+    activeThread !== undefined && deriveCanInterruptRunningThread(true, activeThread.runtime);
 
   if (!threadRef || !threadId) return null;
 
-  const runtimeMode: RuntimeMode = settings.defaultRuntimeMode ?? "full-access";
+  const runtimeMode: RuntimeMode = settings.defaultRuntimeMode ?? DEFAULT_RUNTIME_MODE;
+  const showRuntimeError =
+    visibleThreadError !== null &&
+    localServerError === null &&
+    visibleThreadError === runtime?.lastError;
+  const dismissThreadError = () => {
+    setThreadError(threadId, null);
+    dismissThreadErrorBannerForSession(threadErrorBannerKey);
+    setBannerDismissTick((tick) => tick + 1);
+  };
+  const onInterrupt = () => {
+    const thread = activeThread;
+    if (!thread) return;
+    if (!readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)) return;
+    void interruptTurn({
+      environmentId: thread.environmentId,
+      input: { threadId: thread.id },
+    }).then((result) => {
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        setThreadError(
+          thread.id,
+          thrownErrorMessage(error, m) ?? m(msg("Failed to interrupt the current turn.")),
+        );
+      }
+    });
+  };
   const gitCwd = shellThread?.worktreePath ?? project?.workspaceRoot ?? null;
   const providerStatuses = resolveProvidersForCwd(
     providersByEnvironment.get(environmentId) ?? [],
     gitCwd,
   );
   const onSend: ChatComposerProps["onSend"] = () => {
+    if (sendInFlightRef.current || isSendBusy) return;
     const text = promptRef.current.trim();
-    if (text.length === 0) return;
+    const snapshot = [...composerImagesRef.current, ...composerFilesRef.current];
+    if (text.length === 0 && snapshot.length === 0) return;
+    const outgoing = text.length > 0 ? text : ATTACHMENT_ONLY_BOOTSTRAP_PROMPT;
     const target = threadRef;
-    void host.sendMessage(text).then((result) => {
-      if (!result.ok) {
-        toastManager.add({ type: "error", title: result.message });
-        return;
-      }
-      promptRef.current = "";
-      useComposerDraftStore.getState().clearComposerContent(target);
-    });
+    sendInFlightRef.current = true;
+    beginLocalDispatch();
+    stageShellComposerAttachments(snapshot);
+    void host
+      .sendMessage(outgoing)
+      .finally(() => {
+        sendInFlightRef.current = false;
+        resetLocalDispatch();
+      })
+      .then(
+        (result) => {
+          if (!result.ok) {
+            toastManager.add({ type: "error", title: result.message });
+            return;
+          }
+          promptRef.current = "";
+          useComposerDraftStore.getState().clearComposerContent(target);
+          if (supportsAttachmentUploads && snapshot.length > 0) releaseDraftAttachments(snapshot);
+        },
+        (error: unknown) => {
+          const message = thrownErrorMessage(error, m) ?? m(msg("Failed to send message."));
+          setThreadError(threadId, message);
+          toastManager.add({ type: "error", title: message });
+        },
+      );
   };
 
   return (
     <div className="chat-composer-lane pb-2">
       <div className="relative z-10 mx-auto w-full max-w-(--chat-content-max-width)">
+        <ThreadErrorBanner
+          key={bannerDismissTick}
+          error={visibleThreadError}
+          errorClass={showRuntimeError ? (runtime?.lastErrorClass ?? null) : null}
+          errorCode={showRuntimeError ? (runtime?.lastErrorCode ?? null) : null}
+          onDismiss={dismissThreadError}
+        />
+        <ExpandedImageDialogHost threadKey={scopedThreadKey(threadRef)} />
         <ComposerSurface.Shell>
           {pending.activePendingApproval ? (
             <div className="flex justify-end px-3 pt-2">
@@ -162,10 +331,10 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
               composerDraftTarget={threadRef}
               environmentId={environmentId}
               canOperateThread
-              attachmentUploadsCapabilityKnown
-              supportsAttachmentUploads
+              attachmentUploadsCapabilityKnown={attachmentUploadsCapabilityKnown}
+              supportsAttachmentUploads={supportsAttachmentUploads}
               supportsQuestionAttachments={false}
-              maxFileAttachmentBytes={20_000_000}
+              maxFileAttachmentBytes={maxFileAttachmentBytes}
               routeKind="server"
               routeThreadRef={threadRef}
               draftId={null}
@@ -178,9 +347,9 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
               readPromptHistory={() => EMPTY_HISTORY}
               forceExpandedOnMobile={false}
               projectSelectionRequired={false}
-              phase="ready"
-              canInterrupt={false}
-              isSendBusy={false}
+              phase={phase}
+              canInterrupt={canInterrupt}
+              isSendBusy={isSendBusy}
               canResume={false}
               sendDisabledReason={null}
               isPreparingWorktree={false}
@@ -231,7 +400,7 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
               onSend={onSend}
               onSteerNextQueuedMessage={() => false}
               onResume={() => undefined}
-              onInterrupt={() => undefined}
+              onInterrupt={onInterrupt}
               onSelectActivePendingUserInputOption={pending.onSelectActivePendingUserInputOption}
               onAdvanceActivePendingUserInput={pending.onAdvanceActivePendingUserInput}
               onDismissActivePendingUserInput={pending.onDismissUserInput}
@@ -249,8 +418,10 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
               handleRuntimeModeChange={() => undefined}
               focusComposer={() => composerRef.current?.focusAtEnd()}
               scheduleComposerFocus={() => composerRef.current?.focusAtEnd()}
-              setThreadError={() => undefined}
-              onExpandImage={() => undefined}
+              setThreadError={setThreadError}
+              onExpandImage={(preview) => {
+                openExpandedImagePreview(scopedThreadKey(threadRef), preview);
+              }}
               onFileOpen={() => undefined}
             />
           </ComposerSurface.Host>
