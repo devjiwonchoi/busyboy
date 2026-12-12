@@ -117,6 +117,14 @@ export function ShellApp({
     return () => window.clearInterval(id);
   }, [surface.kind]);
 
+  // Lifts T3's bottom toast above the floating create button and the chat composer.
+  useEffect(() => {
+    if (!host.phone) return;
+    const root = document.documentElement;
+    root.style.setProperty("--toast-obstruction", "4.5rem");
+    return () => root.style.removeProperty("--toast-obstruction");
+  }, [host.phone]);
+
   const openedProjectId =
     surface.kind === "manager" || surface.kind === "worker" ? surface.projectId : null;
   const patchPrefs = host.patchPrefs;

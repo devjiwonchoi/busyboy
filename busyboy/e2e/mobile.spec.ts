@@ -123,12 +123,6 @@ test("a phone can hire, open a manager, add a todo, and see a send failure", asy
     .getByRole("navigation", { name: "busyboy" })
     .getByRole("button", { name: "chat" })
     .click();
-  await page.evaluate(() => {
-    for (const button of document.querySelectorAll("[data-slot=toast-close]")) {
-      if (button instanceof HTMLButtonElement) button.click();
-    }
-  });
-  await expect(page.getByRole("heading", { name: "할 일을 추가했어요." })).toHaveCount(0);
   await chat(page).getByRole("button", { name: "디렉터" }).click();
   const box = page.getByRole("textbox", { name: /Message/ });
   await failAsk(page, 401, "unauthorized");
