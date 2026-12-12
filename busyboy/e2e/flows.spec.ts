@@ -45,6 +45,10 @@ test("director hires a manager for a Korean and an English project", async ({ pa
   };
   expect(Object.keys(links.links).length).toBeGreaterThanOrEqual(2);
   await page.screenshot({ path: NodePath.join(shots, "director-hires.png") });
+  await page.goto("/");
+  await expect(chat(page).getByRole("button", { name: "디렉터" })).toBeVisible();
+  await expect(chat(page).getByRole("button", { name: /shop/ })).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "desktop-home.png") });
 });
 
 test("a manager thread renders a markdown reply", async ({ page }) => {

@@ -41,7 +41,7 @@ export BUSYBOY_TUDUDI_DATABASE_URL="postgres://localhost:5432/tududi_dev"
 busyboy/scripts/tududi.sh setup
 ```
 
-Then launch busyboy (`pnpm dev:desktop`, or the installed app). The server starts tududi, creates the local login if `backend/.env` does not already have `TUDUDI_USER_EMAIL` and `TUDUDI_USER_PASSWORD`, stores an API token under `<t3-home>/busyboy/credentials.json` (mode 600), and connects the issue tracker. Tududi tasks show on the project's Issues page. Workflows are turned on the first time. A later switch in Settings is left as you set it.
+Then launch busyboy (`pnpm dev:desktop`, or the installed app). For a phone browser on the tailnet, run `pnpm busyboy:remote` instead ([Phone](#phone)). The server starts tududi, creates the local login if `backend/.env` does not already have `TUDUDI_USER_EMAIL` and `TUDUDI_USER_PASSWORD`, stores an API token under `<t3-home>/busyboy/credentials.json` (mode 600), and connects the issue tracker. Tududi tasks show on the project's Issues page. Workflows are turned on the first time. A later switch in Settings is left as you set it.
 
 `setup` builds the tududi frontend into `backend/dist` (gitignored), writes `backend/.env`, writes `<t3-home>/busyboy/tududi.json` (mode 600), and symlinks `busyboy/workflows/develop-todo.ts` into `<t3-home>/workflows/`. Node 22 or newer is required by tududi. This repo's toolchain is newer; either is fine for the helper.
 
@@ -138,6 +138,22 @@ The run key `tududi/<uid>/` is one run per task. A later webhook for that task r
 ## Vendored backend
 
 Bump `tag`, `commit`, and `sha256` in `busyboy/vendor/tududi.lock.json`, then run `pnpm vendor:tududi`. The script checks that commit's GitHub tarball and installs tududi's backend into gitignored `busyboy/.vendor/tududi`. Tududi's files are not modified.
+
+## Phone
+
+Leave the MacBook open and signed in to Tailscale. From this checkout, after the Mac setup above:
+
+```sh
+pnpm busyboy:remote
+```
+
+That starts the same server `pnpm dev` starts, including tududi, and publishes it with T3's `dev --share` (`tailscale serve` on the MagicDNS name). The command prints `Phone bookmark:` with an `https://…ts.net` URL. Bookmark that. It also prints a one-time pairing URL. Open the pairing URL in Safari once. The phone stores the session, and T3 keeps it in the server database, so the next time you run the command you open the bookmark. A new pairing URL is only for a browser that has not paired.
+
+On macOS the command runs `caffeinate -i` until it exits, so the Mac does not idle-sleep. Stopping the command releases that. System Settings stay as they were.
+
+If Tailscale is missing, logged out, stopped, or HTTPS certificates are off, the command says so and starts on this Mac only. Fix that, then run it again. The bookmark stays the same while this checkout keeps the same port (5733 unless another server already has it, or this checkout is a linked worktree).
+
+In Safari: Share → Add to Home Screen. The icon opens full screen.
 
 ## Updating tududi
 

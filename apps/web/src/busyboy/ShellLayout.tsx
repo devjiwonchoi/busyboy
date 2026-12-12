@@ -71,6 +71,9 @@ import { ShellComposer, takeShellComposerAttachments } from "./ShellComposer";
 import { toastManager } from "../components/ui/toast";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
+import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
+import { PanelLeftIcon } from "lucide-react";
 import { Checkbox } from "../components/ui/checkbox";
 import {
   Dialog,
@@ -119,6 +122,8 @@ import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { vcsEnvironment } from "../state/vcs";
+import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../components/WorkspaceBreadcrumb";
+import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { SidebarProvider } from "../components/ui/sidebar";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -209,6 +214,60 @@ const shellUi: ShellUi = {
     </Sheet>
   ),
   pullRequest: taskPullRequest,
+  SessionTrigger: ({ onClick, "aria-label": label }) => (
+    <Button
+      aria-label={label}
+      className="size-[var(--workspace-titlebar-control-size)]!"
+      data-slot="sidebar-trigger"
+      onClick={onClick}
+      size="icon"
+      type="button"
+      variant="ghost"
+    >
+      <PanelLeftIcon className="size-4" />
+    </Button>
+  ),
+  empty: ({ title, description }) => (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>{title}</EmptyTitle>
+        {description ? <EmptyDescription>{description}</EmptyDescription> : null}
+      </EmptyHeader>
+    </Empty>
+  ),
+  pageHeader: ({ title, start, actions }) => (
+    <WorkspacePageHeader>
+      <div className="flex min-w-0 flex-1 items-center overflow-x-auto">
+        {title ? (
+          <WorkspaceBreadcrumb ariaLabel={title}>
+            <WorkspaceBreadcrumbItem current>
+              <h1 className="truncate">{title}</h1>
+            </WorkspaceBreadcrumbItem>
+          </WorkspaceBreadcrumb>
+        ) : (
+          start
+        )}
+      </div>
+      {actions}
+    </WorkspacePageHeader>
+  ),
+  switcher: ({ label, value, items, onValueChange }) => (
+    <ToggleGroup
+      aria-label={label}
+      onValueChange={(next) => {
+        const picked = next[0];
+        if (picked) onValueChange(picked);
+      }}
+      value={[value]}
+      variant="segmented"
+    >
+      {items.map((item) => (
+        <Toggle key={item.value} value={item.value}>
+          {item.label}
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  ),
   notify: (notice) => {
     toastManager.add({
       type: notice.type,
