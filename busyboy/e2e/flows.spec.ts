@@ -224,7 +224,9 @@ test("a manager start failure shows a toast and keeps the draft", async ({ page 
 
 test("archiving a project shows an undo toast and undo restores it", async ({ page }) => {
   await openApp(page);
-  await chat(page).getByRole("button", { name: /e2e-en/ }).click();
+  await chat(page)
+    .getByRole("button", { name: /e2e-en/ })
+    .click();
   await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
   await page.getByRole("button", { name: "정보 패널" }).click();
   await page.getByRole("button", { name: "보관", exact: true }).click();

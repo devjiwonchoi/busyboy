@@ -88,9 +88,7 @@ function isTimeToken(token: string): boolean {
   return /^(?:\d{1,2}(?::\d{2})?(?:am|pm)|\d{1,2}시|오전|오후)$/iu.test(token);
 }
 
-function clockFromToken(
-  token: string,
-): {
+function clockFromToken(token: string): {
   readonly hour: number;
   readonly minute: number;
   readonly meridiem: "am" | "pm" | null;
