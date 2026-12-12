@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { GroupBy, ListViewSettings, SortBy } from "@busyboy/taskview";
 
-import { useTaskButton } from "./ui.tsx";
+import { useTaskButton, type TaskButtonProps } from "./ui.tsx";
 
 const GROUP_OPTIONS: readonly { id: GroupBy; label: string }[] = [
   { id: "none", label: "없음" },
@@ -22,6 +22,9 @@ const SORT_OPTIONS: readonly { id: SortBy; label: string }[] = [
   { id: "title", label: "제목" },
   { id: "priority", label: "우선순위" },
 ];
+
+const MENU_ROW =
+  "h-auto w-full justify-between gap-8 rounded-lg px-3 py-2 text-left font-normal whitespace-normal shadow-none sm:h-auto";
 
 export function SortMenu({
   settings,
@@ -132,12 +135,14 @@ export function MenuFrame({
       })}
       {open ? (
         <>
-          <button
-            type="button"
-            aria-label="메뉴 닫기"
-            className="fixed inset-0 z-40 cursor-default"
-            onClick={() => onOpenChange(false)}
-          />
+          {button({
+            type: "button",
+            variant: "ghost",
+            "aria-label": "메뉴 닫기",
+            className:
+              "fixed inset-0 z-40 h-auto w-auto cursor-default rounded-none bg-transparent p-0 shadow-none hover:bg-transparent sm:h-auto",
+            onClick: () => onOpenChange(false),
+          })}
           <div
             role="menu"
             tabIndex={-1}
@@ -169,17 +174,22 @@ function MenuBranch({
   readonly onHover: () => void;
   readonly children: ReactNode;
 }) {
+  const button = useTaskButton();
   return (
     <div className="relative" onMouseEnter={onHover} onFocus={onHover}>
-      <button
-        type="button"
-        role="menuitem"
-        className={`flex w-full items-center justify-between gap-8 rounded-lg px-3 py-2 text-left ${active ? "bg-accent" : "hover:bg-accent"}`}
-        onFocus={onHover}
-      >
-        <span>{label}</span>
-        <ChevronRight className="size-4 text-muted-foreground" />
-      </button>
+      {button({
+        type: "button",
+        variant: "ghost",
+        role: "menuitem",
+        className: `${MENU_ROW} ${active ? "bg-accent" : "hover:bg-accent"}`,
+        onFocus: onHover,
+        children: (
+          <>
+            <span>{label}</span>
+            <ChevronRight className="size-4 text-muted-foreground" />
+          </>
+        ),
+      })}
       {active ? (
         <div className="absolute top-0 right-full z-10 mr-1 min-w-44 rounded-xl border border-border bg-popover p-1 shadow-xl">
           {children}
@@ -199,16 +209,15 @@ function Choice({
   readonly onSelect: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <MenuRow
       role="menuitemradio"
       aria-checked={selected}
       onClick={onSelect}
-      className={`flex w-full items-center justify-between gap-6 rounded-lg px-3 py-1.5 text-left ${selected ? "text-primary" : "text-popover-foreground hover:bg-accent"}`}
+      className={selected ? "text-primary" : "text-popover-foreground hover:bg-accent"}
     >
       <span>{label}</span>
       {selected ? <Check className="size-4" /> : <span className="size-4" />}
-    </button>
+    </MenuRow>
   );
 }
 
@@ -222,12 +231,11 @@ function ToggleRow({
   readonly onToggle: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <MenuRow
       role="menuitemcheckbox"
       aria-checked={checked}
       onClick={onToggle}
-      className="flex w-full items-center justify-between gap-6 rounded-lg px-3 py-2 text-left hover:bg-accent"
+      className="hover:bg-accent"
     >
       <span>{label}</span>
       <span
@@ -237,6 +245,21 @@ function ToggleRow({
           className={`absolute top-0.5 size-3 rounded-full bg-white ${checked ? "left-3.5" : "left-0.5"}`}
         />
       </span>
-    </button>
+    </MenuRow>
   );
+}
+
+function MenuRow({
+  className,
+  children,
+  ...props
+}: TaskButtonProps & { readonly children: ReactNode }) {
+  const button = useTaskButton();
+  return button({
+    type: "button",
+    variant: "ghost",
+    ...props,
+    className: `${MENU_ROW} ${className ?? ""}`,
+    children,
+  });
 }

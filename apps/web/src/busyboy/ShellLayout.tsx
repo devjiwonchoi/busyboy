@@ -30,6 +30,7 @@ import { needsYouCount } from "@busyboy/taskview";
 import { planManagerAdoption, projectManagerThreadId } from "@busyboy/taskview-handoff";
 import { TaskViewProvider } from "@busyboy/taskview/react";
 import { TaskViewUiProvider } from "@busyboy/taskview-ui";
+import { PullRequestGlyph } from "../components/pullRequest/pullRequestIcons";
 
 import { busyboyRequest } from "./primaryRequest";
 import { createResilientTaskViewClient } from "./taskClient";
@@ -134,6 +135,10 @@ function taskButton({
   return <Button variant={variant} size={size} type={type} {...props} />;
 }
 
+function taskPullRequest({ className }: { readonly className?: string }) {
+  return <PullRequestGlyph.pullRequest aria-hidden className={className} />;
+}
+
 const shellUi: ShellUi = {
   Button: ({ variant = "default", size = "default", type = "button", ...props }) => (
     <Button variant={variant} size={size} type={type} {...props} />
@@ -202,6 +207,7 @@ const shellUi: ShellUi = {
       </SheetPopup>
     </Sheet>
   ),
+  pullRequest: taskPullRequest,
   notify: (notice) => {
     toastManager.add({
       type: notice.type,
@@ -648,7 +654,10 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           creationSource: "web",
         },
       });
-      if (created._tag === "Failure" && !failureText(created).includes("already exists")) {
+      if (
+        created._tag === "Failure" &&
+        !(serverFailureMessage(created) ?? "").includes("already exists")
+      ) {
         failPrepare(key, failureText(created));
         return false;
       }
@@ -807,7 +816,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         if (!response.ok) {
           toastManager.add({
             type: "error",
-            title: body?.error ?? shellCopy.requestFailed,
+            title: shellCopy.requestFailed,
           });
           return;
         }
@@ -846,7 +855,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         projectId?: string;
       } | null;
       if (!response.ok) {
-        return { ok: false as const, message: body?.error ?? shellCopy.requestFailed };
+        return { ok: false as const, message: shellCopy.requestFailed };
       }
       if (body?.handled) {
         if (body.messages) setDirectorLog(body.messages);
@@ -1006,10 +1015,9 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         });
         toastManager.add({ type: "success", title: shellCopy.todoAdded });
         return null;
-      } catch (error) {
-        const message = thrownErrorMessage(error) ?? shellCopy.todoFailed;
-        toastManager.add({ type: "error", title: message });
-        return message;
+      } catch {
+        toastManager.add({ type: "error", title: shellCopy.todoFailed });
+        return shellCopy.todoFailed;
       }
     },
     setRoutineEnabled: (id, enabled) => {
@@ -1425,8 +1433,7 @@ async function bindTududi(projectId: string, title: string): Promise<string | nu
     return null;
   }
   if (!response.ok) {
-    const body = response.body as { error?: string } | null;
-    toastManager.add({ type: "error", title: body?.error ?? shellCopy.requestFailed });
+    toastManager.add({ type: "error", title: shellCopy.requestFailed });
     return null;
   }
   const body = response.body as { name?: string } | null;
@@ -1457,15 +1464,19 @@ async function shellTurnAttachments(environmentId: EnvironmentId, threadId: Thre
       draftTarget,
     });
     return { ok: true as const, attachments };
-  } catch (error) {
-    return { ok: false as const, message: thrownErrorMessage(error) ?? shellCopy.requestFailed };
+  } catch {
+    return { ok: false as const, message: shellCopy.requestFailed };
   }
 }
 
-function failureText(result: { readonly _tag: string }): string {
-  if (result._tag !== "Failure") return shellCopy.requestFailed;
+function serverFailureMessage(result: { readonly _tag: string }): string | null {
+  if (result._tag !== "Failure") return null;
   const error = squashAtomCommandFailure(result as never);
-  return thrownErrorMessage(error) ?? shellCopy.requestFailed;
+  return thrownErrorMessage(error);
+}
+
+function failureText(_result: { readonly _tag: string }): string {
+  return shellCopy.requestFailed;
 }
 
 function busyboyOwnsKeys(pathname: string): boolean {

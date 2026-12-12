@@ -805,6 +805,53 @@ export default defineConfig({
         rules: { "react/globals": "off" },
       },
       {
+        files: ["busyboy/**/*.tsx"],
+        rules: {
+          "react/forbid-elements": [
+            "error",
+            {
+              forbid: [
+                {
+                  element: "svg",
+                  message:
+                    "Draw icons with lucide-react or an existing T3 glyph. Pull request marks come from PullRequestGlyph.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["busyboy/packages/taskview-ui/**/*.tsx"],
+        rules: {
+          "react/forbid-elements": [
+            "error",
+            {
+              forbid: [
+                {
+                  element: "svg",
+                  message:
+                    "Draw icons with lucide-react or an existing T3 glyph. Pull request marks come from PullRequestGlyph.",
+                },
+                {
+                  element: "button",
+                  message:
+                    "Use the button from TaskViewUiProvider. A raw button needs a disable comment that says why it is not that control.",
+                },
+                {
+                  element: "input",
+                  message: "Use the input from TaskViewUiProvider.",
+                },
+                {
+                  element: "textarea",
+                  message: "Use the textarea from TaskViewUiProvider.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
         files: [
           "apps/mobile-nitro/src/features/home/HomeScreen.tsx",
           "apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx",

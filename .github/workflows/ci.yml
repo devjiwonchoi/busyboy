@@ -47,6 +47,8 @@ jobs:
       - run: vp lint --report-unused-disable-directives
       - run: vp fmt --check
       - run: vp run knip:check
+      - run: node busyboy/scripts/check-upstream-hooks.mjs
+      - run: node busyboy/scripts/check-hygiene.mjs
 
   e2e-busyboy:
     name: Busyboy e2e

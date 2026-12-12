@@ -22,6 +22,10 @@ export type TaskInputProps = {
 
 export type TaskTextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement>;
 
+export type TaskPullRequestProps = {
+  readonly className?: string;
+};
+
 export type TaskCopy = {
   readonly todoAdded: string;
   readonly todoFailed: string;
@@ -48,6 +52,9 @@ const TaskNoticeContext = createContext<((notice: TaskNotice) => void) | null>(n
 const TaskInputContext = createContext<((props: TaskInputProps) => ReactNode) | null>(null);
 const TaskTextareaContext = createContext<((props: TaskTextareaProps) => ReactNode) | null>(null);
 const TaskCopyContext = createContext<TaskCopy | null>(null);
+const TaskPullRequestContext = createContext<((props: TaskPullRequestProps) => ReactNode) | null>(
+  null,
+);
 const ignoreNotice = () => undefined;
 
 export function TaskViewUiProvider({
@@ -66,22 +73,26 @@ export function TaskViewUiProvider({
   );
 }
 
-/** T3 input, textarea, and shell copy. The shell bridges these from `ShellUi`. */
+/** T3 input, textarea, pull request glyph, and shell copy. The shell bridges these from `ShellUi`. */
 export function TaskViewFieldsProvider({
   input,
   textarea,
+  pullRequest,
   copy,
   children,
 }: {
   readonly input: (props: TaskInputProps) => ReactNode;
   readonly textarea: (props: TaskTextareaProps) => ReactNode;
+  readonly pullRequest: (props: TaskPullRequestProps) => ReactNode;
   readonly copy: TaskCopy;
   readonly children: ReactNode;
 }) {
   return (
     <TaskInputContext value={input}>
       <TaskTextareaContext value={textarea}>
-        <TaskCopyContext value={copy}>{children}</TaskCopyContext>
+        <TaskPullRequestContext value={pullRequest}>
+          <TaskCopyContext value={copy}>{children}</TaskCopyContext>
+        </TaskPullRequestContext>
       </TaskTextareaContext>
     </TaskInputContext>
   );
@@ -109,6 +120,14 @@ export function useTaskInput(): (props: TaskInputProps) => ReactNode {
 
 export function useTaskTextarea(): (props: TaskTextareaProps) => ReactNode {
   const value = use(TaskTextareaContext);
+  if (value === null) {
+    throw new Error("TaskViewFieldsProvider is missing");
+  }
+  return value;
+}
+
+export function useTaskPullRequest(): (props: TaskPullRequestProps) => ReactNode {
+  const value = use(TaskPullRequestContext);
   if (value === null) {
     throw new Error("TaskViewFieldsProvider is missing");
   }

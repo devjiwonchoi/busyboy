@@ -3,9 +3,9 @@ import { describe, expect, it } from "@effect/vitest";
 import { parseDirectorIntent } from "./intent.ts";
 import { exchangeLines, planWorkspace, runProjectStart, type KnownProject } from "./start.ts";
 
-const home = "/Users/me";
-const cwd = "/Users/me/work";
-const projectsRoot = "/Users/me/.t3/projects";
+const home = "/repo/me";
+const cwd = "/repo/me/work";
+const projectsRoot = "/repo/me/.t3/projects";
 
 describe("director intent", () => {
   it("reads an English folder and a Korean project name", () => {
@@ -47,7 +47,7 @@ describe("director project start", () => {
         },
       },
     });
-    expect(calls).toEqual(["register:/Users/me/code/foo:foo", "link:p1:foo", "manager:p1:foo"]);
+    expect(calls).toEqual(["register:/repo/me/code/foo:foo", "link:p1:foo", "manager:p1:foo"]);
     expect(outcome.created).toBe(true);
     expect(outcome.reply).toBe("foo 매니저가 준비됐어요.");
     expect(outcome.href).toBe("/m/p1");
@@ -62,10 +62,10 @@ describe("director project start", () => {
       cwd,
       projectsRoot,
     });
-    expect(named).toEqual({ title: "X", workspaceRoot: "/Users/me/.t3/projects/X" });
+    expect(named).toEqual({ title: "X", workspaceRoot: "/repo/me/.t3/projects/X" });
 
     const projects: readonly KnownProject[] = [
-      { id: "existing", title: "Foo App", workspaceRoot: "/Users/me/code/foo/" },
+      { id: "existing", title: "Foo App", workspaceRoot: "/repo/me/code/foo/" },
     ];
     let registered = false;
     const outcome = await runProjectStart({

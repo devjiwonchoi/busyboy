@@ -198,7 +198,7 @@ test("a failed send shows an error and keeps the draft", async ({ page }) => {
   await failAsk(page, 401, "unauthorized");
   await send(page, "keep this draft");
   await expect(
-    page.getByRole("region", { name: "Notifications" }).getByText("unauthorized"),
+    page.getByRole("region", { name: "Notifications" }).getByText("요청이 실패했어요.").first(),
   ).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "send-error-toast.png") });
   await expect(box).toContainText("keep this draft");
@@ -207,7 +207,7 @@ test("a failed send shows an error and keeps the draft", async ({ page }) => {
   await failAsk(page, 500, "the provider could not start");
   await send(page, "keep this draft");
   await expect(
-    page.getByRole("region", { name: "Notifications" }).getByText("the provider could not start"),
+    page.getByRole("region", { name: "Notifications" }).getByText("요청이 실패했어요.").first(),
   ).toBeVisible();
   await expect(box).toContainText("keep this draft");
   await page.unroute("**/api/busyboy/director/ask");
@@ -291,7 +291,7 @@ test("a manager start failure shows a toast and keeps the draft", async ({ page 
   const box = page.getByRole("textbox", { name: /Message/ });
   await send(page, "keep this manager draft");
   await expect(
-    page.getByRole("region", { name: "Notifications" }).getByText("the manager could not start"),
+    page.getByRole("region", { name: "Notifications" }).getByText("요청이 실패했어요.").first(),
   ).toBeVisible();
   await expect(box).toContainText("keep this manager draft");
   await page.screenshot({ path: NodePath.join(shots, "manager-start-failure.png") });
