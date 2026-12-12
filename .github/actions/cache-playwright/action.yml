@@ -1,0 +1,53 @@
+name: Cache Playwright browsers
+description: Restore a Playwright browser build, install it on a miss, and save the cache.
+inputs:
+  version-file:
+    description: package.json of playwright or playwright-core, after install
+    required: true
+  browser:
+    description: Cache key segment, such as chromium-shell or chromium
+    required: true
+  install:
+    description: Command that downloads the browser when the cache misses
+    required: true
+  install-deps:
+    description: Command that installs system libraries when they are missing
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Resolve Playwright version
+      id: version
+      shell: bash
+      run: echo "version=$(node -p "require('${{ inputs.version-file }}').version")" >> "$GITHUB_OUTPUT"
+
+    - name: Restore Playwright browsers
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ inputs.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
+
+    - name: Install Playwright browser
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: ${{ inputs.install }}
+
+    - name: Install missing browser libraries
+      shell: bash
+      run: |
+        browser=$(find "$HOME/.cache/ms-playwright" -type f \( -name chrome -o -name chrome-headless-shell -o -name chromium \) -print -quit)
+        test -n "$browser"
+        if ldd "$browser" | grep -q '=> not found'; then
+          ${{ inputs.install-deps }}
+        fi
+
+    # Two jobs can miss together and both try to save one key. The loser must
+    # not fail the suite; the winner's entry is what the next run restores.
+    - name: Save Playwright browsers
+      if: steps.cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.cache.outputs.cache-primary-key }}
