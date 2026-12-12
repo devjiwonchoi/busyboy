@@ -19,7 +19,7 @@ export interface BusyboyResponse {
   readonly body: unknown;
 }
 
-/** JSON call on the primary server, with the desktop bearer or the browser cookie. */
+/** Authenticated JSON call on the primary server, with the desktop bearer or the browser cookie. */
 export function busyboyRequest(
   pathname: string,
   init?: { readonly method?: "GET" | "POST"; readonly json?: unknown },
