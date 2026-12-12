@@ -70,6 +70,9 @@ import { ShellComposer, takeShellComposerAttachments } from "./ShellComposer";
 import { toastManager } from "../components/ui/toast";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
+import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
+import { PanelLeftIcon } from "lucide-react";
 import { Checkbox } from "../components/ui/checkbox";
 import {
   Dialog,
@@ -208,6 +211,44 @@ const shellUi: ShellUi = {
     </Sheet>
   ),
   pullRequest: taskPullRequest,
+  SessionTrigger: ({ onClick, "aria-label": label }) => (
+    <Button
+      aria-label={label}
+      className="size-[var(--workspace-titlebar-control-size)]!"
+      data-slot="sidebar-trigger"
+      onClick={onClick}
+      size="icon"
+      type="button"
+      variant="ghost"
+    >
+      <PanelLeftIcon className="size-4" />
+    </Button>
+  ),
+  empty: ({ title, description }) => (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>{title}</EmptyTitle>
+        {description ? <EmptyDescription>{description}</EmptyDescription> : null}
+      </EmptyHeader>
+    </Empty>
+  ),
+  switcher: ({ label, value, items, onValueChange }) => (
+    <ToggleGroup
+      aria-label={label}
+      onValueChange={(next) => {
+        const picked = next[0];
+        if (picked) onValueChange(picked);
+      }}
+      value={[value]}
+      variant="segmented"
+    >
+      {items.map((item) => (
+        <Toggle key={item.value} value={item.value}>
+          {item.label}
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  ),
   notify: (notice) => {
     toastManager.add({
       type: notice.type,

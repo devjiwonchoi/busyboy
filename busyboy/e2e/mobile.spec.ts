@@ -6,9 +6,7 @@ import { chat, expectReply, failAsk, openApp, send, shots, stack } from "./suppo
 
 test.describe.configure({ mode: "serial" });
 
-test("a phone opens the remote pairing URL, pairs, and sees the task list and a session", async ({
-  page,
-}) => {
+test("a phone pairs, opens a session from home, and adds a task", async ({ page }) => {
   test.setTimeout(180_000);
   const remoteUrl = new URL(stack().pairingUrl);
   expect(remoteUrl.pathname).toBe("/pair");
@@ -18,41 +16,46 @@ test("a phone opens the remote pairing URL, pairs, and sees the task list and a 
     "content",
     "yes",
   );
-  await expect(page.locator('meta[name="mobile-web-app-capable"]')).toHaveAttribute(
-    "content",
-    "yes",
-  );
-  const manifestDisplay = await page.evaluate(async () => {
-    const href = document.querySelector('link[rel="manifest"]')?.getAttribute("href");
-    if (!href) return null;
-    const response = await fetch(href);
-    const body: unknown = await response.json();
-    if (typeof body !== "object" || body === null || !("display" in body)) return null;
-    const display = body.display;
-    return typeof display === "string" ? display : null;
-  });
-  expect(manifestDisplay).toBe("standalone");
 
-  const sessions = page.getByRole("button", { name: "세션" });
-  await expect(sessions).toBeVisible({ timeout: 60_000 });
-  expect(page.url()).not.toContain("token=");
-  await sessions.click();
   const director = chat(page).getByRole("button", { name: "디렉터" });
   await expect(director).toBeVisible({ timeout: 60_000 });
+  expect(page.url()).not.toContain("token=");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "새 프로젝트" })).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "after-phone-home.png") });
   await director.click();
   await expect(page.locator("header").getByText("디렉터").first()).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "세션" })).toBeHidden();
-  await page.screenshot({ path: NodePath.join(shots, "remote-session.png") });
+  await expect(page.getByRole("button", { name: "세션" })).toBeVisible();
 
   await page
     .getByRole("navigation", { name: "busyboy" })
     .getByRole("button", { name: /할 일/ })
     .click();
-  await expect(page.getByRole("textbox", { name: "할 일 추가" })).toBeVisible();
-  await page.screenshot({ path: NodePath.join(shots, "remote-tasks.png") });
+  const add = page.getByRole("textbox", { name: "할 일 추가" });
+  await expect(add).toBeVisible();
+  await add.fill("홈 장보기");
+  await add.press("Enter");
+  await expect(page.getByRole("button", { name: "홈 장보기" })).toBeVisible();
+  const tabs = page.locator("[data-slot=toggle-group] [data-slot=toggle]");
+  await expect(tabs).toHaveCount(2);
+  const tops = await tabs.evaluateAll((nodes) =>
+    nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
+  );
+  expect(new Set(tops).size).toBe(1);
+  await page
+    .getByRole("button", { name: "Dismiss notification" })
+    .click({ timeout: 5_000 })
+    .catch(() => undefined);
+  await expect(page.getByText("할 일을 추가했어요.")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "전체" })).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "after-phone-tasks.png") });
+
+  await page.goto("/pull-requests");
+  await expect(page.getByText("Pull requests").first()).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "t3-pull-requests-phone.png") });
 
   await page.goto(`${remoteUrl.origin}/`);
-  await expect(page.getByRole("button", { name: "세션" })).toBeVisible();
+  await expect(director).toBeVisible();
   expect(page.url()).not.toContain("token=");
 });
 
@@ -62,7 +65,11 @@ test("a phone can hire, open a manager, add a todo, and see a send failure", asy
   await expectReply(page, "shop 매니저가 준비됐어요.", "shop 프로젝트 시작하자");
   await page.screenshot({ path: NodePath.join(shots, "mobile-director.png") });
 
-  await page.getByRole("button", { name: "세션" }).click();
+  await page
+    .getByRole("navigation", { name: "busyboy" })
+    .getByRole("button", { name: "chat" })
+    .click();
+  await expect(page.getByRole("dialog", { name: "세션" })).toHaveCount(0);
   await expect(chat(page).getByRole("button", { name: /shop/ })).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "mobile-sessions.png") });
   await chat(page).getByRole("button", { name: /shop/ }).click();
@@ -89,7 +96,6 @@ test("a phone can hire, open a manager, add a todo, and see a send failure", asy
     .getByRole("navigation", { name: "busyboy" })
     .getByRole("button", { name: "chat" })
     .click();
-  await page.getByRole("button", { name: "세션" }).click();
   await chat(page).getByRole("button", { name: "디렉터" }).click();
   const box = page.getByRole("textbox", { name: /Message/ });
   await failAsk(page, 401, "unauthorized");

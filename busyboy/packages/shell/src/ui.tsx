@@ -64,6 +64,20 @@ export type ShellUi = {
     readonly title: string;
     readonly children: ReactNode;
   }) => ReactNode;
+  /** T3 `SidebarTrigger`: icon button, ghost, no visible caption. */
+  readonly SessionTrigger: (props: {
+    readonly onClick: () => void;
+    readonly "aria-label": string;
+  }) => ReactNode;
+  /** T3 `Empty`, as used by the pull request list. */
+  readonly empty: (props: { readonly title: string; readonly description?: string }) => ReactNode;
+  /** T3 `ToggleGroup` `variant="segmented"`. */
+  readonly switcher: (props: {
+    readonly label: string;
+    readonly value: string;
+    readonly items: readonly { readonly value: string; readonly label: string }[];
+    readonly onValueChange: (value: string) => void;
+  }) => ReactNode;
 };
 
 const ShellUiContext = createContext<ShellUi | null>(null);

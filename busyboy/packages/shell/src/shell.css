@@ -72,12 +72,34 @@
     sans-serif;
 }
 
-.bb-app button,
+.bb-app
+  button:not([data-slot="button"]):not([data-slot="toggle"]):not([data-slot="sidebar-trigger"]),
 .bb-app input,
 .bb-app textarea,
 .bb-app select {
   font: inherit;
   color: inherit;
+}
+
+.bb-phone-home {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bb-phone-home .bb-list {
+  width: auto;
+  flex: 1;
+  min-height: 0;
+  border-right: 0;
+}
+
+.bb-phone-create {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 16px 16px;
 }
 
 .bb-rail {

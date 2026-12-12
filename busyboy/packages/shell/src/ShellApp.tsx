@@ -91,7 +91,7 @@ export function ShellApp({
   readonly children?: ReactNode;
 }) {
   const host = useShellHost();
-  const { Input, Textarea, pullRequest } = useShellUi();
+  const { Input, Textarea, pullRequest, empty, switcher } = useShellUi();
   const surface = parseShellPath(host.pathname, host.hash);
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
@@ -179,9 +179,10 @@ export function ShellApp({
     setSessionsOpen(false);
     host.navigate({ kind: "director" });
   };
-  const sessionList = (
+  const sessionList = (showHeaderCreate: boolean) => (
     <ManagerList
       rows={rows}
+      showHeaderCreate={showHeaderCreate}
       activeProjectId={surface.kind === "director" ? null : (activeProject?.projectId ?? null)}
       directorActive={surface.kind === "director"}
       now={now}
@@ -200,6 +201,7 @@ export function ShellApp({
       onRestore={(projectKey) => host.archiveProject(projectKey, false)}
     />
   );
+  const phoneHome = host.phone && surface.kind === "home";
 
   return (
     <TaskViewFieldsProvider
@@ -207,6 +209,8 @@ export function ShellApp({
       textarea={Textarea}
       pullRequest={pullRequest}
       copy={shellCopy}
+      switcher={switcher}
+      empty={empty}
     >
       <div className="bb-app dark" data-busyboy-shell="" data-phone={host.phone ? "true" : "false"}>
         <Rail
@@ -224,13 +228,24 @@ export function ShellApp({
           onTasks={() => host.navigate({ kind: "tasks" })}
           onSettings={() => host.navigate({ kind: "settings" })}
         />
-        {chat && !host.phone ? sessionList : null}
-        {chat && host.phone ? (
+        {chat && !host.phone ? sessionList(true) : null}
+        {chat && host.phone && !phoneHome ? (
           <PhoneSheet open={sessionsOpen} title="세션" onClose={() => setSessionsOpen(false)}>
-            {sessionList}
+            {sessionList(true)}
           </PhoneSheet>
         ) : null}
         <div className="bb-main">
+          {phoneHome && host.bootstrapped ? (
+            <div className="bb-phone-home">
+              {sessionList(false)}
+              <div className="bb-phone-create">
+                <ShellButton type="button" onClick={() => setCreating(true)}>
+                  새 프로젝트
+                </ShellButton>
+              </div>
+            </div>
+          ) : null}
+          {phoneHome && !host.bootstrapped ? empty({ title: "연결 중" }) : null}
           {chat && surface.kind === "director" ? (
             <DirectorChat
               onOpenSessions={() => setSessionsOpen(true)}
@@ -253,6 +268,7 @@ export function ShellApp({
             />
           ) : null}
           {chat &&
+          !phoneHome &&
           surface.kind !== "director" &&
           activeProject &&
           manager &&
@@ -270,6 +286,7 @@ export function ShellApp({
             />
           ) : null}
           {chat &&
+          !phoneHome &&
           surface.kind !== "director" &&
           activeProject &&
           !manager &&
@@ -281,12 +298,8 @@ export function ShellApp({
               onRetry={() => host.retryManager(activeProject.key)}
             />
           ) : null}
-          {chat && surface.kind !== "director" && !activeProject ? (
-            <EmptyHome
-              bootstrapped={host.bootstrapped}
-              onCreate={() => setCreating(true)}
-              onOpenSessions={() => setSessionsOpen(true)}
-            />
+          {chat && !host.phone && surface.kind !== "director" && !activeProject ? (
+            <EmptyHome bootstrapped={host.bootstrapped} onCreate={() => setCreating(true)} />
           ) : null}
           {chat ? null : children}
         </div>
@@ -450,6 +463,7 @@ function ManagerList(props: {
   readonly now: number;
   readonly profileLabel: string;
   readonly archiveOpen: boolean;
+  readonly showHeaderCreate?: boolean;
   readonly onOpen: (projectId: string) => void;
   readonly onOpenDirector: () => void;
   readonly onRetry: (projectKey: string) => void;
@@ -465,14 +479,16 @@ function ManagerList(props: {
         <ShellButton variant="ghost" size="icon-sm" aria-label="검색" onClick={props.onSearch}>
           <SearchIcon />
         </ShellButton>
-        <ShellButton
-          variant="ghost"
-          size="icon-sm"
-          aria-label="새 프로젝트"
-          onClick={props.onCreate}
-        >
-          <PlusIcon />
-        </ShellButton>
+        {props.showHeaderCreate === false ? null : (
+          <ShellButton
+            variant="ghost"
+            size="icon-sm"
+            aria-label="새 프로젝트"
+            onClick={props.onCreate}
+          >
+            <PlusIcon />
+          </ShellButton>
+        )}
       </div>
       <button
         className="bb-hero"
@@ -604,15 +620,12 @@ function Avatar({
 function EmptyHome({
   bootstrapped,
   onCreate,
-  onOpenSessions,
 }: {
   readonly bootstrapped: boolean;
   readonly onCreate: () => void;
-  readonly onOpenSessions: () => void;
 }) {
   return (
     <div className="bb-empty">
-      <SessionsButton onOpen={onOpenSessions} />
       <div className="bb-card">
         <strong>{bootstrapped ? "프로젝트 매니저" : "연결 중"}</strong>
         <div className="bb-actions">
@@ -916,12 +929,9 @@ function PhoneSheet({
 
 function SessionsButton({ onOpen }: { readonly onOpen: () => void }) {
   const host = useShellHost();
+  const { SessionTrigger } = useShellUi();
   if (!host.phone) return null;
-  return (
-    <ShellButton variant="ghost" size="sm" aria-label="세션" onClick={onOpen}>
-      세션
-    </ShellButton>
-  );
+  return <SessionTrigger aria-label="세션" onClick={onOpen} />;
 }
 
 function DirectorChat({

@@ -3,7 +3,7 @@ import type { ListRef, Todo, TodoProject } from "@busyboy/taskview";
 
 import { listLabel, projectColor } from "./labels.ts";
 import { ProjectSwatch } from "./marks.tsx";
-import { useTaskButton } from "./ui.tsx";
+import { useTaskButton, useTaskSwitcher } from "./ui.tsx";
 
 const SMART_LISTS: readonly ListRef[] = [
   { kind: "smart", id: "all" },
@@ -23,37 +23,61 @@ export function TaskSidebar({
   readonly list: ListRef;
   readonly onSelect: (list: ListRef) => void;
 }) {
+  const switcher = useTaskSwitcher();
+  const phoneItems = [
+    ...SMART_LISTS.map((item) => ({
+      value: listValue(item),
+      label: listLabel(item, projects),
+    })),
+    ...projects.map((project) => ({
+      value: listValue({ kind: "project", id: project.id }),
+      label: project.name,
+    })),
+  ];
   return (
     <nav
       aria-label="할 일 목록"
-      className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 py-3 max-md:w-full max-md:flex-row max-md:flex-nowrap max-md:gap-1 max-md:overflow-x-auto max-md:border-r-0 max-md:border-b max-md:py-2"
+      className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 py-3 max-md:w-full max-md:overflow-x-auto max-md:border-r-0 max-md:border-b max-md:px-3 max-md:py-2"
     >
-      {SMART_LISTS.map((item) => (
-        <ListRow
-          key={item.id}
-          label={listLabel(item, projects)}
-          active={sameList(item, list)}
-          attention={needsAttention(todos, item, today)}
-          onSelect={() => onSelect(item)}
-        />
-      ))}
-      <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground max-md:shrink-0 max-md:pt-0 max-md:pb-0 max-md:whitespace-nowrap">
-        프로젝트
-      </p>
-      {projects.map((project) => {
-        const item: ListRef = { kind: "project", id: project.id };
-        return (
+      <div className="flex flex-col max-md:hidden">
+        {SMART_LISTS.map((item) => (
           <ListRow
-            key={project.id}
-            label={project.name}
-            count={project.openCount}
-            color={projectColor(projects, project.id)}
+            key={item.id}
+            label={listLabel(item, projects)}
             active={sameList(item, list)}
             attention={needsAttention(todos, item, today)}
             onSelect={() => onSelect(item)}
           />
-        );
-      })}
+        ))}
+        {projects.length > 0 ? (
+          <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">프로젝트</p>
+        ) : null}
+        {projects.map((project) => {
+          const item: ListRef = { kind: "project", id: project.id };
+          return (
+            <ListRow
+              key={project.id}
+              label={project.name}
+              count={project.openCount}
+              color={projectColor(projects, project.id)}
+              active={sameList(item, list)}
+              attention={needsAttention(todos, item, today)}
+              onSelect={() => onSelect(item)}
+            />
+          );
+        })}
+      </div>
+      <div className="hidden max-md:block">
+        {switcher({
+          label: "할 일 목록",
+          value: listValue(list),
+          items: phoneItems,
+          onValueChange: (value) => {
+            const next = listFromValue(value);
+            if (next) onSelect(next);
+          },
+        })}
+      </div>
     </nav>
   );
 }
@@ -99,6 +123,18 @@ function ListRow({
 
 function sameList(left: ListRef, right: ListRef): boolean {
   return left.kind === right.kind && left.id === right.id;
+}
+
+function listValue(list: ListRef): string {
+  return list.kind === "smart" ? `smart:${list.id}` : `project:${list.id}`;
+}
+
+function listFromValue(value: string): ListRef | null {
+  if (value === "smart:all" || value === "smart:today") {
+    return { kind: "smart", id: value.slice("smart:".length) as "all" | "today" };
+  }
+  if (value.startsWith("project:")) return { kind: "project", id: value.slice("project:".length) };
+  return null;
 }
 
 function needsAttention(todos: readonly Todo[], list: ListRef, today: string): boolean {

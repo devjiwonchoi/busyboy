@@ -63,7 +63,7 @@ export function TaskView({
       />
       <section className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center justify-between gap-3 px-4">
-          <h1 className="truncate text-base font-semibold">
+          <h1 className="truncate text-sm font-medium">
             {listLabel(snapshot.list, snapshot.projects)}
           </h1>
           <div className="flex items-center gap-1">
@@ -76,7 +76,7 @@ export function TaskView({
           projects={snapshot.projects}
           settings={snapshot.settings}
           today={snapshot.today}
-          phase={showList ? "ready" : "loading"}
+          phase={snapshot.error ? "error" : showList ? "ready" : "loading"}
           selectedId={selected?.id ?? null}
           onSelect={setSelectedId}
           onCreate={(text) =>

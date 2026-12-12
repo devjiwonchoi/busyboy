@@ -26,6 +26,20 @@ export type TaskPullRequestProps = {
   readonly className?: string;
 };
 
+export type TaskSwitcherItem = { readonly value: string; readonly label: string };
+
+export type TaskSwitcher = (props: {
+  readonly label: string;
+  readonly value: string;
+  readonly items: readonly TaskSwitcherItem[];
+  readonly onValueChange: (value: string) => void;
+}) => ReactNode;
+
+export type TaskEmpty = (props: {
+  readonly title: string;
+  readonly description?: string;
+}) => ReactNode;
+
 export type TaskCopy = {
   readonly todoAdded: string;
   readonly todoFailed: string;
@@ -55,6 +69,8 @@ const TaskCopyContext = createContext<TaskCopy | null>(null);
 const TaskPullRequestContext = createContext<((props: TaskPullRequestProps) => ReactNode) | null>(
   null,
 );
+const TaskSwitcherContext = createContext<TaskSwitcher | null>(null);
+const TaskEmptyContext = createContext<TaskEmpty | null>(null);
 const ignoreNotice = () => undefined;
 
 export function TaskViewUiProvider({
@@ -79,19 +95,27 @@ export function TaskViewFieldsProvider({
   textarea,
   pullRequest,
   copy,
+  switcher,
+  empty,
   children,
 }: {
   readonly input: (props: TaskInputProps) => ReactNode;
   readonly textarea: (props: TaskTextareaProps) => ReactNode;
   readonly pullRequest: (props: TaskPullRequestProps) => ReactNode;
   readonly copy: TaskCopy;
+  readonly switcher: TaskSwitcher;
+  readonly empty: TaskEmpty;
   readonly children: ReactNode;
 }) {
   return (
     <TaskInputContext value={input}>
       <TaskTextareaContext value={textarea}>
         <TaskPullRequestContext value={pullRequest}>
-          <TaskCopyContext value={copy}>{children}</TaskCopyContext>
+          <TaskCopyContext value={copy}>
+            <TaskSwitcherContext value={switcher}>
+              <TaskEmptyContext value={empty}>{children}</TaskEmptyContext>
+            </TaskSwitcherContext>
+          </TaskCopyContext>
         </TaskPullRequestContext>
       </TaskTextareaContext>
     </TaskInputContext>
@@ -128,6 +152,22 @@ export function useTaskTextarea(): (props: TaskTextareaProps) => ReactNode {
 
 export function useTaskPullRequest(): (props: TaskPullRequestProps) => ReactNode {
   const value = use(TaskPullRequestContext);
+  if (value === null) {
+    throw new Error("TaskViewFieldsProvider is missing");
+  }
+  return value;
+}
+
+export function useTaskSwitcher(): TaskSwitcher {
+  const value = use(TaskSwitcherContext);
+  if (value === null) {
+    throw new Error("TaskViewFieldsProvider is missing");
+  }
+  return value;
+}
+
+export function useTaskEmpty(): TaskEmpty {
+  const value = use(TaskEmptyContext);
   if (value === null) {
     throw new Error("TaskViewFieldsProvider is missing");
   }
