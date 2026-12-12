@@ -166,3 +166,31 @@ export function stack(): {
     friday: string;
   };
 }
+
+/** Hold task-view socket replies so a list can stay on its loading state. */
+export async function holdTaskSocket(page: Page): Promise<() => void> {
+  let open = false;
+  const sockets: Array<{
+    send: (data: string | Buffer) => void;
+    held: Array<string | Buffer>;
+  }> = [];
+  await page.routeWebSocket(/\/ws\/busyboy\/taskview/, (socket) => {
+    const held: Array<string | Buffer> = [];
+    sockets.push({ send: (data) => socket.send(data), held });
+    const server = socket.connectToServer();
+    socket.onMessage((data) => {
+      server.send(data);
+    });
+    server.onMessage((data) => {
+      if (open) socket.send(data);
+      else held.push(data);
+    });
+  });
+  return () => {
+    open = true;
+    for (const entry of sockets) {
+      for (const data of entry.held) entry.send(data);
+      entry.held.length = 0;
+    }
+  };
+}
