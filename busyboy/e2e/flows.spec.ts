@@ -224,15 +224,15 @@ test("a manager start failure shows a toast and keeps the draft", async ({ page 
 
 test("archiving a project shows an undo toast and undo restores it", async ({ page }) => {
   await openApp(page);
-  await chat(page).getByRole("button", { name: /shop/ }).click();
+  await chat(page).getByRole("button", { name: /e2e-en/ }).click();
   await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
   await page.getByRole("button", { name: "정보 패널" }).click();
   await page.getByRole("button", { name: "보관", exact: true }).click();
   const toast = page.getByRole("region", { name: "Notifications" });
   await expect(toast.getByText("보관했어요.")).toBeVisible();
-  await expect(chat(page).getByRole("button", { name: /shop/ })).toHaveCount(0);
+  await expect(chat(page).getByRole("button", { name: /e2e-en/ })).toHaveCount(0);
   await toast.getByRole("button", { name: "되돌리기", exact: true }).click();
-  await expect(chat(page).getByRole("button", { name: /shop/ })).toBeVisible();
+  await expect(chat(page).getByRole("button", { name: /e2e-en/ })).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "archive-undo.png") });
 });
 

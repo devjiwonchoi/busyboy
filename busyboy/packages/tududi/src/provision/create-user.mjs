@@ -1,10 +1,10 @@
 // Reads the account from the environment and creates it the way
 // backend/scripts/user-create.js does. The password is not a CLI argument,
 // so it does not show up in `ps`.
-import { createRequire } from "node:module";
+import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 
-const backend = createRequire(NodePath.join(process.cwd(), "package.json"));
+const backend = NodeModule.createRequire(NodePath.join(process.cwd(), "package.json"));
 
 try {
   backend("dotenv").config();
