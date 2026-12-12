@@ -33,6 +33,7 @@ export type ShellUi = {
     readonly onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
   }) => ReactNode;
   readonly Textarea: (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => ReactNode;
+  readonly pullRequest: (props: { readonly className?: string }) => ReactNode;
   readonly Separator: () => ReactNode;
   readonly Badge: (props: { readonly children: ReactNode }) => ReactNode;
   readonly Checkbox: (props: {

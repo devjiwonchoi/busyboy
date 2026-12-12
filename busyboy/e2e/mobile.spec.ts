@@ -45,7 +45,7 @@ test("a phone can hire, open a manager, add a todo, and see a send failure", asy
   await failAsk(page, 401, "unauthorized");
   await send(page, "keep this draft");
   await expect(
-    page.getByRole("region", { name: "Notifications" }).getByText("unauthorized"),
+    page.getByRole("region", { name: "Notifications" }).getByText("요청이 실패했어요.").first(),
   ).toBeVisible();
   await expect(box).toContainText("keep this draft");
   await page.screenshot({ path: NodePath.join(shots, "mobile-send-failure.png") });
