@@ -1651,6 +1651,12 @@ importers:
       '@busyboy/taskview':
         specifier: workspace:*
         version: link:../taskview
+      '@busyboy/taskview-ui':
+        specifier: workspace:*
+        version: link:../taskview-ui
+      lucide-react:
+        specifier: ^0.564.0
+        version: 0.564.0(react@19.3.0)
       react:
         specifier: 'catalog:'
         version: 19.3.0
