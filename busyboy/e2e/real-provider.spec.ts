@@ -1,6 +1,6 @@
 import * as NodePath from "node:path";
 
-import { expect, test } from "../../apps/web/node_modules/playwright/test.mjs";
+import { expect, test } from "./playwright.mjs";
 
 import { expectSent, openApp, send, shots } from "./support.ts";
 

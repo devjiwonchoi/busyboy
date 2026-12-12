@@ -1,7 +1,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import { expect, type Page } from "../../apps/web/node_modules/playwright/test.mjs";
+import { expect, type Page } from "./playwright.mjs";
 
 export const shots = process.env.BUSYBOY_E2E_SHOTS ?? NodePath.join(import.meta.dirname, "output");
 
@@ -39,6 +39,62 @@ export async function failAsk(page: Page, status: number, error: string) {
       body: JSON.stringify({ error }),
     }),
   );
+}
+
+function socketText(message: string | Buffer): string {
+  return typeof message === "string" ? message : message.toString("utf8");
+}
+
+function failRpc(socket: { send: (data: string) => void }, message: string, error: unknown) {
+  const request = JSON.parse(message) as { id?: string | number };
+  socket.send(
+    JSON.stringify({
+      _tag: "Exit",
+      requestId: request.id,
+      exit: { _tag: "Failure", cause: [{ _tag: "Fail", error }] },
+    }),
+  );
+}
+
+/** The manager send is an orchestration dispatch, not the director HTTP ask. */
+export async function failManagerStart(page: Page, text: string) {
+  await page.routeWebSocket(/\/ws(?:\?|$)/, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const body = socketText(message);
+      if (body.includes("message.dispatch") && body.includes(text)) {
+        const request = JSON.parse(body) as {
+          id?: string | number;
+          payload?: { commandId?: string };
+        };
+        failRpc(socket, body, {
+          _tag: "OrchestrationV2DispatchCommandError",
+          commandId: request.payload?.commandId,
+          commandType: "message.dispatch",
+          message: "the manager could not start",
+        });
+        return;
+      }
+      server.send(message);
+    });
+    server.onMessage((message) => socket.send(message));
+  });
+}
+
+/** A task handoff is a websocket RPC. A failed exit surfaces the error toast. */
+export async function failTodoHandoff(page: Page) {
+  await page.routeWebSocket(/\/ws\/busyboy\/taskview/, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const body = socketText(message);
+      if (body.includes("busyboy.taskview.handOff")) {
+        failRpc(socket, body, { _tag: "TaskViewError", message: "handoff failed" });
+        return;
+      }
+      server.send(message);
+    });
+    server.onMessage((message) => socket.send(message));
+  });
 }
 
 export async function openApp(page: Page, options?: { token?: string; ready?: boolean }) {
@@ -152,6 +208,8 @@ export function stack(): {
   token: string;
   tomorrow: string;
   friday: string;
+  tududiPort: number;
+  tududiUrl: string;
 } {
   return JSON.parse(
     NodeFS.readFileSync(NodePath.join(import.meta.dirname, ".stack.json"), "utf8"),
@@ -164,5 +222,7 @@ export function stack(): {
     token: string;
     tomorrow: string;
     friday: string;
+    tududiPort: number;
+    tududiUrl: string;
   };
 }

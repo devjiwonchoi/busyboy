@@ -9,12 +9,14 @@ describe("parseQuickAdd", () => {
       tags: ["agent"],
       projectName: "busyboy",
       dueDate: null,
+      dueTime: null,
     });
     expect(parseQuickAdd("Buy groceries #food #shopping #weekly")).toEqual({
       title: "Buy groceries",
       tags: ["food", "shopping", "weekly"],
       projectName: null,
       dueDate: null,
+      dueTime: null,
     });
   });
 
@@ -24,12 +26,14 @@ describe("parseQuickAdd", () => {
       tags: [],
       projectName: "Home Renovation",
       dueDate: null,
+      dueTime: null,
     });
     expect(parseQuickAdd(String.raw`call +"A \"quoted\" name"`)).toEqual({
       title: "call",
       tags: [],
       projectName: 'A "quoted" name',
       dueDate: null,
+      dueTime: null,
     });
   });
 
@@ -39,6 +43,7 @@ describe("parseQuickAdd", () => {
       tags: [],
       projectName: null,
       dueDate: null,
+      dueTime: null,
     });
   });
 
@@ -48,6 +53,7 @@ describe("parseQuickAdd", () => {
       tags: ["food", "weekly"],
       projectName: null,
       dueDate: null,
+      dueTime: null,
     });
   });
 
@@ -82,18 +88,20 @@ describe("parseQuickAdd", () => {
       tags: ["today", "home"],
       projectName: null,
       dueDate: "2026-12-08",
+      dueTime: null,
     });
     expect(parseQuickAdd("장보기 내일 모레", today).dueDate).toBe("2026-12-08");
     expect(parseQuickAdd("장보기 내일")).toMatchObject({ title: "장보기", dueDate: null });
   });
 
-  it("reads a weekday and a time of day as that calendar day", () => {
+  it("reads a weekday as that calendar day and keeps a clock time", () => {
     const thursday = "2026-12-10";
     expect(parseQuickAdd("회의 금요일", thursday)).toEqual({
       title: "회의",
       tags: [],
       projectName: null,
       dueDate: "2026-12-11",
+      dueTime: null,
     });
     expect(parseQuickAdd("회의 금요일", "2026-12-11")).toMatchObject({ dueDate: "2026-12-11" });
     expect(parseQuickAdd("plan next monday", thursday)).toMatchObject({
@@ -105,10 +113,28 @@ describe("parseQuickAdd", () => {
       tags: [],
       projectName: null,
       dueDate: "2026-12-11",
+      dueTime: "15:00",
     });
+    expect(parseQuickAdd("ship tomorrow 3:30pm", thursday)).toMatchObject({
+      title: "ship",
+      dueTime: "15:30",
+    });
+    expect(parseQuickAdd("ship tomorrow 3am", thursday)).toMatchObject({ dueTime: "03:00" });
+    expect(parseQuickAdd("ship tomorrow 12pm", thursday)).toMatchObject({ dueTime: "12:00" });
     expect(parseQuickAdd("통화 내일 오후 3시", thursday)).toMatchObject({
       title: "통화",
       dueDate: "2026-12-11",
+      dueTime: "15:00",
+    });
+    expect(parseQuickAdd("ship 3pm", thursday)).toMatchObject({
+      title: "ship 3pm",
+      dueDate: null,
+      dueTime: null,
+    });
+    expect(parseQuickAdd("ship tomorrow 3pm")).toMatchObject({
+      title: "ship 3pm",
+      dueDate: null,
+      dueTime: null,
     });
   });
 });
