@@ -54,11 +54,13 @@ test("a phone pairs, opens a session from home, and adds a task", async ({ page 
   await add.fill("홈 장보기");
   await add.press("Enter");
   await expect(page.getByRole("button", { name: "홈 장보기" })).toBeVisible();
-  const tabs = page.locator("[data-slot=toggle-group] [data-slot=toggle]");
-  await expect(tabs).toHaveCount(2);
+  const tabs = page.locator("header [data-slot=toggle-group] [data-slot=toggle]");
+  await expect(tabs.filter({ hasText: "전체" })).toHaveCount(1);
+  await expect(tabs.filter({ hasText: "오늘" })).toHaveCount(1);
   const tops = await tabs.evaluateAll((nodes) =>
     nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
   );
+  expect(tops.length).toBeGreaterThanOrEqual(2);
   expect(new Set(tops).size).toBe(1);
   await expect(page.getByRole("heading", { name: "전체" })).toHaveCount(0);
   const group = page.locator("[data-slot=toggle-group]");
