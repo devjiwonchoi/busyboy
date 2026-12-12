@@ -1,0 +1,33 @@
+import * as NodePath from "node:path";
+
+import { defineConfig } from "../../apps/web/node_modules/playwright/test.mjs";
+
+const offset = Number(process.env.BUSYBOY_E2E_OFFSET ?? "220");
+const webPort = 5733 + offset;
+const gatePort = 19000 + offset;
+
+export default defineConfig({
+  testDir: import.meta.dirname,
+  timeout: 180_000,
+  expect: { timeout: 30_000 },
+  fullyParallel: false,
+  workers: 1,
+  outputDir: NodePath.join(import.meta.dirname, "output"),
+  ...(process.env.BUSYBOY_E2E_REAL_PROVIDER === "1" ? {} : { testIgnore: /real-provider/ }),
+  reporter: [["list"]],
+  webServer: {
+    command: `node stack.mjs ${offset}`,
+    cwd: import.meta.dirname,
+    url: `http://127.0.0.1:${gatePort}`,
+    timeout: 240_000,
+    reuseExistingServer: false,
+    stdout: "pipe",
+  },
+  use: {
+    baseURL: `http://127.0.0.1:${webPort}`,
+    viewport: { width: 1440, height: 900 },
+    trace: "on",
+    video: "on",
+    screenshot: "on",
+  },
+});

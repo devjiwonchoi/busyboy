@@ -1,8 +1,6 @@
 /**
- * Tududi inbox quick-add: `#tag`, `+project`, and a due day.
- * A tag is `[A-Za-z0-9_-]+`. `+"quoted name"` keeps spaces; the first project wins.
- * 오늘/내일/모레 and today/tomorrow/"day after tomorrow" become a due date.
- * The first due word wins. Later ones are still removed from the title.
+ * `#tag`, `+project`, and a due word become a task. A weekday or a time of day
+ * sets the calendar day and leaves the title. The first due word wins.
  */
 import { addCalendarDays, isCalendarDay } from "./calendar.ts";
 
@@ -64,29 +62,74 @@ function isMarker(token: string): boolean {
   return token.startsWith("#") || token.startsWith("+");
 }
 
+const WEEKDAY_EN = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+] as const;
+const WEEKDAY_KO = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"] as const;
+
+function weekdayTarget(token: string): number | null {
+  const korean = WEEKDAY_KO.indexOf(token as (typeof WEEKDAY_KO)[number]);
+  if (korean >= 0) return korean;
+  const english = WEEKDAY_EN.indexOf(token.toLowerCase() as (typeof WEEKDAY_EN)[number]);
+  return english >= 0 ? english : null;
+}
+
+function isTimeToken(token: string): boolean {
+  return /^(?:\d{1,2}(?::\d{2})?(?:am|pm)|\d{1,2}시|오전|오후)$/iu.test(token);
+}
+
+function weekdayOf(day: string): number {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, date ?? 1)).getUTCDay();
+}
+
+function daysUntilWeekday(today: string, target: number, nextWeek: boolean): number {
+  const delta = (target - weekdayOf(today) + 7) % 7;
+  if (!nextWeek) return delta;
+  return delta === 0 ? 7 : delta;
+}
+
 function dateSpan(tokens: readonly string[], index: number): number {
   const phrase = tokens
     .slice(index, index + 3)
     .join(" ")
     .toLowerCase();
   if (phrase === "day after tomorrow") return 3;
-  const token = (tokens[index] ?? "").toLowerCase();
+  const token = tokens[index] ?? "";
+  const lower = token.toLowerCase();
+  if (lower === "next" && weekdayTarget(tokens[index + 1] ?? "") !== null) return 2;
   if (
-    token === "today" ||
-    token === "tomorrow" ||
+    lower === "today" ||
+    lower === "tomorrow" ||
     token === "오늘" ||
     token === "내일" ||
-    token === "모레"
+    token === "모레" ||
+    weekdayTarget(token) !== null
   ) {
     return 1;
   }
   return 0;
 }
 
-function dateOffset(tokens: readonly string[], index: number, span: number): number {
+function dateOffset(tokens: readonly string[], index: number, span: number, today: string): number {
   if (span === 3) return 2;
-  const token = (tokens[index] ?? "").toLowerCase();
-  if (token === "내일" || token === "tomorrow") return 1;
+  const token = tokens[index] ?? "";
+  const lower = token.toLowerCase();
+  if (lower === "next") {
+    const target = weekdayTarget(tokens[index + 1] ?? "");
+    return target === null || !isCalendarDay(today) ? 0 : daysUntilWeekday(today, target, true);
+  }
+  const weekday = weekdayTarget(token);
+  if (weekday !== null) {
+    return isCalendarDay(today) ? daysUntilWeekday(today, weekday, false) : 0;
+  }
+  if (token === "내일" || lower === "tomorrow") return 1;
   if (token === "모레") return 2;
   return 0;
 }
@@ -103,8 +146,9 @@ export function parseQuickAdd(text: string, today?: string): QuickAdd {
     if (!isMarker(token)) {
       const span = dateSpan(tokens, index);
       if (span > 0) {
-        if (dueOffset === null) dueOffset = dateOffset(tokens, index, span);
+        if (dueOffset === null) dueOffset = dateOffset(tokens, index, span, today ?? "");
         index += span;
+        while (isTimeToken(tokens[index] ?? "")) index += 1;
         continue;
       }
       kept.push(token);

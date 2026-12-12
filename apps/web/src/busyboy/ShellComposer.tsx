@@ -1,13 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
-import {
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-  type RuntimeMode,
-  type RuntimeRequestId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId, type RuntimeMode } from "@t3tools/contracts";
 import {
   pickDirector,
   pickManager,
@@ -22,14 +16,16 @@ import {
   type ChatComposerHandle,
   type ChatComposerProps,
 } from "../components/chat/ChatComposer";
+import { ComposerPendingApprovalActions } from "../components/chat/ComposerPendingApprovalActions";
 import { ComposerSurface } from "../components/chat/ComposerSurface";
 import type { ComposerPromptHistory } from "../components/chat/composerPromptHistory";
-import { useComposerDraftStore } from "../composerDraftStore";
+import { usePendingThreadRequests } from "../components/chat/usePendingThreadRequests";
+import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { toastManager } from "../components/ui/toast";
 import { useEnvironmentSettings } from "../hooks/useSettings";
 import { useTheme } from "../hooks/useTheme";
 import type { ShortcutMatchContext } from "../keybindings";
-import { useThreadShells } from "../state/entities";
+import { useQuietThreadProjection, useThreadShells } from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -82,6 +78,21 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
   const composerTerminalContextsRef = useRef<
     ChatComposerProps["composerTerminalContextsRef"]["current"]
   >([]);
+  const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
+  const serverProjection = useQuietThreadProjection(threadRef)?.projection ?? null;
+  const pending = usePendingThreadRequests({
+    environmentId,
+    activeThreadId: threadId,
+    serverProjection,
+    supportsQuestionAttachments: false,
+    composerDraftTarget: threadRef ?? DraftId.make("busyboy-shell"),
+    setComposerDraftPrompt,
+    promptRef,
+    composerRef,
+    setThreadError: (_id, error) => {
+      if (error) toastManager.add({ type: "error", title: error });
+    },
+  });
 
   if (!threadRef || !threadId) return null;
 
@@ -109,6 +120,18 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
     <div className="chat-composer-lane pb-2">
       <div className="relative z-10 mx-auto w-full max-w-(--chat-content-max-width)">
         <ComposerSurface.Shell>
+          {pending.activePendingApproval ? (
+            <div className="flex justify-end px-3 pt-2">
+              <ComposerPendingApprovalActions
+                requestId={pending.activePendingApproval.requestId}
+                isResponding={pending.respondingRequestIds.includes(
+                  pending.activePendingApproval.requestId,
+                )}
+                canRespond={pending.activePendingApproval.responseCapability === "live"}
+                onRespondToApproval={pending.onRespondToApproval}
+              />
+            </div>
+          ) : null}
           <ComposerSurface.Host>
             <ChatComposer
               omitControls
@@ -143,12 +166,12 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
               keepFullHistory
               onToggleKeepFullHistory={() => undefined}
               environmentUnavailable={null}
-              activePendingApproval={null}
-              pendingApprovals={[]}
+              activePendingApproval={pending.activePendingApproval}
+              pendingApprovals={pending.pendingApprovals}
               onHeldRequestIdsChange={() => undefined}
-              pendingUserInputs={[]}
-              activePendingIsResponding={false}
-              respondingRequestIds={[] as RuntimeRequestId[]}
+              pendingUserInputs={pending.pendingUserInputs}
+              activePendingIsResponding={pending.activePendingIsResponding}
+              respondingRequestIds={pending.respondingRequestIds}
               runtimeMode={runtimeMode}
               lockedProvider={null}
               providerStatuses={[...providerStatuses]}
@@ -185,11 +208,15 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
               onSteerNextQueuedMessage={() => false}
               onResume={() => undefined}
               onInterrupt={() => undefined}
-              onSelectActivePendingUserInputOption={() => false}
-              onAdvanceActivePendingUserInput={() => undefined}
-              onDismissActivePendingUserInput={() => undefined}
-              onPreviousActivePendingUserInputQuestion={() => undefined}
-              onChangeActivePendingUserInputCustomAnswer={() => undefined}
+              onSelectActivePendingUserInputOption={pending.onSelectActivePendingUserInputOption}
+              onAdvanceActivePendingUserInput={pending.onAdvanceActivePendingUserInput}
+              onDismissActivePendingUserInput={pending.onDismissUserInput}
+              onPreviousActivePendingUserInputQuestion={
+                pending.onPreviousActivePendingUserInputQuestion
+              }
+              onChangeActivePendingUserInputCustomAnswer={
+                pending.onChangeActivePendingUserInputCustomAnswer
+              }
               onProviderModelSelect={() => undefined}
               onOpenProviderSetup={() => undefined}
               getModelDisabledReason={() => null}

@@ -253,6 +253,11 @@ const make = Effect.gen(function* () {
     readonly title: string;
     readonly workspaceRoot: string;
   }) {
+    // A named project has no folder yet. The lookup normalizes a real path, so
+    // create the directory before asking whether a project already uses it.
+    yield* fileSystem
+      .makeDirectory(input.workspaceRoot, { recursive: true })
+      .pipe(Effect.mapError(() => refused("그 폴더를 만들 수 없어요.")));
     const found = yield* projects
       .getByWorkspaceRoot(input.workspaceRoot)
       .pipe(Effect.mapError(() => refused("그 폴더를 확인하지 못했어요.")));
