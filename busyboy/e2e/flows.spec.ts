@@ -1,13 +1,16 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import { expect, test } from "../../apps/web/node_modules/playwright/test.mjs";
+import { expect, test } from "./playwright.mjs";
 
 import {
   assertBusyboyAuth,
   chat,
   expectReply,
   failAsk,
+  failManagerStart,
+  failTodoHandoff,
+  holdTaskSocket,
   openApp,
   send,
   shots,
@@ -97,14 +100,15 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
   await add.press("Enter");
   await expect(page.getByText("할 일을 추가했어요.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /장보기/ })).toBeVisible();
+  await expect(page.getByText("내일", { exact: true }).first()).toBeVisible();
+  await expect(page.locator("[data-todos=ready]").getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
   await page.screenshot({ path: NodePath.join(shots, "todos-added-toast.png") });
   await add.fill("회의 금요일");
   await add.press("Enter");
   await expect(page.getByRole("button", { name: /회의/ })).toBeVisible();
   await add.fill("ship tomorrow 3pm");
   await add.press("Enter");
-  await expect(page.getByRole("button", { name: /ship/ })).toBeVisible();
-  await expect(page.getByText("3pm")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^ship\b/ })).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "todos-quick-add.png") });
 
   await page
@@ -115,18 +119,21 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
   await add.press("Enter");
   await expect(page.getByRole("button", { name: /스펙 작성/ })).toBeVisible();
 
-  const tasks = await fetch("http://127.0.0.1:3002/api/v1/tasks").then((response) =>
+  const tasks = await fetch(`${stack().tududiUrl}/api/v1/tasks`).then((response) =>
     response.json(),
   );
-  const titles = (tasks.tasks as { name: string; due_date: string | null }[]).map((task) => ({
+  const titles = (
+    tasks.tasks as { name: string; due_date: string | null; due_time: string | null }[]
+  ).map((task) => ({
     name: task.name,
     due: task.due_date,
+    dueTime: task.due_time,
   }));
   const days = stack();
-  expect(titles).toContainEqual({ name: "장보기", due: days.tomorrow });
-  expect(titles).toContainEqual({ name: "회의", due: days.friday });
-  expect(titles).toContainEqual({ name: "ship", due: days.tomorrow });
-  expect(titles).toContainEqual({ name: "스펙 작성", due: null });
+  expect(titles).toContainEqual({ name: "장보기", due: days.tomorrow, dueTime: null });
+  expect(titles).toContainEqual({ name: "회의", due: days.friday, dueTime: null });
+  expect(titles).toContainEqual({ name: "ship", due: days.tomorrow, dueTime: "15:00" });
+  expect(titles).toContainEqual({ name: "스펙 작성", due: null, dueTime: null });
 
   const info = stack();
   const shopRoot = NodePath.join(info.home, "projects", "shop");
@@ -144,6 +151,7 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
     timeout: 60_000,
   });
   await expect(lists.getByLabel("확인 필요").first()).toBeVisible();
+  await expect(lists.getByLabel("needs-you")).toHaveCount(0);
   await page.screenshot({ path: NodePath.join(shots, "todos-handoff.png") });
   await page.getByRole("button", { name: "스펙 확정" }).click();
   await expect(page.getByText("스펙을 확정했어요.").first()).toBeVisible();
@@ -153,6 +161,35 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
   );
   await expect(page.getByText("shop 매니저가 작업 중이에요.")).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "todos-needs-you-cleared.png") });
+});
+
+test("a project panel shows loading, then an empty list, then a Korean due label", async ({
+  page,
+}) => {
+  const release = await holdTaskSocket(page);
+  await openApp(page);
+  await expectReply(page, "empty-panel 매니저가 준비됐어요.", "empty-panel 프로젝트 시작하자");
+  await chat(page)
+    .getByRole("button", { name: /empty-panel/ })
+    .click();
+  await page.getByRole("button", { name: "정보 패널" }).click();
+  await page.locator(".bb-info").getByRole("button", { name: "할 일", exact: true }).click();
+  const todos = page.locator("[data-project-todos]");
+  await expect(todos.locator("[data-todos=loading]")).toBeVisible();
+  await expect(todos.getByText("할 일 없음")).toHaveCount(0);
+  await page.screenshot({ path: NodePath.join(shots, "project-todos-loading.png") });
+  release();
+  await expect(todos.locator("[data-todos=empty]")).toBeVisible();
+  await expect(todos.getByText("할 일 없음")).toBeVisible();
+  await expect(todos.getByText("불러오는 중")).toHaveCount(0);
+  const add = todos.getByRole("textbox", { name: "할 일 추가" });
+  await add.fill("패널 내일");
+  await add.press("Enter");
+  await expect(todos.getByRole("button", { name: /패널/ })).toBeVisible();
+  await expect(todos.getByText("내일", { exact: true })).toBeVisible();
+  await expect(todos.getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
+  await expect(todos.getByLabel("needs-you")).toHaveCount(0);
+  await page.screenshot({ path: NodePath.join(shots, "project-todos-due.png") });
 });
 
 test("a failed send shows an error and keeps the draft", async ({ page }) => {
@@ -179,7 +216,7 @@ test("a failed send shows an error and keeps the draft", async ({ page }) => {
   await page.screenshot({ path: NodePath.join(shots, "send-failure.png") });
 });
 
-test("keybindings follow the session list and a missing project leaves it", async ({ page }) => {
+test("session keybindings move through the list", async ({ page }) => {
   await openApp(page);
   await expectReply(page, "shop 매니저가 준비됐어요.", "shop 프로젝트 시작하자");
   await page.keyboard.press("Control+n");
@@ -216,11 +253,7 @@ test("a running turn can be stopped, and an attachment is kept", async ({ page }
 
   await chat(page).getByRole("button", { name: /shop/ }).click();
   await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
-  const attach = page.getByRole("button", { name: /Attach files/ });
-  if ((await attach.count()) === 0) {
-    await page.screenshot({ path: NodePath.join(shots, "attach-absent.png") });
-    return;
-  }
+  await expect(page.getByRole("button", { name: /Attach files/ })).toBeVisible();
   await page.locator("form input[type=file]").setInputFiles({
     name: "busyboy-note.txt",
     mimeType: "text/plain",
@@ -236,6 +269,71 @@ test("a running turn can be stopped, and an attachment is kept", async ({ page }
   await page.getByRole("button", { name: "파일", exact: true }).click();
   await expect(page.locator(".bb-info").getByText("busyboy-note.txt")).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "attachment-kept.png") });
+});
+
+test("a missing project redirects home and shows a toast", async ({ page }) => {
+  await openApp(page);
+  await expect(chat(page).getByRole("button", { name: /shop/ })).toBeVisible();
+  // The desktop bridge uses hash history, so the project route lives after #.
+  await page.goto("/#/m/project-does-not-exist");
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText("그 프로젝트를 찾지 못했어요."),
+  ).toBeVisible();
+  await expect(page).not.toHaveURL(/#\/m\/project-does-not-exist/);
+  await page.screenshot({ path: NodePath.join(shots, "missing-project.png") });
+});
+
+test("a manager start failure shows a toast and keeps the draft", async ({ page }) => {
+  await failManagerStart(page, "keep this manager draft");
+  await openApp(page);
+  await chat(page).getByRole("button", { name: /shop/ }).click();
+  await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
+  const box = page.getByRole("textbox", { name: /Message/ });
+  await send(page, "keep this manager draft");
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText("the manager could not start"),
+  ).toBeVisible();
+  await expect(box).toContainText("keep this manager draft");
+  await page.screenshot({ path: NodePath.join(shots, "manager-start-failure.png") });
+});
+
+test("archiving a project shows an undo toast and undo restores it", async ({ page }) => {
+  await openApp(page);
+  await chat(page)
+    .getByRole("button", { name: /e2e-en/ })
+    .click();
+  await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
+  await page.getByRole("button", { name: "정보 패널" }).click();
+  await page.getByRole("button", { name: "보관", exact: true }).click();
+  const toast = page.getByRole("region", { name: "Notifications" });
+  await expect(toast.getByText("보관했어요.")).toBeVisible();
+  await expect(chat(page).getByRole("button", { name: /e2e-en/ })).toHaveCount(0);
+  await toast.getByRole("button", { name: "되돌리기", exact: true }).click();
+  await expect(chat(page).getByRole("button", { name: /e2e-en/ })).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "archive-undo.png") });
+});
+
+test("a todo handoff failure shows an error", async ({ page }) => {
+  await failTodoHandoff(page);
+  await openApp(page);
+  await page
+    .getByRole("navigation", { name: "busyboy" })
+    .getByRole("button", { name: /할 일/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "할 일 목록" })
+    .getByRole("button", { name: /shop/ })
+    .click();
+  const add = page.getByRole("textbox", { name: "할 일 추가" });
+  await add.fill("핸드오프 실패 #agent");
+  await add.press("Enter");
+  await page.getByRole("button", { name: /핸드오프 실패/ }).click();
+  await page.getByRole("button", { name: "에이전트에게 넘기기" }).click();
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByText("넘기지 못했어요."),
+  ).toBeVisible();
+  await expect(page.getByText("매니저에게 넘겼어요.")).toHaveCount(0);
+  await page.screenshot({ path: NodePath.join(shots, "handoff-failure.png") });
 });
 
 test("a bad bearer token does not open a silent shell", async ({ page }) => {

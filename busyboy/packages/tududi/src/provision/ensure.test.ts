@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
 
-import { ensureTududiAccess } from "./ensure.ts";
+import { ensureTududiAccess, tududiUserCreateSpawn } from "./ensure.ts";
 import { enableWorkflowsOnce } from "./workflows.ts";
 import type { TududiAccount } from "./account.ts";
 import { type FetchResponse, type ProvisionFetch } from "./mint.ts";
@@ -114,6 +114,25 @@ describe("ensureTududiAccess", () => {
     expect(NodeFS.statSync(NodePath.join(home, "busyboy", "credentials.json")).mode & 0o777).toBe(
       0o600,
     );
+  });
+});
+
+describe("tududiUserCreateSpawn", () => {
+  it("passes the password in the environment and not on the command line", () => {
+    const password = "not-on-argv";
+    const launch = tududiUserCreateSpawn({
+      tududiDir: "/tmp/tududi",
+      databaseUrl: "postgres://localhost/tududi_dev",
+      account: { email: "owner@example.com", password, source: "generated" },
+    });
+    expect(launch.command).toBe(process.execPath);
+    expect(launch.args).toEqual([expect.stringMatching(/create-user\.mjs$/u)]);
+    expect(launch.cwd).toBe("/tmp/tududi/backend");
+    expect(launch.args.some((arg) => arg.includes(password))).toBe(false);
+    expect(launch.env.BUSYBOY_TUDUDI_USER_EMAIL).toBe("owner@example.com");
+    expect(launch.env.BUSYBOY_TUDUDI_USER_PASSWORD).toBe(password);
+    expect(launch.env.BUSYBOY_TUDUDI_USER_ADMIN).toBe("true");
+    expect(launch.env.DATABASE_URL).toBe("postgres://localhost/tududi_dev");
   });
 });
 

@@ -1,6 +1,6 @@
 import * as NodePath from "node:path";
 
-import { expect, test } from "../../apps/web/node_modules/playwright/test.mjs";
+import { expect, test } from "./playwright.mjs";
 
 import { chat, expectReply, failAsk, openApp, send, shots } from "./support.ts";
 
@@ -28,6 +28,11 @@ test("a phone can hire, open a manager, add a todo, and see a send failure", asy
   await add.press("Enter");
   await expect(page.getByText("할 일을 추가했어요.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "휴대폰 장보기" })).toBeVisible();
+  await add.fill("일정 내일");
+  await add.press("Enter");
+  const scheduled = page.getByRole("button", { name: /일정/ });
+  await expect(scheduled).toBeVisible();
+  await expect(scheduled.getByText("내일", { exact: true })).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "mobile-todo.png") });
 
   await page
@@ -73,11 +78,7 @@ test("a phone can stop a turn and keep an attachment", async ({ page }) => {
   await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
   const expandAgain = page.getByRole("button", { name: "Expand composer" });
   if (await expandAgain.isVisible().catch(() => false)) await expandAgain.click();
-  const attach = page.getByRole("button", { name: /Attach files/ });
-  if ((await attach.count()) === 0) {
-    await page.screenshot({ path: NodePath.join(shots, "mobile-attach-absent.png") });
-    return;
-  }
+  await expect(page.getByRole("button", { name: /Attach files/ })).toBeVisible();
   await page.locator("form input[type=file]").setInputFiles({
     name: "busyboy-phone.txt",
     mimeType: "text/plain",

@@ -69,6 +69,7 @@ export function startTududi(port) {
           note: body.note ?? null,
           project_uid: body.project_uid ?? null,
           due_date: body.due_date ?? null,
+          due_time: body.due_time ?? null,
           tags: Array.isArray(body.tags) ? body.tags.map((name) => ({ name: String(name) })) : [],
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -91,6 +92,7 @@ export function startTududi(port) {
         if (request.method === "PATCH") {
           if (typeof body.name === "string") task.name = body.name;
           if ("due_date" in body) task.due_date = body.due_date;
+          if ("due_time" in body) task.due_time = body.due_time;
           if ("note" in body) task.note = body.note;
           if ("project_uid" in body) task.project_uid = body.project_uid;
           if ("status" in body) task.status = Number(body.status);
@@ -117,10 +119,13 @@ export function startTududi(port) {
     });
   });
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
     server.listen(port, "127.0.0.1", () => {
+      const address = server.address();
+      const bound = typeof address === "object" && address ? address.port : port;
       resolve({
-        port,
+        port: bound,
         close: () =>
           new Promise((done) => {
             server.close(() => done());

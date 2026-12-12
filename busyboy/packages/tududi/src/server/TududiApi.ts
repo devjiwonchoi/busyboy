@@ -68,7 +68,10 @@ export const Task = Schema.Struct({
   is_virtual_occurrence: Schema.optional(Schema.NullOr(Schema.Boolean)),
   // 0 low, 1 medium, 2 high. Null is unset. start_date is the user's local day.
   priority: Schema.optional(Schema.NullOr(Schema.Union([Schema.Number, Schema.String]))),
+  // Calendar day on the wire. A clock time is due_time (HH:mm) with due_has_time.
   due_date: Schema.optional(Schema.NullOr(Schema.String)),
+  due_time: Schema.optional(Schema.NullOr(Schema.String)),
+  due_has_time: Schema.optional(Schema.NullOr(Schema.Boolean)),
   start_date: Schema.optional(Schema.NullOr(Schema.String)),
   order: Schema.optional(Schema.NullOr(Schema.Number)),
 });

@@ -1,7 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createElement, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { DEFAULT_VIEW_SETTINGS, formatDay } from "@busyboy/taskview";
+import type { ListViewSettings, Todo } from "@busyboy/taskview";
 import { useTaskViewClient } from "@busyboy/taskview/react";
-import type { Todo } from "@busyboy/taskview";
+import { TaskViewFieldsProvider, TodoList } from "@busyboy/taskview-ui";
+import {
+  Archive,
+  ChevronLeft,
+  ListChecks,
+  MessageSquare,
+  PanelRight,
+  Plus,
+  Search,
+  Settings,
+  Star,
+  X,
+} from "lucide-react";
 
 import { useShellHost } from "./host.tsx";
 import { useShellUi, type ShellButtonProps } from "./ui.tsx";
@@ -77,6 +91,7 @@ export function ShellApp({
   readonly children?: ReactNode;
 }) {
   const host = useShellHost();
+  const { Input, Textarea } = useShellUi();
   const surface = parseShellPath(host.pathname, host.hash);
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
@@ -187,108 +202,95 @@ export function ShellApp({
   );
 
   return (
-    <div className="bb-app dark" data-busyboy-shell="" data-phone={host.phone ? "true" : "false"}>
-      <Rail
-        active={
-          chat
-            ? "chat"
-            : surface.kind === "tasks"
-              ? "task"
-              : surface.kind === "settings"
-                ? "settings"
-                : "chat"
-        }
-        badge={host.taskBadge}
-        onChat={() => host.navigate({ kind: "home" })}
-        onTasks={() => host.navigate({ kind: "tasks" })}
-        onSettings={() => host.navigate({ kind: "settings" })}
-      />
-      {chat && !host.phone ? sessionList : null}
-      {chat && host.phone ? (
-        <PhoneSheet open={sessionsOpen} title="세션" onClose={() => setSessionsOpen(false)}>
-          {sessionList}
-        </PhoneSheet>
-      ) : null}
-      <div className="bb-main">
-        {chat && surface.kind === "director" ? (
-          <DirectorChat
-            onOpenSessions={() => setSessionsOpen(true)}
-            {...(renderMarkdown ? { renderMarkdown } : {})}
-          />
-        ) : null}
-        {chat && surface.kind !== "director" && activeProject && surface.kind === "worker" ? (
-          <WorkerDrillIn
-            project={activeProject}
-            manager={manager}
-            thread={activeThreads.find((thread) => thread.threadId === surface.threadId) ?? null}
-            now={now}
-            renderWorker={renderWorker}
-            onBack={() => host.navigate({ kind: "manager", projectId: activeProject.projectId })}
-            onTool={(tool) => {
-              const thread = activeThreads.find((item) => item.threadId === surface.threadId);
-              if (!thread) return;
-              host.openWorkerTool(thread.environmentId, thread.threadId, tool);
-            }}
-          />
-        ) : null}
-        {chat &&
-        surface.kind !== "director" &&
-        activeProject &&
-        manager &&
-        surface.kind !== "worker" ? (
-          <ManagerChat
-            project={activeProject}
-            manager={manager}
-            threads={activeThreads}
-            onOpenSessions={() => setSessionsOpen(true)}
-            {...(renderMarkdown ? { renderMarkdown } : {})}
-            onOpenWork={() => openPanel(host, activeProject.projectId, "work")}
-            onOpenThread={(threadId) =>
-              host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId })
-            }
-          />
-        ) : null}
-        {chat &&
-        surface.kind !== "director" &&
-        activeProject &&
-        !manager &&
-        surface.kind !== "worker" ? (
-          <PendingManager
-            project={activeProject}
-            failed={host.preparing[activeProject.key] === "failed"}
-            note={host.managerNote[activeProject.key] ?? null}
-            onRetry={() => host.retryManager(activeProject.key)}
-          />
-        ) : null}
-        {chat && surface.kind !== "director" && !activeProject ? (
-          <EmptyHome
-            bootstrapped={host.bootstrapped}
-            onCreate={() => setCreating(true)}
-            onOpenSessions={() => setSessionsOpen(true)}
-          />
-        ) : null}
-        {chat ? null : children}
-      </div>
-      {chat &&
-      surface.kind !== "director" &&
-      activeProject &&
-      host.prefs.panelOpen &&
-      surface.kind !== "worker" &&
-      !host.phone ? (
-        <InfoPanel
-          project={activeProject}
-          manager={manager}
-          threads={activeThreads}
-          panel={parsePanel(host.search) ?? host.prefs.panel}
-          onPanel={(panel) => openPanel(host, activeProject.projectId, panel)}
-          onClose={() => host.patchPrefs({ panelOpen: false })}
-          onOpenThread={(threadId) =>
-            host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId })
+    <TaskViewFieldsProvider input={Input} textarea={Textarea} copy={shellCopy}>
+      <div className="bb-app dark" data-busyboy-shell="" data-phone={host.phone ? "true" : "false"}>
+        <Rail
+          active={
+            chat
+              ? "chat"
+              : surface.kind === "tasks"
+                ? "task"
+                : surface.kind === "settings"
+                  ? "settings"
+                  : "chat"
           }
+          badge={host.taskBadge}
+          onChat={() => host.navigate({ kind: "home" })}
+          onTasks={() => host.navigate({ kind: "tasks" })}
+          onSettings={() => host.navigate({ kind: "settings" })}
         />
-      ) : null}
-      {chat && host.phone && activeProject && host.prefs.panelOpen && surface.kind !== "worker" ? (
-        <PhoneSheet open title="정보" onClose={() => host.patchPrefs({ panelOpen: false })}>
+        {chat && !host.phone ? sessionList : null}
+        {chat && host.phone ? (
+          <PhoneSheet open={sessionsOpen} title="세션" onClose={() => setSessionsOpen(false)}>
+            {sessionList}
+          </PhoneSheet>
+        ) : null}
+        <div className="bb-main">
+          {chat && surface.kind === "director" ? (
+            <DirectorChat
+              onOpenSessions={() => setSessionsOpen(true)}
+              {...(renderMarkdown ? { renderMarkdown } : {})}
+            />
+          ) : null}
+          {chat && surface.kind !== "director" && activeProject && surface.kind === "worker" ? (
+            <WorkerDrillIn
+              project={activeProject}
+              manager={manager}
+              thread={activeThreads.find((thread) => thread.threadId === surface.threadId) ?? null}
+              now={now}
+              renderWorker={renderWorker}
+              onBack={() => host.navigate({ kind: "manager", projectId: activeProject.projectId })}
+              onTool={(tool) => {
+                const thread = activeThreads.find((item) => item.threadId === surface.threadId);
+                if (!thread) return;
+                host.openWorkerTool(thread.environmentId, thread.threadId, tool);
+              }}
+            />
+          ) : null}
+          {chat &&
+          surface.kind !== "director" &&
+          activeProject &&
+          manager &&
+          surface.kind !== "worker" ? (
+            <ManagerChat
+              project={activeProject}
+              manager={manager}
+              threads={activeThreads}
+              onOpenSessions={() => setSessionsOpen(true)}
+              {...(renderMarkdown ? { renderMarkdown } : {})}
+              onOpenWork={() => openPanel(host, activeProject.projectId, "work")}
+              onOpenThread={(threadId) =>
+                host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId })
+              }
+            />
+          ) : null}
+          {chat &&
+          surface.kind !== "director" &&
+          activeProject &&
+          !manager &&
+          surface.kind !== "worker" ? (
+            <PendingManager
+              project={activeProject}
+              failed={host.preparing[activeProject.key] === "failed"}
+              note={host.managerNote[activeProject.key] ?? null}
+              onRetry={() => host.retryManager(activeProject.key)}
+            />
+          ) : null}
+          {chat && surface.kind !== "director" && !activeProject ? (
+            <EmptyHome
+              bootstrapped={host.bootstrapped}
+              onCreate={() => setCreating(true)}
+              onOpenSessions={() => setSessionsOpen(true)}
+            />
+          ) : null}
+          {chat ? null : children}
+        </div>
+        {chat &&
+        surface.kind !== "director" &&
+        activeProject &&
+        host.prefs.panelOpen &&
+        surface.kind !== "worker" &&
+        !host.phone ? (
           <InfoPanel
             project={activeProject}
             manager={manager}
@@ -296,23 +298,44 @@ export function ShellApp({
             panel={parsePanel(host.search) ?? host.prefs.panel}
             onPanel={(panel) => openPanel(host, activeProject.projectId, panel)}
             onClose={() => host.patchPrefs({ panelOpen: false })}
-            onOpenThread={(threadId) => {
-              host.patchPrefs({ panelOpen: false });
-              host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId });
+            onOpenThread={(threadId) =>
+              host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId })
+            }
+          />
+        ) : null}
+        {chat &&
+        host.phone &&
+        activeProject &&
+        host.prefs.panelOpen &&
+        surface.kind !== "worker" ? (
+          <PhoneSheet open title="정보" onClose={() => host.patchPrefs({ panelOpen: false })}>
+            <InfoPanel
+              project={activeProject}
+              manager={manager}
+              threads={activeThreads}
+              panel={parsePanel(host.search) ?? host.prefs.panel}
+              onPanel={(panel) => openPanel(host, activeProject.projectId, panel)}
+              onClose={() => host.patchPrefs({ panelOpen: false })}
+              onOpenThread={(threadId) => {
+                host.patchPrefs({ panelOpen: false });
+                host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId });
+              }}
+            />
+          </PhoneSheet>
+        ) : null}
+        {creating ? (
+          <NewProjectDialog
+            onClose={() => {
+              setCreating(false);
+              const box = document.querySelector<HTMLElement>(
+                "[data-busyboy-shell] [role=textbox]",
+              );
+              box?.focus();
             }}
           />
-        </PhoneSheet>
-      ) : null}
-      {creating ? (
-        <NewProjectDialog
-          onClose={() => {
-            setCreating(false);
-            const box = document.querySelector<HTMLElement>("[data-busyboy-shell] [role=textbox]");
-            box?.focus();
-          }}
-        />
-      ) : null}
-    </div>
+        ) : null}
+      </div>
+    </TaskViewFieldsProvider>
   );
 }
 
@@ -702,7 +725,7 @@ function ManagerChat({
             ))}
         </div>
       </div>
-      <Composer placeholder={`${project.title} 매니저에게 메시지 보내기…`} />
+      <Composer />
     </>
   );
 }
@@ -737,12 +760,7 @@ function PendingManager({
       <div className="bb-empty">
         <div className="bb-card">
           <strong>{failed ? "매니저를 아직 시작하지 못했어요" : "매니저를 준비하고 있어요"}</strong>
-          <p>
-            {note ??
-              (failed
-                ? "다시 시도해 주세요."
-                : "프로젝트가 등록되고 모델을 쓸 수 있으면 매니저 대화를 만들어요.")}
-          </p>
+          {note || failed ? <p>{note ?? "다시 시도해 주세요."}</p> : null}
           {failed ? (
             <div className="bb-actions">
               <ShellButton type="button" onClick={onRetry}>
@@ -938,14 +956,16 @@ function DirectorChat({
           />
         </div>
       </div>
-      <Composer placeholder="디렉터에게 말하기…" />
+      <Composer />
     </>
   );
 }
 
-function Composer({ placeholder }: { readonly placeholder: string }) {
+function Composer() {
   const { Composer: View } = useShellUi();
-  return <View placeholder={placeholder} />;
+  // `never` lets ShellComposer keep the placeholder parameter it ignores.
+  const render = View as (props: Record<string, never>) => ReactNode;
+  return createElement(render);
 }
 
 function WorkerDrillIn({
@@ -1026,19 +1046,26 @@ function ProjectTodos({
   readonly projectTitle: string;
 }) {
   const client = useTaskViewClient();
-  const { Checkbox, Input, notify } = useShellUi();
+  const { notify } = useShellUi();
   const [todos, setTodos] = useState<readonly Todo[]>([]);
-  const [draft, setDraft] = useState("");
+  const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [today, setToday] = useState("");
   useEffect(() => {
     let alive = true;
     const load = () => {
       void client
         .listTodos({ kind: "project", id: projectId })
         .then((next) => {
-          if (alive) setTodos(next);
+          if (!alive) return;
+          setTodos(next);
+          setToday(formatDay(new Date()));
+          setPhase("ready");
         })
         .catch(() => {
-          if (alive) notify({ type: "error", title: "할 일을 불러오지 못했어요." });
+          if (!alive) return;
+          notify({ type: "error", title: shellCopy.tasksUnavailable });
+          setPhase((current) => (current === "loading" ? "error" : current));
         });
     };
     load();
@@ -1048,54 +1075,45 @@ function ProjectTodos({
       stop();
     };
   }, [client, notify, projectId]);
-  const open = todos.filter((todo) => !todo.completed);
+  const settings: ListViewSettings = {
+    ...DEFAULT_VIEW_SETTINGS,
+    groupBy: "none",
+    sortBy: "date",
+    showCompleted,
+  };
+  const openCount = todos.filter((todo) => !todo.completed).length;
   return (
-    <div className="bb-card">
-      {open.length === 0 ? <p className="bb-stub">할 일 없음</p> : null}
-      {open.map((todo) => (
-        <label key={todo.id} className="bb-todo">
-          <Checkbox
-            checked={todo.completed}
-            onCheckedChange={(checked) => {
-              void client.setCompleted(todo.id, checked).catch(() => {
-                notify({ type: "error", title: "할 일을 바꾸지 못했어요." });
-              });
-            }}
-          />
-          <span className="bb-todo-title">{todo.title}</span>
-          <span className="bb-muted">{todo.dueDate ?? todo.startDate ?? ""}</span>
-          <i className="bb-agent" data-state={todo.agentState} aria-label={todo.agentState} />
-        </label>
-      ))}
-      <form
-        className="bb-quick"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const text = draft.trim();
-          if (!text) return;
-          setDraft("");
-          void client
+    <div className="bb-card" data-project-todos="">
+      <TodoList
+        todos={phase === "ready" ? todos : []}
+        projects={[{ id: projectId, name: projectTitle, openCount }]}
+        settings={settings}
+        today={today}
+        phase={phase}
+        selectedId={null}
+        onSelect={() => undefined}
+        onCreate={(text) =>
+          client
             .createTodo({
               text,
               list: { kind: "project", id: projectId },
               projectTitle,
             })
-            .then(
-              () => notify({ type: "success", title: "할 일을 추가했어요." }),
-              () => {
-                setDraft(text);
-                notify({ type: "error", title: "할 일을 넣지 못했어요." });
-              },
-            );
+            .then(() => undefined)
+        }
+        onToggle={(id, completed) => {
+          void client.setCompleted(id, completed).catch(() => {
+            notify({ type: "error", title: shellCopy.todoUpdateFailed });
+          });
         }}
-      >
-        <Input
-          value={draft}
-          placeholder="할 일 추가"
-          aria-label="할 일 추가"
-          onChange={(event) => setDraft(event.target.value)}
-        />
-      </form>
+        onReorder={(id, order) =>
+          client.updateTodo(id, { order }).then(
+            () => undefined,
+            () => notify({ type: "error", title: shellCopy.reorderFailed }),
+          )
+        }
+        onShowCompleted={setShowCompleted}
+      />
     </div>
   );
 }
@@ -1226,7 +1244,7 @@ function InfoPanel({
   return (
     <aside className="bb-info">
       <div className="bb-list-head">
-        <h1>{project.title}</h1>
+        <h2>{project.title}</h2>
         <div className="bb-grow" />
         <ShellButton variant="ghost" size="icon-sm" aria-label="패널 닫기" onClick={onClose}>
           <CloseIcon />
@@ -1364,148 +1382,41 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
 }
 
 function ChatIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <path d="M5 16.5V7.8A2.8 2.8 0 0 1 7.8 5h8.4A2.8 2.8 0 0 1 19 7.8v5.4a2.8 2.8 0 0 1-2.8 2.8H9l-4 3z" />
-    </svg>
-  );
+  return <MessageSquare size={18} strokeWidth={1.8} />;
 }
 
 function CheckIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <path d="M8 6h10M8 12h10M8 18h10" />
-      <path d="M4.5 6.5 5.4 7.4 7 5.6M4.5 12.5 5.4 13.4 7 11.6M4.5 18.5 5.4 19.4 7 17.6" />
-    </svg>
-  );
+  return <ListChecks size={18} strokeWidth={1.8} />;
 }
 
 function GearIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" />
-    </svg>
-  );
+  return <Settings size={18} strokeWidth={1.8} />;
 }
 
 function SearchIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <circle cx="11" cy="11" r="6" />
-      <path d="m16 16 4 4" />
-    </svg>
-  );
+  return <Search size={16} strokeWidth={1.8} />;
 }
 
 function StarIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="m12 3 2.4 6.3L21 10l-5 4.2L17.5 21 12 17.6 6.5 21 8 14.2 3 10l6.6-.7z" />
-    </svg>
-  );
+  return <Star size={12} fill="currentColor" strokeWidth={1.8} aria-hidden />;
 }
 
 function PlusIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
+  return <Plus size={16} strokeWidth={1.8} />;
 }
 
 function ArchiveIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <path d="M4 7h16v12H4zM3 4h18v3H3zM10 11h4" />
-    </svg>
-  );
+  return <Archive size={16} strokeWidth={1.8} />;
 }
 
 function PanelIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <rect x="4" y="4" width="16" height="16" rx="2" />
-      <path d="M15 4v16" />
-    </svg>
-  );
+  return <PanelRight size={16} strokeWidth={1.8} />;
 }
 
 function BackIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <path d="M15 6 9 12l6 6" />
-    </svg>
-  );
+  return <ChevronLeft size={16} strokeWidth={1.8} />;
 }
 
 function CloseIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <path d="m6 6 12 12M18 6 6 18" />
-    </svg>
-  );
+  return <X size={16} strokeWidth={1.8} />;
 }

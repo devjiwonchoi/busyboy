@@ -54,7 +54,8 @@ export type ShellUi = {
     readonly onClick: () => void;
     readonly children: ReactNode;
   }) => ReactNode;
-  readonly Composer: (props: { readonly placeholder: string }) => ReactNode;
+  /** No props. `never` still accepts ShellComposer's unused placeholder parameter. */
+  readonly Composer: (props: never) => ReactNode;
   readonly notify: (notice: ShellNotice) => void;
   readonly Sheet: (props: {
     readonly open: boolean;
