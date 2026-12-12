@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { dueLabel, notePreview, projectColor } from "./labels.ts";
 import { AgentMark, PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
+import { useTaskNotify } from "./ui.tsx";
 
 let draggedId: string | null = null;
 
@@ -33,6 +34,7 @@ export function TodoList({
 }) {
   const [draft, setDraft] = useState("");
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const notify = useTaskNotify();
   const open = todos.filter((todo) => !todo.completed);
   const completed = todos.filter((todo) => todo.completed);
   const sections = groupAndSort(open, { ...settings, showCompleted: false }, projects, today);
@@ -46,8 +48,11 @@ export function TodoList({
           const text = draft.trim();
           if (text.length === 0) return;
           void onCreate(text).then(
-            () => setDraft(""),
-            () => undefined,
+            () => {
+              setDraft("");
+              notify({ type: "success", title: "할 일을 추가했어요." });
+            },
+            () => notify({ type: "error", title: "할 일을 넣지 못했어요." }),
           );
         }}
       >

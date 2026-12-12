@@ -17,6 +17,12 @@ export type ShellButtonProps = {
   readonly children?: ReactNode;
 };
 
+export type ShellNotice = {
+  readonly type: "success" | "error" | "info";
+  readonly title: string;
+  readonly description?: string;
+};
+
 /** T3 controls, supplied by the web shell so this package does not import the app. */
 export type ShellUi = {
   readonly Button: (props: ShellButtonProps) => ReactNode;
@@ -49,6 +55,13 @@ export type ShellUi = {
     readonly children: ReactNode;
   }) => ReactNode;
   readonly Composer: (props: { readonly placeholder: string }) => ReactNode;
+  readonly notify: (notice: ShellNotice) => void;
+  readonly Sheet: (props: {
+    readonly open: boolean;
+    readonly onClose: () => void;
+    readonly title: string;
+    readonly children: ReactNode;
+  }) => ReactNode;
 };
 
 const ShellUiContext = createContext<ShellUi | null>(null);

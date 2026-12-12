@@ -25,7 +25,7 @@ export function TaskSidebar({
   return (
     <nav
       aria-label="할 일 목록"
-      className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 py-3"
+      className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 py-3 max-md:w-full max-md:flex-row max-md:flex-nowrap max-md:gap-1 max-md:overflow-x-auto max-md:border-r-0 max-md:border-b max-md:py-2"
     >
       {SMART_LISTS.map((item) => (
         <ListRow
@@ -36,7 +36,9 @@ export function TaskSidebar({
           onSelect={() => onSelect(item)}
         />
       ))}
-      <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">프로젝트</p>
+      <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground max-md:shrink-0 max-md:pt-0 max-md:pb-0 max-md:whitespace-nowrap">
+        프로젝트
+      </p>
       {projects.map((project) => {
         const item: ListRef = { kind: "project", id: project.id };
         return (
@@ -75,7 +77,7 @@ function ListRow({
       type="button"
       aria-current={active ? "page" : undefined}
       onClick={onSelect}
-      className={`flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm ${active ? "bg-accent text-foreground" : "text-foreground/85 hover:bg-accent/70"}`}
+      className={`flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2.5 text-left text-sm max-md:w-auto ${active ? "bg-accent text-foreground" : "text-foreground/85 hover:bg-accent/70"}`}
     >
       {color ? <ProjectSwatch color={color} /> : null}
       <span className="min-w-0 flex-1 truncate">{label}</span>

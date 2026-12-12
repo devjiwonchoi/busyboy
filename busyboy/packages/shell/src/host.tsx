@@ -43,7 +43,15 @@ export interface ShellHost {
   readonly managerNote: Readonly<Record<string, string>>;
   readonly prefs: ShellPrefs;
   readonly taskBadge: number | null;
+  /** T3's phone breakpoint, max-width 767px. */
+  readonly phone: boolean;
   navigate(destination: ShellDestination): void;
+  bindActions(
+    actions: {
+      openNewProject(): void;
+      cycleSession(direction: 1 | -1): void;
+    } | null,
+  ): void;
   openSearch(): void;
   pickFolder(): Promise<string | null>;
   createProject(

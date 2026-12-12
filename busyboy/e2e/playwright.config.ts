@@ -1,6 +1,6 @@
 import * as NodePath from "node:path";
 
-import { defineConfig } from "../../apps/web/node_modules/playwright/test.mjs";
+import { defineConfig, devices } from "../../apps/web/node_modules/playwright/test.mjs";
 
 const offset = Number(process.env.BUSYBOY_E2E_OFFSET ?? "220");
 const webPort = 5733 + offset;
@@ -25,9 +25,20 @@ export default defineConfig({
   },
   use: {
     baseURL: `http://127.0.0.1:${webPort}`,
-    viewport: { width: 1440, height: 900 },
     trace: "on",
     video: "on",
     screenshot: "on",
   },
+  projects: [
+    {
+      name: "desktop",
+      testIgnore: /mobile\.spec/,
+      use: { viewport: { width: 1440, height: 900 } },
+    },
+    {
+      name: "mobile",
+      testMatch: /mobile\.spec/,
+      use: { ...devices["iPhone 14"], browserName: "chromium" },
+    },
+  ],
 });

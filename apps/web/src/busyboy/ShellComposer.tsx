@@ -22,7 +22,10 @@ import type { ComposerPromptHistory } from "../components/chat/composerPromptHis
 import { usePendingThreadRequests } from "../components/chat/usePendingThreadRequests";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { toastManager } from "../components/ui/toast";
+import { useSystemComposerBanners } from "../components/chat/useSystemComposerBanners";
 import { useEnvironmentSettings } from "../hooks/useSettings";
+import { useEnvironment } from "../state/environments";
+import { useNavigate } from "@tanstack/react-router";
 import { useTheme } from "../hooks/useTheme";
 import type { ShortcutMatchContext } from "../keybindings";
 import { useQuietThreadProjection, useThreadShells } from "../state/entities";
@@ -69,6 +72,27 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
   const activeThread = shells.find((thread) => thread.id === threadId);
   const providersByEnvironment = useEnvironmentProviders();
   const settings = useEnvironmentSettings(environmentId);
+  const environment = useEnvironment(environmentId);
+  const navigate = useNavigate();
+  const connectionPhase = environment?.connection.phase;
+  const environmentUnavailable = environment !== null && connectionPhase !== "available";
+  const composerBanners = useSystemComposerBanners({
+    activeEnvironment: environment,
+    activeEnvironmentUnavailable: environmentUnavailable,
+    activeEnvironmentUnavailableState:
+      environmentUnavailable && environment
+        ? {
+            environmentId,
+            label: environment.label,
+            connection: environment.connection,
+          }
+        : null,
+    activeThreadEnvironmentId: threadId ? environmentId : null,
+    serverConfig: environment?.serverConfig ?? null,
+    hasMultipleRegisteredEnvironments: false,
+    automaticEnvironment: false,
+    autoUpdateEnvironments: [],
+  });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { resolvedTheme } = useTheme();
   const promptRef = useRef("");
@@ -161,7 +185,7 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
               sendDisabledReason={null}
               isPreparingWorktree={false}
               canSteer={false}
-              bannerItems={[]}
+              bannerItems={composerBanners}
               resumeCompactionTokens={null}
               keepFullHistory
               onToggleKeepFullHistory={() => undefined}
@@ -218,7 +242,9 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
                 pending.onChangeActivePendingUserInputCustomAnswer
               }
               onProviderModelSelect={() => undefined}
-              onOpenProviderSetup={() => undefined}
+              onOpenProviderSetup={() => {
+                void navigate({ to: "/settings/providers" });
+              }}
               getModelDisabledReason={() => null}
               handleRuntimeModeChange={() => undefined}
               focusComposer={() => composerRef.current?.focusAtEnd()}

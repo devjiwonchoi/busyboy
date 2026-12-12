@@ -17,6 +17,7 @@ import {
   parseShellPath,
   projectRequestFromFolder,
   projectThreads,
+  shellCopy,
   showsAuthorHeader,
   visibleMessages,
   workerPhase,
@@ -80,19 +81,16 @@ export function ShellApp({
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
   const [creating, setCreating] = useState(false);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const navigate = host.navigate;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
-        event.preventDefault();
-        setCreating(true);
-      }
-      if (event.key === "Escape" && workerProjectId) {
-        navigate({ kind: "manager", projectId: workerProjectId });
-      }
+      if (event.key !== "Escape" || !workerProjectId) return;
+      if (event.target instanceof Element && event.target.closest("dialog,[role=dialog]")) return;
+      navigate({ kind: "manager", projectId: workerProjectId });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -140,9 +138,56 @@ export function ShellApp({
     rows.find((row) => row.project.projectId === activeProject?.projectId)?.manager ??
     archivedRows.find((row) => row.project.projectId === activeProject?.projectId)?.manager ??
     null;
+  useEffect(() => {
+    host.bindActions({
+      openNewProject: () => setCreating(true),
+      cycleSession: (direction) => {
+        const ids = ["director", ...rows.map((row) => row.project.projectId)];
+        const current =
+          surface.kind === "director" ? "director" : (activeProject?.projectId ?? "director");
+        const index = ids.indexOf(current);
+        const start = index < 0 ? 0 : index;
+        const next = ids[(start + direction + ids.length) % ids.length];
+        if (!next || next === current) return;
+        if (next === "director") host.navigate({ kind: "director" });
+        else host.navigate({ kind: "manager", projectId: next });
+      },
+    });
+    return () => host.bindActions(null);
+  }, [activeProject?.projectId, host, rows, surface.kind]);
+
+  const openProject = (projectId: string) => {
+    setSessionsOpen(false);
+    host.navigate({ kind: "manager", projectId });
+  };
+  const openDirector = () => {
+    setSessionsOpen(false);
+    host.navigate({ kind: "director" });
+  };
+  const sessionList = (
+    <ManagerList
+      rows={rows}
+      activeProjectId={surface.kind === "director" ? null : (activeProject?.projectId ?? null)}
+      directorActive={surface.kind === "director"}
+      now={now}
+      profileLabel={host.profileLabel}
+      archiveOpen={archiveOpen}
+      archivedRows={archivedRows}
+      onOpen={openProject}
+      onOpenDirector={openDirector}
+      onRetry={(projectKey) => host.retryManager(projectKey)}
+      onCreate={() => {
+        setSessionsOpen(false);
+        setCreating(true);
+      }}
+      onSearch={() => host.openSearch()}
+      onToggleArchive={() => setArchiveOpen((open) => !open)}
+      onRestore={(projectKey) => host.archiveProject(projectKey, false)}
+    />
+  );
 
   return (
-    <div className="bb-app dark" data-busyboy-shell="">
+    <div className="bb-app dark" data-busyboy-shell="" data-phone={host.phone ? "true" : "false"}>
       <Rail
         active={
           chat
@@ -158,27 +203,18 @@ export function ShellApp({
         onTasks={() => host.navigate({ kind: "tasks" })}
         onSettings={() => host.navigate({ kind: "settings" })}
       />
-      {chat ? (
-        <ManagerList
-          rows={rows}
-          activeProjectId={surface.kind === "director" ? null : (activeProject?.projectId ?? null)}
-          directorActive={surface.kind === "director"}
-          now={now}
-          profileLabel={host.profileLabel}
-          archiveOpen={archiveOpen}
-          archivedRows={archivedRows}
-          onOpen={(projectId) => host.navigate({ kind: "manager", projectId })}
-          onOpenDirector={() => host.navigate({ kind: "director" })}
-          onRetry={(projectKey) => host.retryManager(projectKey)}
-          onCreate={() => setCreating(true)}
-          onSearch={() => host.openSearch()}
-          onToggleArchive={() => setArchiveOpen((open) => !open)}
-          onRestore={(projectKey) => host.archiveProject(projectKey, false)}
-        />
+      {chat && !host.phone ? sessionList : null}
+      {chat && host.phone ? (
+        <PhoneSheet open={sessionsOpen} title="세션" onClose={() => setSessionsOpen(false)}>
+          {sessionList}
+        </PhoneSheet>
       ) : null}
       <div className="bb-main">
         {chat && surface.kind === "director" ? (
-          <DirectorChat {...(renderMarkdown ? { renderMarkdown } : {})} />
+          <DirectorChat
+            onOpenSessions={() => setSessionsOpen(true)}
+            {...(renderMarkdown ? { renderMarkdown } : {})}
+          />
         ) : null}
         {chat && surface.kind !== "director" && activeProject && surface.kind === "worker" ? (
           <WorkerDrillIn
@@ -204,6 +240,7 @@ export function ShellApp({
             project={activeProject}
             manager={manager}
             threads={activeThreads}
+            onOpenSessions={() => setSessionsOpen(true)}
             {...(renderMarkdown ? { renderMarkdown } : {})}
             onOpenWork={() => openPanel(host, activeProject.projectId, "work")}
             onOpenThread={(threadId) =>
@@ -224,7 +261,11 @@ export function ShellApp({
           />
         ) : null}
         {chat && surface.kind !== "director" && !activeProject ? (
-          <EmptyHome bootstrapped={host.bootstrapped} onCreate={() => setCreating(true)} />
+          <EmptyHome
+            bootstrapped={host.bootstrapped}
+            onCreate={() => setCreating(true)}
+            onOpenSessions={() => setSessionsOpen(true)}
+          />
         ) : null}
         {chat ? null : children}
       </div>
@@ -232,7 +273,8 @@ export function ShellApp({
       surface.kind !== "director" &&
       activeProject &&
       host.prefs.panelOpen &&
-      surface.kind !== "worker" ? (
+      surface.kind !== "worker" &&
+      !host.phone ? (
         <InfoPanel
           project={activeProject}
           manager={manager}
@@ -245,7 +287,31 @@ export function ShellApp({
           }
         />
       ) : null}
-      {creating ? <NewProjectDialog onClose={() => setCreating(false)} /> : null}
+      {chat && host.phone && activeProject && host.prefs.panelOpen && surface.kind !== "worker" ? (
+        <PhoneSheet open title="정보" onClose={() => host.patchPrefs({ panelOpen: false })}>
+          <InfoPanel
+            project={activeProject}
+            manager={manager}
+            threads={activeThreads}
+            panel={parsePanel(host.search) ?? host.prefs.panel}
+            onPanel={(panel) => openPanel(host, activeProject.projectId, panel)}
+            onClose={() => host.patchPrefs({ panelOpen: false })}
+            onOpenThread={(threadId) => {
+              host.patchPrefs({ panelOpen: false });
+              host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId });
+            }}
+          />
+        </PhoneSheet>
+      ) : null}
+      {creating ? (
+        <NewProjectDialog
+          onClose={() => {
+            setCreating(false);
+            const box = document.querySelector<HTMLElement>("[data-busyboy-shell] [role=textbox]");
+            box?.focus();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -510,12 +576,15 @@ function Avatar({
 function EmptyHome({
   bootstrapped,
   onCreate,
+  onOpenSessions,
 }: {
   readonly bootstrapped: boolean;
   readonly onCreate: () => void;
+  readonly onOpenSessions: () => void;
 }) {
   return (
     <div className="bb-empty">
+      <SessionsButton onOpen={onOpenSessions} />
       <div className="bb-card">
         <strong>{bootstrapped ? "프로젝트 매니저" : "연결 중"}</strong>
         <div className="bb-actions">
@@ -535,6 +604,7 @@ function ManagerChat({
   renderMarkdown,
   onOpenWork,
   onOpenThread,
+  onOpenSessions,
 }: {
   readonly project: ShellProject;
   readonly manager: ShellThread;
@@ -545,6 +615,7 @@ function ManagerChat({
   }) => ReactNode;
   readonly onOpenWork: () => void;
   readonly onOpenThread: (threadId: string) => void;
+  readonly onOpenSessions: () => void;
 }) {
   const host = useShellHost();
   const color = host.prefs.avatar[project.key] ?? "violet";
@@ -560,6 +631,7 @@ function ManagerChat({
   return (
     <>
       <header className="bb-chat-head">
+        <SessionsButton onOpen={onOpenSessions} />
         <div className="bb-who">
           <span className="bb-avatar" data-color={isAvatarColor(color) ? color : "violet"}>
             {project.title.slice(0, 1).toUpperCase()}
@@ -800,19 +872,51 @@ function MessageLink({
   );
 }
 
+function PhoneSheet({
+  open,
+  title,
+  onClose,
+  children,
+}: {
+  readonly open: boolean;
+  readonly title: string;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}) {
+  const { Sheet } = useShellUi();
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      {children}
+    </Sheet>
+  );
+}
+
+function SessionsButton({ onOpen }: { readonly onOpen: () => void }) {
+  const host = useShellHost();
+  if (!host.phone) return null;
+  return (
+    <ShellButton variant="ghost" size="sm" aria-label="세션" onClick={onOpen}>
+      세션
+    </ShellButton>
+  );
+}
+
 function DirectorChat({
   renderMarkdown,
+  onOpenSessions,
 }: {
   readonly renderMarkdown?: (input: {
     readonly text: string;
     readonly streaming: boolean;
   }) => ReactNode;
+  readonly onOpenSessions: () => void;
 }) {
   const host = useShellHost();
   const messages = visibleMessages(host.messages);
   return (
     <>
       <header className="bb-chat-head">
+        <SessionsButton onOpen={onOpenSessions} />
         <div className="bb-who">
           <span className="bb-avatar" data-color="blue">
             디
@@ -869,7 +973,7 @@ function WorkerDrillIn({
   if (!thread) {
     return (
       <div className="bb-empty">
-        <div className="bb-card">작업을 찾지 못했어요.</div>
+        <div className="bb-card">{shellCopy.missingWork}</div>
       </div>
     );
   }
@@ -922,15 +1026,20 @@ function ProjectTodos({
   readonly projectTitle: string;
 }) {
   const client = useTaskViewClient();
-  const { Checkbox, Input } = useShellUi();
+  const { Checkbox, Input, notify } = useShellUi();
   const [todos, setTodos] = useState<readonly Todo[]>([]);
   const [draft, setDraft] = useState("");
   useEffect(() => {
     let alive = true;
     const load = () => {
-      void client.listTodos({ kind: "project", id: projectId }).then((next) => {
-        if (alive) setTodos(next);
-      });
+      void client
+        .listTodos({ kind: "project", id: projectId })
+        .then((next) => {
+          if (alive) setTodos(next);
+        })
+        .catch(() => {
+          if (alive) notify({ type: "error", title: "할 일을 불러오지 못했어요." });
+        });
     };
     load();
     const stop = client.subscribe(load);
@@ -938,7 +1047,7 @@ function ProjectTodos({
       alive = false;
       stop();
     };
-  }, [client, projectId]);
+  }, [client, notify, projectId]);
   const open = todos.filter((todo) => !todo.completed);
   return (
     <div className="bb-card">
@@ -948,7 +1057,9 @@ function ProjectTodos({
           <Checkbox
             checked={todo.completed}
             onCheckedChange={(checked) => {
-              void client.setCompleted(todo.id, checked);
+              void client.setCompleted(todo.id, checked).catch(() => {
+                notify({ type: "error", title: "할 일을 바꾸지 못했어요." });
+              });
             }}
           />
           <span className="bb-todo-title">{todo.title}</span>
@@ -963,11 +1074,19 @@ function ProjectTodos({
           const text = draft.trim();
           if (!text) return;
           setDraft("");
-          void client.createTodo({
-            text,
-            list: { kind: "project", id: projectId },
-            projectTitle,
-          });
+          void client
+            .createTodo({
+              text,
+              list: { kind: "project", id: projectId },
+              projectTitle,
+            })
+            .then(
+              () => notify({ type: "success", title: "할 일을 추가했어요." }),
+              () => {
+                setDraft(text);
+                notify({ type: "error", title: "할 일을 넣지 못했어요." });
+              },
+            );
         }}
       >
         <Input
@@ -1186,9 +1305,8 @@ function InfoPanel({
 
 function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
   const host = useShellHost();
-  const { Dialog, Input } = useShellUi();
+  const { Dialog, Input, notify } = useShellUi();
   const [folderPath, setFolderPath] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const request = projectRequestFromFolder(folderPath);
   const ready = (request.folderPath?.length ?? 0) > 0 && request.name.length > 0;
@@ -1205,9 +1323,10 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
     const result = await host.createProject(request);
     setPending(false);
     if (!result.ok) {
-      setError(result.message);
+      notify({ type: "error", title: result.message });
       return;
     }
+    notify({ type: "success", title: "프로젝트를 열었어요." });
     onClose();
   };
 
@@ -1231,7 +1350,6 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
             찾기
           </ShellButton>
         </div>
-        {error ? <p className="bb-error">{error}</p> : null}
         <div className="bb-actions">
           <ShellButton variant="ghost" size="sm" onClick={onClose}>
             취소

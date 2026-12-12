@@ -574,13 +574,6 @@
   color: var(--bb-text);
 }
 
-.bb-error {
-  width: min(780px, calc(100% - 48px));
-  margin: 0 auto 8px;
-  color: var(--bb-danger);
-  font-size: 12px;
-}
-
 .bb-tabs {
   display: flex;
   gap: 4px;
@@ -780,7 +773,7 @@
   display: none;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1023px) and (min-width: 768px) {
   .bb-list {
     width: 76px;
   }
@@ -866,6 +859,44 @@
   .bb-profile {
     flex: none;
   }
+}
+
+/* Same width as T3's mobile sidebar (SIDEBAR_WIDTH_MOBILE in sidebar.tsx). */
+[data-slot="sheet-viewport"]:has([data-busyboy-sheet]),
+[data-slot="sheet-backdrop"]:has(~ [data-slot="sheet-viewport"] [data-busyboy-sheet]) {
+  z-index: 46;
+}
+
+[data-slot="sheet-popup"]:has([data-busyboy-sheet]) {
+  width: calc(100vw - var(--spacing, 0.25rem) * 3);
+  max-width: none;
+  height: 100%;
+  background: var(--card, #141416);
+  color: var(--foreground);
+}
+
+[data-busyboy-sheet] {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--card);
+  color: var(--foreground);
+  --bb-side: var(--card);
+  --bb-bg: var(--background);
+  --bb-text: var(--foreground);
+  --bb-line: var(--border);
+  --bb-muted: var(--muted-foreground);
+  --bb-faint: var(--placeholder);
+  --bb-yellow: var(--warning);
+  --bb-green: var(--success);
+}
+
+[data-busyboy-sheet] .bb-list,
+[data-busyboy-sheet] .bb-info {
+  width: 100%;
+  flex: 1;
+  border: 0;
 }
 
 .bb-link-wrap {
