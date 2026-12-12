@@ -1,5 +1,9 @@
 name: Cache Playwright browsers
 description: Restore a Playwright browser build, install it on a miss, and save the cache.
+outputs:
+  cache-hit:
+    description: hit when the browser archive was restored, otherwise miss
+    value: ${{ steps.report.outputs.cache-hit }}
 inputs:
   version-file:
     description: package.json of playwright or playwright-core, after install
@@ -27,6 +31,18 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ inputs.browser }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
+
+    - name: Report Playwright cache
+      id: report
+      shell: bash
+      run: |
+        if [ "${{ steps.cache.outputs.cache-hit }}" = "true" ]; then
+          echo "Playwright cache: hit"
+          echo "cache-hit=hit" >> "$GITHUB_OUTPUT"
+        else
+          echo "Playwright cache: miss"
+          echo "cache-hit=miss" >> "$GITHUB_OUTPUT"
+        fi
 
     - name: Install Playwright browser
       if: steps.cache.outputs.cache-hit != 'true'

@@ -64,6 +64,8 @@ function isTududiPath(file) {
     file === "busyboy/scripts/tududi-boot-smoke.mjs" ||
     file === "busyboy/scripts/tududi.sh" ||
     file === "busyboy/e2e/tududi.mjs" ||
+    file === ".github/scripts/tududi-backend-shards.cjs" ||
+    file === ".github/tududi-backend-timings.json" ||
     (/tududi/i.test(file) && /smoke/i.test(file))
   );
 }

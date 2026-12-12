@@ -4,6 +4,11 @@ const { describe, it } = require("node:test");
 const { readWorkspace } = require("./ci-changes.cjs");
 const { buildPlan, isFallback, jobSection } = require("./ci-plan.cjs");
 const { buildShards, durationFromReport, loadTimings, packPieces } = require("./test-shards.cjs");
+const {
+  estimatedWall,
+  loadTimings: loadBackendTimings,
+  shardsFor,
+} = require("./tududi-backend-shards.cjs");
 
 const packages = readWorkspace();
 const timings = loadTimings();
@@ -65,6 +70,20 @@ describe("test shards", () => {
   });
 });
 
+describe("tududi backend shards", () => {
+  const timings = loadBackendTimings();
+  const shards = shardsFor(timings);
+
+  it("packs every recorded file into four shards of about three minutes", () => {
+    assert.equal(shards.length, 4);
+    const files = shards.flatMap((shard) => shard.map((entry) => entry.file));
+    assert.equal(new Set(files).size, Object.keys(timings.seconds).length);
+    for (const shard of shards) {
+      assert.ok(estimatedWall(shard, timings.workerEfficiency) <= timings.targetWallSeconds);
+    }
+  });
+});
+
 describe("ci plan", () => {
   const graph = packages;
 
@@ -100,6 +119,7 @@ describe("ci plan", () => {
       "busyboy/scripts/tududi-boot-smoke.mjs",
       "busyboy/scripts/tududi.sh",
       "busyboy/e2e/tududi.mjs",
+      ".github/tududi-backend-timings.json",
     ]) {
       const result = plan([file]);
       assert.equal(result.tududi, true, file);
