@@ -1,5 +1,5 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The manager thread id is a hash of the todo id, so a retry finds the same thread.
-import * as NodeCrypto from "node:crypto";
+import { sha256 } from "@noble/hashes/sha2";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils";
 
 /** Same key the tududi webhook uses, so a handoff and a webhook are one run. */
 export function developTodoKey(todoId: string): string {
@@ -12,11 +12,7 @@ export function developTodoKey(todoId: string): string {
  */
 /** Stable id for a project's manager when none is tagged yet. A retry finds this thread. */
 export function projectManagerThreadId(projectId: string): string {
-  const digest = NodeCrypto.createHash("sha256")
-    .update(`busyboy:manager:${projectId}`)
-    .digest("hex")
-    .slice(0, 32);
-  return `bbmgr_${digest}`;
+  return `bbmgr_${sha256Prefix(`busyboy:manager:${projectId}`)}`;
 }
 
 export function projectManagerCommandId(projectId: string): string {
@@ -24,11 +20,7 @@ export function projectManagerCommandId(projectId: string): string {
 }
 
 export function managerThreadIdFor(todoId: string): string {
-  const digest = NodeCrypto.createHash("sha256")
-    .update(`busyboy:todo:${todoId}`)
-    .digest("hex")
-    .slice(0, 32);
-  return `bbtodo_${digest}`;
+  return `bbtodo_${sha256Prefix(`busyboy:todo:${todoId}`)}`;
 }
 
 export function handoffCommandId(todoId: string): string {
@@ -37,4 +29,9 @@ export function handoffCommandId(todoId: string): string {
 
 export function handoffMessageId(todoId: string): string {
   return `bbmsg_${managerThreadIdFor(todoId).slice("bbtodo_".length)}`;
+}
+
+// First 32 hex chars of SHA-256. That is what node:crypto createHash emitted, so ids already stored still match.
+function sha256Prefix(value: string): string {
+  return bytesToHex(sha256(utf8ToBytes(value))).slice(0, 32);
 }
