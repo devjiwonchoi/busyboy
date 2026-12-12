@@ -1,4 +1,5 @@
 import * as TududiSidecar from "@busyboy/tududi/sidecar";
+import * as BusyboyTaskView from "./busyboy/taskviewRoute.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as DatabaseMigrationProgress from "./persistence/DatabaseMigrationProgress.ts";
 import type { RelayManagedEndpointRuntimeConfig } from "@t3tools/contracts/relay";
@@ -1048,6 +1049,8 @@ const layerMakeRoutes = Layer.mergeAll(
     PreviewTunnel.routeLayer,
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer,
+    // busyboy task view: Effect RPC on /ws/busyboy/taskview.
+    BusyboyTaskView.layer,
     // Turns workflows on once, and connects tududi after it answers /api/health.
     layerTududiConnect,
     speechStreamRouteLayer,
@@ -1489,6 +1492,7 @@ const layerMakeServer = Layer.unwrap(
       Layer.provide(DatabaseMigrationProgress.layer),
       Layer.provide(layerApplicationObservability),
       Layer.provideMerge(FetchHttpClient.layer),
+      Layer.provideMerge(BusyboyTaskView.serviceLayer),
       Layer.provide(VcsProcess.layer),
       Layer.provideMerge(AgentScopeLive.layer),
       Layer.provideMerge(layerPlatformServices),

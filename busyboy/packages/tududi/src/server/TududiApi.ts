@@ -1,6 +1,6 @@
 /**
  * tududi REST (`/api/v1`), signed with the `tt_` token saved in Settings.
- * Paths match tududi 2.1.6: tasks, task, comments, projects, profile, tags.
+ * Paths match tududi 2.1.6: tasks, task, comments, projects, project, profile, tags.
  */
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -66,6 +66,11 @@ export const Task = Schema.Struct({
   tags: Schema.optional(Schema.NullOr(Schema.Array(Tag))),
   AssignedTo: Schema.optional(Schema.NullOr(Person)),
   is_virtual_occurrence: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  // 0 low, 1 medium, 2 high. Null is unset. start_date is the user's local day.
+  priority: Schema.optional(Schema.NullOr(Schema.Union([Schema.Number, Schema.String]))),
+  due_date: Schema.optional(Schema.NullOr(Schema.String)),
+  start_date: Schema.optional(Schema.NullOr(Schema.String)),
+  order: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 export type TududiTask = typeof Task.Type;
 
@@ -191,6 +196,9 @@ export class TududiApi extends Context.Service<
       ReadonlyArray<{ readonly name: string; readonly color: string | null }>,
       IssueTrackerError
     >;
+    readonly createProject: (
+      name: string,
+    ) => Effect.Effect<{ readonly uid: string; readonly name: string }, IssueTrackerError>;
     readonly createTask: (
       body: Record<string, unknown>,
     ) => Effect.Effect<TududiTask, IssueTrackerError>;
@@ -337,6 +345,9 @@ export const make = Effect.gen(function* () {
       ),
     );
 
+  const createProject: TududiApi["Service"]["createProject"] = (name) =>
+    send("createProject", Project, { method: "POST", path: "/api/v1/project", body: { name } });
+
   const createTask: TududiApi["Service"]["createTask"] = (body) =>
     send("createTask", Task, { method: "POST", path: "/api/v1/task", body });
 
@@ -364,6 +375,7 @@ export const make = Effect.gen(function* () {
     task,
     comments,
     tags,
+    createProject,
     createTask,
     updateTask,
     addComment,
