@@ -4,29 +4,51 @@ import { useTaskViewClient } from "@busyboy/taskview/react";
 import type { Todo } from "@busyboy/taskview";
 
 import { useShellHost } from "./host.tsx";
+import { useShellUi, type ShellButtonProps } from "./ui.tsx";
 import {
-  AVATAR_COLORS,
   baseName,
   buildManagerRows,
+  DIRECTOR_TITLE,
   formatActivityTime,
   formatElapsed,
   isAvatarColor,
   isChatSurface,
   parsePanel,
   parseShellPath,
+  projectRequestFromFolder,
   projectThreads,
+  showsAuthorHeader,
   visibleMessages,
   workerPhase,
   workerPhaseLabel,
-  type AvatarColor,
-  type ImportKind,
+  avatarForName,
   type ManagerRow,
   type PanelId,
+  type ShellMessage,
   type ShellProject,
   type ShellThread,
-  type WorktreeMode,
 } from "./model.ts";
 import "./shell.css";
+
+function DirectorRule() {
+  const { Separator } = useShellUi();
+  return <Separator />;
+}
+
+function CountBadge({ count }: { readonly count: number }) {
+  const { Badge } = useShellUi();
+  return <Badge>{count > 99 ? "99" : count}</Badge>;
+}
+
+function ShellButton({
+  variant = "default",
+  size = "default",
+  type = "button",
+  ...props
+}: ShellButtonProps) {
+  const { Button } = useShellUi();
+  return <Button type={type} variant={variant} size={size} {...props} />;
+}
 
 const PANEL_LABEL: Record<PanelId, string> = {
   overview: "개요",
@@ -38,6 +60,7 @@ const PANEL_LABEL: Record<PanelId, string> = {
 
 export function ShellApp({
   renderWorker,
+  renderMarkdown,
   children,
 }: {
   readonly renderWorker: (input: {
@@ -45,10 +68,15 @@ export function ShellApp({
     readonly threadId: string;
     readonly locked: boolean;
   }) => ReactNode;
+  /** Assistant bodies. Absent, the shell shows the text as written. */
+  readonly renderMarkdown?: (input: {
+    readonly text: string;
+    readonly streaming: boolean;
+  }) => ReactNode;
   readonly children?: ReactNode;
 }) {
   const host = useShellHost();
-  const surface = parseShellPath(host.pathname);
+  const surface = parseShellPath(host.pathname, host.hash);
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
   const [creating, setCreating] = useState(false);
@@ -114,7 +142,7 @@ export function ShellApp({
     null;
 
   return (
-    <div className="bb-app" data-busyboy-shell="">
+    <div className="bb-app dark" data-busyboy-shell="">
       <Rail
         active={
           chat
@@ -133,12 +161,14 @@ export function ShellApp({
       {chat ? (
         <ManagerList
           rows={rows}
-          activeProjectId={activeProject?.projectId ?? null}
+          activeProjectId={surface.kind === "director" ? null : (activeProject?.projectId ?? null)}
+          directorActive={surface.kind === "director"}
           now={now}
           profileLabel={host.profileLabel}
           archiveOpen={archiveOpen}
           archivedRows={archivedRows}
           onOpen={(projectId) => host.navigate({ kind: "manager", projectId })}
+          onOpenDirector={() => host.navigate({ kind: "director" })}
           onRetry={(projectKey) => host.retryManager(projectKey)}
           onCreate={() => setCreating(true)}
           onSearch={() => host.openSearch()}
@@ -147,7 +177,10 @@ export function ShellApp({
         />
       ) : null}
       <div className="bb-main">
-        {chat && activeProject && surface.kind === "worker" ? (
+        {chat && surface.kind === "director" ? (
+          <DirectorChat {...(renderMarkdown ? { renderMarkdown } : {})} />
+        ) : null}
+        {chat && surface.kind !== "director" && activeProject && surface.kind === "worker" ? (
           <WorkerDrillIn
             project={activeProject}
             manager={manager}
@@ -162,18 +195,27 @@ export function ShellApp({
             }}
           />
         ) : null}
-        {chat && activeProject && manager && surface.kind !== "worker" ? (
+        {chat &&
+        surface.kind !== "director" &&
+        activeProject &&
+        manager &&
+        surface.kind !== "worker" ? (
           <ManagerChat
             project={activeProject}
             manager={manager}
             threads={activeThreads}
+            {...(renderMarkdown ? { renderMarkdown } : {})}
             onOpenWork={() => openPanel(host, activeProject.projectId, "work")}
             onOpenThread={(threadId) =>
               host.navigate({ kind: "worker", projectId: activeProject.projectId, threadId })
             }
           />
         ) : null}
-        {chat && activeProject && !manager && surface.kind !== "worker" ? (
+        {chat &&
+        surface.kind !== "director" &&
+        activeProject &&
+        !manager &&
+        surface.kind !== "worker" ? (
           <PendingManager
             project={activeProject}
             failed={host.preparing[activeProject.key] === "failed"}
@@ -181,12 +223,16 @@ export function ShellApp({
             onRetry={() => host.retryManager(activeProject.key)}
           />
         ) : null}
-        {chat && !activeProject ? (
+        {chat && surface.kind !== "director" && !activeProject ? (
           <EmptyHome bootstrapped={host.bootstrapped} onCreate={() => setCreating(true)} />
         ) : null}
         {chat ? null : children}
       </div>
-      {chat && activeProject && host.prefs.panelOpen && surface.kind !== "worker" ? (
+      {chat &&
+      surface.kind !== "director" &&
+      activeProject &&
+      host.prefs.panelOpen &&
+      surface.kind !== "worker" ? (
         <InfoPanel
           project={activeProject}
           manager={manager}
@@ -297,7 +343,7 @@ function Tile({
     >
       {children}
       <span>{label}</span>
-      {badge != null && badge > 0 ? <i className="bb-badge">{badge > 99 ? "99" : badge}</i> : null}
+      {badge != null && badge > 0 ? <CountBadge count={badge} /> : null}
     </button>
   );
 }
@@ -306,10 +352,12 @@ function ManagerList(props: {
   readonly rows: readonly ManagerRow[];
   readonly archivedRows: readonly ManagerRow[];
   readonly activeProjectId: string | null;
+  readonly directorActive: boolean;
   readonly now: number;
   readonly profileLabel: string;
   readonly archiveOpen: boolean;
   readonly onOpen: (projectId: string) => void;
+  readonly onOpenDirector: () => void;
   readonly onRetry: (projectKey: string) => void;
   readonly onCreate: () => void;
   readonly onSearch: () => void;
@@ -317,21 +365,40 @@ function ManagerList(props: {
   readonly onRestore: (projectKey: string) => void;
 }) {
   return (
-    <aside className="bb-list">
+    <aside className="bb-list" aria-label="채팅">
       <div className="bb-list-head">
-        <h1>프로젝트 매니저</h1>
         <div className="bb-grow" />
-        <button className="bb-icon-button" type="button" aria-label="검색" onClick={props.onSearch}>
+        <ShellButton variant="ghost" size="icon-sm" aria-label="검색" onClick={props.onSearch}>
           <SearchIcon />
-        </button>
-        <button
-          className="bb-icon-button"
-          type="button"
+        </ShellButton>
+        <ShellButton
+          variant="ghost"
+          size="icon-sm"
           aria-label="새 프로젝트"
           onClick={props.onCreate}
         >
           <PlusIcon />
-        </button>
+        </ShellButton>
+      </div>
+      <button
+        className="bb-hero"
+        type="button"
+        data-active={props.directorActive}
+        aria-label={DIRECTOR_TITLE}
+        onClick={props.onOpenDirector}
+      >
+        <span className="bb-hero-face">
+          <span className="bb-avatar bb-hero-avatar" data-color="blue">
+            디
+          </span>
+          <span className="bb-hero-badge" aria-hidden="true">
+            <StarIcon />
+          </span>
+        </span>
+        <span className="bb-hero-name">{DIRECTOR_TITLE}</span>
+      </button>
+      <div className="bb-director-rule" aria-hidden="true">
+        <DirectorRule />
       </div>
       <div className="bb-scroll">
         {props.rows.map((row) => (
@@ -368,15 +435,15 @@ function ManagerList(props: {
           <span className="bb-profile-mark">{props.profileLabel.slice(0, 1)}</span>
           <span>{props.profileLabel}</span>
         </div>
-        <button
-          className="bb-icon-button"
-          type="button"
+        <ShellButton
+          variant={props.archiveOpen ? "secondary" : "ghost"}
+          size="icon-sm"
           aria-label="보관함"
-          data-active={props.archiveOpen}
+          aria-pressed={props.archiveOpen}
           onClick={props.onToggleArchive}
         >
           <ArchiveIcon />
-        </button>
+        </ShellButton>
       </div>
     </aside>
   );
@@ -431,7 +498,7 @@ function Avatar({
 }) {
   const host = useShellHost();
   const stored = host.prefs.avatar[project.key];
-  const color = stored && isAvatarColor(stored) ? stored : "violet";
+  const color = stored && isAvatarColor(stored) ? stored : avatarForName(project.title);
   return (
     <span className="bb-avatar" data-color={color}>
       {project.title.slice(0, 1).toUpperCase()}
@@ -452,9 +519,9 @@ function EmptyHome({
       <div className="bb-card">
         <strong>{bootstrapped ? "프로젝트 매니저" : "연결 중"}</strong>
         <div className="bb-actions">
-          <button className="bb-primary" type="button" onClick={onCreate} disabled={!bootstrapped}>
+          <ShellButton type="button" disabled={!bootstrapped} onClick={onCreate}>
             새 프로젝트
-          </button>
+          </ShellButton>
         </div>
       </div>
     </div>
@@ -465,12 +532,17 @@ function ManagerChat({
   project,
   manager,
   threads,
+  renderMarkdown,
   onOpenWork,
   onOpenThread,
 }: {
   readonly project: ShellProject;
   readonly manager: ShellThread;
   readonly threads: readonly ShellThread[];
+  readonly renderMarkdown?: (input: {
+    readonly text: string;
+    readonly streaming: boolean;
+  }) => ReactNode;
   readonly onOpenWork: () => void;
   readonly onOpenThread: (threadId: string) => void;
 }) {
@@ -501,39 +573,29 @@ function ManagerChat({
           </span>
         </div>
         <div className="bb-head-actions">
-          <button className="bb-pill" type="button" onClick={onOpenWork}>
+          <ShellButton variant="outline" size="sm" onClick={onOpenWork}>
             작업 {active.length}
-          </button>
-          <button
-            className="bb-icon-button"
-            type="button"
+          </ShellButton>
+          <ShellButton
+            variant={host.prefs.panelOpen ? "secondary" : "ghost"}
+            size="icon-sm"
             aria-label="정보 패널"
-            data-active={host.prefs.panelOpen}
+            aria-pressed={host.prefs.panelOpen}
             onClick={() => host.patchPrefs({ panelOpen: !host.prefs.panelOpen })}
           >
             <PanelIcon />
-          </button>
+          </ShellButton>
         </div>
       </header>
       <div className="bb-timeline">
         <div className="bb-thread">
-          {messages.map((message) => (
-            <article
-              key={message.id}
-              className="bb-msg"
-              data-role={message.role === "user" ? "user" : "assistant"}
-            >
-              {message.role === "user" ? null : (
-                <div className="bb-who">
-                  <span className="bb-avatar" data-color={isAvatarColor(color) ? color : "violet"}>
-                    {project.title.slice(0, 1).toUpperCase()}
-                  </span>
-                  busyboy 매니저
-                </div>
-              )}
-              <p className="bb-bubble">{message.text}</p>
-            </article>
-          ))}
+          <Transcript
+            messages={messages}
+            name="busyboy 매니저"
+            mark={project.title.slice(0, 1).toUpperCase()}
+            color={isAvatarColor(color) ? color : "violet"}
+            {...(renderMarkdown ? { renderMarkdown } : {})}
+          />
           {manager.needsYou ? (
             <div className="bb-card">
               <div className="bb-card-head">
@@ -568,7 +630,7 @@ function ManagerChat({
             ))}
         </div>
       </div>
-      <Composer project={project} />
+      <Composer placeholder={`${project.title} 매니저에게 메시지 보내기…`} />
     </>
   );
 }
@@ -590,15 +652,15 @@ function PendingManager({
       <header className="bb-chat-head">
         <strong>{project.title}</strong>
         <div className="bb-grow" />
-        <button
-          className="bb-icon-button"
-          type="button"
+        <ShellButton
+          variant={host.prefs.panelOpen ? "secondary" : "ghost"}
+          size="icon-sm"
           aria-label="정보 패널"
-          data-active={host.prefs.panelOpen}
+          aria-pressed={host.prefs.panelOpen}
           onClick={() => host.patchPrefs({ panelOpen: !host.prefs.panelOpen })}
         >
           <PanelIcon />
-        </button>
+        </ShellButton>
       </header>
       <div className="bb-empty">
         <div className="bb-card">
@@ -611,9 +673,9 @@ function PendingManager({
           </p>
           {failed ? (
             <div className="bb-actions">
-              <button className="bb-primary" type="button" onClick={onRetry}>
-                <span>다시 시도</span>
-              </button>
+              <ShellButton type="button" onClick={onRetry}>
+                다시 시도
+              </ShellButton>
             </div>
           ) : null}
         </div>
@@ -672,147 +734,114 @@ function WorkingCard({
   );
 }
 
-function Composer({ project }: { readonly project: ShellProject }) {
-  const host = useShellHost();
-  const [text, setText] = useState("");
-  const [menu, setMenu] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
-  const [sending, setSending] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const recognizer = useRef<SpeechRecognizer | null>(null);
-
-  const send = async () => {
-    const body = text.trim();
-    if (!body || sending) return;
-    setSending(true);
-    const result = await host.sendMessage(body);
-    setSending(false);
-    if (result.ok) {
-      setText("");
-      setError(null);
-      return;
-    }
-    setError(result.message);
-  };
-
-  const addTodo = async () => {
-    const body = text.trim();
-    setMenu(false);
-    if (!body) return;
-    const reason = await host.addTodo(body);
-    if (reason) {
-      setError(reason);
-      return;
-    }
-    setText("");
-    setError(null);
-  };
-
-  const dictate = () => {
-    if (listening) {
-      recognizer.current?.stop();
-      setListening(false);
-      return;
-    }
-    const next = speechRecognizer();
-    if (!next) {
-      setError("이 브라우저에서는 마이크를 쓸 수 없어요.");
-      return;
-    }
-    next.lang = "ko-KR";
-    next.continuous = false;
-    next.interimResults = false;
-    next.onresult = (event) => {
-      const phrase = event.results[event.resultIndex]?.[0]?.transcript ?? "";
-      if (phrase) setText((current) => (current ? `${current} ${phrase}` : phrase));
-    };
-    next.onend = () => setListening(false);
-    recognizer.current = next;
-    next.start();
-    setListening(true);
-  };
-
-  return (
-    <div className="bb-composer-wrap">
-      {error ? <p className="bb-error">{error}</p> : null}
-      <form
-        className="bb-composer"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send();
-        }}
+function Transcript({
+  messages,
+  name,
+  mark,
+  color,
+  renderMarkdown,
+}: {
+  readonly messages: readonly ShellMessage[];
+  readonly name: string;
+  readonly mark: string;
+  readonly color: string;
+  readonly renderMarkdown?: (input: {
+    readonly text: string;
+    readonly streaming: boolean;
+  }) => ReactNode;
+}) {
+  return messages.map((message, index) => {
+    const user = message.role === "user";
+    const header = showsAuthorHeader(messages, index);
+    return (
+      <article
+        key={message.id}
+        className="bb-msg"
+        data-role={user ? "user" : "assistant"}
+        data-continued={header || user ? undefined : "true"}
       >
-        <button
-          className="bb-icon-button"
-          type="button"
-          aria-label="추가"
-          onClick={() => setMenu((open) => !open)}
-        >
-          <PlusIcon />
-        </button>
-        <textarea
-          value={text}
-          rows={1}
-          placeholder={`${project.title} 매니저에게 메시지 보내기…`}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              void send();
-            }
-          }}
-        />
-        <button
-          className="bb-icon-button"
-          type="button"
-          aria-label="마이크"
-          data-active={listening}
-          onClick={dictate}
-        >
-          <MicIcon />
-        </button>
-        <button
-          className="bb-send"
-          type="submit"
-          aria-label="전송"
-          disabled={text.trim().length === 0 || sending}
-        >
-          <SendIcon />
-        </button>
-        {menu ? (
-          <div className="bb-menu">
-            <button type="button" onClick={() => fileRef.current?.click()}>
-              파일 첨부
-            </button>
-            <button type="button" onClick={() => void addTodo()}>
-              할 일로 추가
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMenu(false);
-                host.openSearch();
-              }}
-            >
-              명령
-            </button>
+        {header ? (
+          <div className="bb-who">
+            <span className="bb-avatar" data-color={color}>
+              {mark}
+            </span>
+            {name}
           </div>
         ) : null}
-        <input
-          ref={fileRef}
-          className="bb-hidden-file"
-          type="file"
-          onChange={(event) => {
-            const name = event.target.files?.[0]?.name;
-            if (name) setText((current) => (current ? `${current}\n${name}` : name));
-            setMenu(false);
-            event.target.value = "";
-          }}
-        />
-      </form>
+        {user || renderMarkdown === undefined ? (
+          <p className="bb-bubble">{message.text}</p>
+        ) : (
+          <div className="bb-prose">
+            {renderMarkdown({ text: message.text, streaming: message.streaming })}
+          </div>
+        )}
+        {message.linkProjectId ? (
+          <MessageLink projectId={message.linkProjectId} label={message.linkLabel} />
+        ) : null}
+      </article>
+    );
+  });
+}
+
+function MessageLink({
+  projectId,
+  label,
+}: {
+  readonly projectId: string;
+  readonly label: string | null | undefined;
+}) {
+  const host = useShellHost();
+  return (
+    <div className="bb-link-wrap">
+      <ShellButton size="sm" onClick={() => host.navigate({ kind: "manager", projectId })}>
+        {label ?? "매니저"}
+      </ShellButton>
     </div>
   );
+}
+
+function DirectorChat({
+  renderMarkdown,
+}: {
+  readonly renderMarkdown?: (input: {
+    readonly text: string;
+    readonly streaming: boolean;
+  }) => ReactNode;
+}) {
+  const host = useShellHost();
+  const messages = visibleMessages(host.messages);
+  return (
+    <>
+      <header className="bb-chat-head">
+        <div className="bb-who">
+          <span className="bb-avatar" data-color="blue">
+            디
+          </span>
+          <span className="bb-chat-copy">
+            <strong>{DIRECTOR_TITLE}</strong>
+            <span>팀 리드</span>
+          </span>
+        </div>
+      </header>
+      <div className="bb-timeline">
+        <div className="bb-thread">
+          <Transcript
+            messages={messages}
+            name={DIRECTOR_TITLE}
+            mark="디"
+            color="blue"
+            {...(renderMarkdown ? { renderMarkdown } : {})}
+          />
+        </div>
+      </div>
+      <Composer placeholder="디렉터에게 말하기…" />
+    </>
+  );
+}
+
+function Composer({ placeholder }: { readonly placeholder: string }) {
+  const { Composer: View } = useShellUi();
+  return <View placeholder={placeholder} />;
 }
 
 function WorkerDrillIn({
@@ -847,9 +876,9 @@ function WorkerDrillIn({
   return (
     <>
       <header className="bb-worker-head">
-        <button className="bb-icon-button" type="button" aria-label="뒤로" onClick={onBack}>
+        <ShellButton variant="ghost" size="icon-sm" aria-label="뒤로" onClick={onBack}>
           <BackIcon />
-        </button>
+        </ShellButton>
         <span className="bb-path">
           busyboy 매니저 / 작업 / {thread.title || manager?.title || project.title}
         </span>
@@ -859,12 +888,12 @@ function WorkerDrillIn({
           {thread.branch ?? baseName(project.workspaceRoot)}
           {thread.startedAt ? ` · ${formatElapsed(thread.startedAt, now)}` : ""}
         </span>
-        <button className="bb-pill" type="button" onClick={() => onTool("diff")}>
+        <ShellButton variant="outline" size="sm" onClick={() => onTool("diff")}>
           변경
-        </button>
-        <button className="bb-pill" type="button" onClick={() => onTool("terminal")}>
+        </ShellButton>
+        <ShellButton variant="outline" size="sm" onClick={() => onTool("terminal")}>
           터미널
-        </button>
+        </ShellButton>
       </header>
       <div className={direct ? "bb-worker" : "bb-worker bb-worker-locked"}>
         {renderWorker({
@@ -876,9 +905,9 @@ function WorkerDrillIn({
       {direct ? null : (
         <div className="bb-lock">
           <span>매니저와만 대화해요.</span>
-          <button className="bb-primary" type="button" onClick={() => setDirect(true)}>
+          <ShellButton type="button" onClick={() => setDirect(true)}>
             직접 지시 열기
-          </button>
+          </ShellButton>
         </div>
       )}
     </>
@@ -893,6 +922,7 @@ function ProjectTodos({
   readonly projectTitle: string;
 }) {
   const client = useTaskViewClient();
+  const { Checkbox, Input } = useShellUi();
   const [todos, setTodos] = useState<readonly Todo[]>([]);
   const [draft, setDraft] = useState("");
   useEffect(() => {
@@ -915,11 +945,10 @@ function ProjectTodos({
       {open.length === 0 ? <p className="bb-stub">할 일 없음</p> : null}
       {open.map((todo) => (
         <label key={todo.id} className="bb-todo">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={todo.completed}
-            onChange={() => {
-              void client.setCompleted(todo.id, !todo.completed);
+            onCheckedChange={(checked) => {
+              void client.setCompleted(todo.id, checked);
             }}
           />
           <span className="bb-todo-title">{todo.title}</span>
@@ -941,9 +970,10 @@ function ProjectTodos({
           });
         }}
       >
-        <input
+        <Input
           value={draft}
           placeholder="할 일 추가"
+          aria-label="할 일 추가"
           onChange={(event) => setDraft(event.target.value)}
         />
       </form>
@@ -997,6 +1027,7 @@ function WorkList({
 
 function Routines() {
   const host = useShellHost();
+  const { Checkbox } = useShellUi();
   return (
     <div className="bb-card">
       {host.routines.length === 0 ? <p className="bb-stub">없음</p> : null}
@@ -1006,10 +1037,9 @@ function Routines() {
             <strong>{routine.name}</strong>
             <em>{routine.detail}</em>
           </span>
-          <input
-            type="checkbox"
+          <Checkbox
             checked={routine.enabled}
-            onChange={(event) => host.setRoutineEnabled(routine.id, event.target.checked)}
+            onCheckedChange={(checked) => host.setRoutineEnabled(routine.id, checked)}
           />
         </label>
       ))}
@@ -1065,6 +1095,7 @@ function InfoPanel({
   readonly onOpenThread: (threadId: string) => void;
 }) {
   const host = useShellHost();
+  const { Checkbox } = useShellUi();
   const others = threads.filter(
     (thread) => thread.threadId !== manager?.threadId && !thread.archived,
   );
@@ -1078,9 +1109,9 @@ function InfoPanel({
       <div className="bb-list-head">
         <h1>{project.title}</h1>
         <div className="bb-grow" />
-        <button className="bb-icon-button" type="button" aria-label="패널 닫기" onClick={onClose}>
+        <ShellButton variant="ghost" size="icon-sm" aria-label="패널 닫기" onClick={onClose}>
           <CloseIcon />
-        </button>
+        </ShellButton>
       </div>
       <div className="bb-tabs">
         {(Object.keys(PANEL_LABEL) as PanelId[]).map((id) => (
@@ -1125,27 +1156,18 @@ function InfoPanel({
             </label>
             <label className="bb-switch">
               <span>확인 필요를 맨 위로</span>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={host.prefs.liftNeedsYou}
-                onChange={(event) => host.patchPrefs({ liftNeedsYou: event.target.checked })}
+                onCheckedChange={(checked) => host.patchPrefs({ liftNeedsYou: checked })}
               />
             </label>
             <div className="bb-actions">
-              <button
-                className="bb-ghost"
-                type="button"
-                onClick={() => host.togglePin(project.key)}
-              >
+              <ShellButton variant="ghost" size="sm" onClick={() => host.togglePin(project.key)}>
                 {project.pinned ? "고정 해제" : "고정"}
-              </button>
-              <button
-                className="bb-primary"
-                type="button"
-                onClick={() => host.archiveProject(project.key, true)}
-              >
+              </ShellButton>
+              <ShellButton type="button" onClick={() => host.archiveProject(project.key, true)}>
                 보관
-              </button>
+              </ShellButton>
             </div>
           </div>
         ) : null}
@@ -1164,37 +1186,23 @@ function InfoPanel({
 
 function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
   const host = useShellHost();
-  const [kind, setKind] = useState<ImportKind>("folder");
-  const [name, setName] = useState("");
-  const [folderPath, setFolderPath] = useState<string | null>(null);
-  const [cloneUrl, setCloneUrl] = useState("");
-  const [avatar, setAvatar] = useState<AvatarColor>("violet");
-  const [tududiScope, setTududiScope] = useState<string | null>(null);
-  const [modelId, setModelId] = useState<string | null>(null);
-  const [worktreeMode, setWorktreeMode] = useState<WorktreeMode>("worktree");
-  const [advanced, setAdvanced] = useState(false);
+  const { Dialog, Input } = useShellUi();
+  const [folderPath, setFolderPath] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const request = projectRequestFromFolder(folderPath);
+  const ready = (request.folderPath?.length ?? 0) > 0 && request.name.length > 0;
 
   const pick = async () => {
     const path = await host.pickFolder();
     if (!path) return;
     setFolderPath(path);
-    setName((current) => current || baseName(path));
   };
 
   const submit = async () => {
+    if (!ready) return;
     setPending(true);
-    const result = await host.createProject({
-      kind,
-      name: name.trim(),
-      folderPath,
-      cloneUrl: cloneUrl.trim() || null,
-      avatar,
-      tududiScope,
-      modelId,
-      worktreeMode,
-    });
+    const result = await host.createProject(request);
     setPending(false);
     if (!result.ok) {
       setError(result.message);
@@ -1204,159 +1212,37 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
   };
 
   return (
-    <div className="bb-modal-back">
+    <Dialog open onClose={onClose} title="새 프로젝트">
       <form
-        className="bb-modal"
+        data-add-project="folder"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        <h2>새 프로젝트</h2>
-        <div className="bb-kinds">
-          {(
-            [
-              ["folder", "폴더 열기"],
-              ["clone", "저장소 클론"],
-              ["empty", "빈 프로젝트"],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} type="button" data-active={kind === id} onClick={() => setKind(id)}>
-              {label}
-            </button>
-          ))}
+        <div className="bb-folder-row">
+          <Input
+            value={folderPath}
+            placeholder="폴더 경로"
+            aria-label="폴더 경로"
+            onChange={(event) => setFolderPath(event.target.value)}
+          />
+          <ShellButton variant="outline" size="sm" onClick={() => void pick()}>
+            찾기
+          </ShellButton>
         </div>
-        {kind === "folder" ? (
-          <label className="bb-field">
-            <span>폴더</span>
-            <input
-              value={folderPath ?? ""}
-              placeholder="폴더 경로"
-              onChange={(event) => setFolderPath(event.target.value || null)}
-            />
-            <button className="bb-ghost" type="button" onClick={() => void pick()}>
-              찾기
-            </button>
-          </label>
-        ) : null}
-        {kind === "clone" ? (
-          <label className="bb-field">
-            <span>저장소</span>
-            <input
-              value={cloneUrl}
-              placeholder="https://github.com/org/repo"
-              onChange={(event) => setCloneUrl(event.target.value)}
-            />
-          </label>
-        ) : null}
-        <label className="bb-field">
-          <span>이름</span>
-          <input value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <div className="bb-field">
-          <span>매니저 아바타</span>
-          <div className="bb-swatches">
-            {AVATAR_COLORS.map((color) => (
-              <button
-                key={color}
-                className="bb-swatch bb-avatar"
-                data-color={color}
-                data-active={avatar === color}
-                type="button"
-                aria-label={color}
-                onClick={() => setAvatar(color)}
-              />
-            ))}
-          </div>
-        </div>
-        <label className="bb-field">
-          <span>연결할 tududi 프로젝트</span>
-          <select
-            value={tududiScope ?? ""}
-            onChange={(event) => setTududiScope(event.target.value || null)}
-          >
-            <option value="">연결 안 함</option>
-            {host.scopes.map((scope) => (
-              <option key={scope.key} value={scope.key}>
-                {scope.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="bb-card">busyboy 매니저가 함께 만들어져요.</div>
-        <details
-          className="bb-advanced"
-          open={advanced}
-          onToggle={(event) => setAdvanced(event.currentTarget.open)}
-        >
-          <summary>고급</summary>
-          <label className="bb-field">
-            <span>매니저 모델</span>
-            <select
-              value={modelId ?? ""}
-              onChange={(event) => setModelId(event.target.value || null)}
-            >
-              <option value="">기본</option>
-              {host.models.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="bb-field">
-            <span>기본 worktree</span>
-            <select
-              value={worktreeMode}
-              onChange={(event) =>
-                setWorktreeMode(event.target.value === "root" ? "root" : "worktree")
-              }
-            >
-              <option value="worktree">worktree</option>
-              <option value="root">이 폴더</option>
-            </select>
-          </label>
-        </details>
         {error ? <p className="bb-error">{error}</p> : null}
         <div className="bb-actions">
-          <button className="bb-ghost" type="button" onClick={onClose}>
+          <ShellButton variant="ghost" size="sm" onClick={onClose}>
             취소
-          </button>
-          <button
-            className="bb-primary"
-            type="submit"
-            disabled={pending || name.trim().length === 0}
-          >
-            프로젝트 만들기
-          </button>
+          </ShellButton>
+          <ShellButton type="submit" disabled={pending || !ready}>
+            열기
+          </ShellButton>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
-}
-
-interface SpeechResult {
-  readonly resultIndex: number;
-  readonly results: ArrayLike<ArrayLike<{ readonly transcript: string }> | undefined>;
-}
-
-interface SpeechRecognizer {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((event: SpeechResult) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-}
-
-function speechRecognizer(): SpeechRecognizer | null {
-  const candidate = window as Window & {
-    SpeechRecognition?: new () => SpeechRecognizer;
-    webkitSpeechRecognition?: new () => SpeechRecognizer;
-  };
-  const Ctor = candidate.SpeechRecognition ?? candidate.webkitSpeechRecognition;
-  return Ctor ? new Ctor() : null;
 }
 
 function ChatIcon() {
@@ -1422,6 +1308,14 @@ function SearchIcon() {
   );
 }
 
+function StarIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="m12 3 2.4 6.3L21 10l-5 4.2L17.5 21 12 17.6 6.5 21 8 14.2 3 10l6.6-.7z" />
+    </svg>
+  );
+}
+
 function PlusIcon() {
   return (
     <svg
@@ -1464,37 +1358,6 @@ function PanelIcon() {
     >
       <rect x="4" y="4" width="16" height="16" rx="2" />
       <path d="M15 4v16" />
-    </svg>
-  );
-}
-
-function SendIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <path d="M5 12h14M13 6l6 6-6 6" />
-    </svg>
-  );
-}
-
-function MicIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M6 11a6 6 0 0 0 12 0M12 17v4" />
     </svg>
   );
 }

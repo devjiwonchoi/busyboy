@@ -1,0 +1,72 @@
+import {
+  createContext,
+  use,
+  type ChangeEvent,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from "react";
+
+export type ShellButtonProps = {
+  readonly type?: "button" | "submit";
+  readonly variant?: "default" | "ghost" | "outline" | "secondary";
+  readonly size?: "default" | "sm" | "icon" | "icon-sm";
+  readonly disabled?: boolean;
+  readonly "aria-label"?: string;
+  readonly "aria-pressed"?: boolean;
+  readonly onClick?: () => void;
+  readonly children?: ReactNode;
+};
+
+/** T3 controls, supplied by the web shell so this package does not import the app. */
+export type ShellUi = {
+  readonly Button: (props: ShellButtonProps) => ReactNode;
+  readonly Input: (props: {
+    readonly value?: string;
+    readonly placeholder?: string;
+    readonly "aria-label"?: string;
+    readonly onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
+  }) => ReactNode;
+  readonly Textarea: (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => ReactNode;
+  readonly Separator: () => ReactNode;
+  readonly Badge: (props: { readonly children: ReactNode }) => ReactNode;
+  readonly Checkbox: (props: {
+    readonly checked: boolean;
+    readonly onCheckedChange: (checked: boolean) => void;
+  }) => ReactNode;
+  readonly Dialog: (props: {
+    readonly open: boolean;
+    readonly onClose: () => void;
+    readonly title: string;
+    readonly children: ReactNode;
+  }) => ReactNode;
+  readonly Menu: (props: {
+    readonly label: string;
+    readonly icon: ReactNode;
+    readonly children: ReactNode;
+  }) => ReactNode;
+  readonly MenuItem: (props: {
+    readonly onClick: () => void;
+    readonly children: ReactNode;
+  }) => ReactNode;
+  readonly Composer: (props: { readonly placeholder: string }) => ReactNode;
+};
+
+const ShellUiContext = createContext<ShellUi | null>(null);
+
+export function ShellUiProvider({
+  value,
+  children,
+}: {
+  readonly value: ShellUi;
+  readonly children: ReactNode;
+}) {
+  return <ShellUiContext value={value}>{children}</ShellUiContext>;
+}
+
+export function useShellUi(): ShellUi {
+  const value = use(ShellUiContext);
+  if (value === null) {
+    throw new Error("ShellUiProvider is missing");
+  }
+  return value;
+}

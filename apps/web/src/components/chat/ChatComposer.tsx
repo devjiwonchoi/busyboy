@@ -507,6 +507,8 @@ export interface ChatComposerProps {
   onComposerOverlayHeightChange: (height: number) => void;
   /** The new-thread strip names the permissions, so the controls row hides its chip. */
   permissionsShownInStrip: boolean;
+  /** Busyboy has no model, effort, or access-mode controls, so the footer keeps attach, mic, and send. */
+  omitControls?: boolean;
 
   promptRef: React.RefObject<string>;
   composerImagesRef: React.RefObject<ComposerImageAttachment[]>;
@@ -4628,7 +4630,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       dictationTakesFooter && "hidden",
                     )}
                   >
-                    {composerControls}
+                    {props.omitControls ? null : composerControls}
                   </div>
                   <ComposerFooterPrimaryActions
                     // Stop state belongs to one thread; the composer stays mounted across threads.
@@ -4719,7 +4721,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       !restingControlsVisible && "invisible",
                     )}
                   >
-                    {composerControls}
+                    {props.omitControls ? null : composerControls}
                   </div>
                 </div>
               </div>

@@ -286,6 +286,8 @@ interface ChatMarkdownProps {
   /** The change request's repository, when it can differ from the checkout at `cwd`. */
   sourceControlMediaRepository?: string | undefined;
   headingLevelOffset?: number | undefined;
+  /** The shell is always dark, so its code fences can ask for the dark highlighter. */
+  appearance?: "light" | "dark" | undefined;
 }
 
 export interface ChatMarkdownContextReference {
@@ -618,6 +620,7 @@ function useChatMarkdownState(
     onImageExpand,
     renderContextReference,
     headingLevelOffset = 0,
+    appearance,
     sourceControlMedia = false,
     sourceControlMediaRepository,
   }: ChatMarkdownProps,
@@ -625,7 +628,8 @@ function useChatMarkdownState(
 ) {
   const gt = useGT();
   const messages = useMessages();
-  const resolvedTheme = useRenderedAppearance();
+  const renderedAppearance = useRenderedAppearance();
+  const resolvedTheme = appearance ?? renderedAppearance;
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const markdownRef = useRef<HTMLElement>(null);
   const mediaRequestId = useRef(0);

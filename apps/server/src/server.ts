@@ -1,4 +1,6 @@
 import * as TududiSidecar from "@busyboy/tududi/sidecar";
+import * as BusyboyDirector from "./busyboy/director.ts";
+import * as BusyboyDirectorRoute from "./busyboy/directorRoute.ts";
 import * as BusyboyTaskView from "./busyboy/taskviewRoute.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as DatabaseMigrationProgress from "./persistence/DatabaseMigrationProgress.ts";
@@ -1022,6 +1024,23 @@ function busyboyFailure(label: string, error: unknown): string {
   return message.includes("tt_") ? `busyboy ${label} failed` : `busyboy ${label}: ${message}`;
 }
 
+const layerDirectorEnsure = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
+    const director = yield* BusyboyDirector.Director;
+    yield* Effect.forkScoped(
+      startup.awaitCommandReady.pipe(
+        Effect.andThen(director.ensure),
+        Effect.catch((error) =>
+          Effect.logWarning("busyboy director was not created", {
+            detail: error instanceof Error ? error.message : "failed",
+          }),
+        ),
+      ),
+    );
+  }),
+);
+
 const layerMakeRoutes = Layer.mergeAll(
   Layer.mergeAll(
     HttpApiBuilder.layer(EnvironmentHttpApi).pipe(
@@ -1051,6 +1070,8 @@ const layerMakeRoutes = Layer.mergeAll(
     Ws.layer,
     // busyboy task view: Effect RPC on /ws/busyboy/taskview.
     BusyboyTaskView.layer,
+    BusyboyDirectorRoute.layer,
+    layerDirectorEnsure,
     // Turns workflows on once, and connects tududi after it answers /api/health.
     layerTududiConnect,
     speechStreamRouteLayer,
@@ -1470,7 +1491,10 @@ const layerMakeServer = Layer.unwrap(
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,
       HeapSnapshot.layer,
-    ).pipe(Layer.provideMerge(BusyboyTaskView.serviceLayer));
+    ).pipe(
+      Layer.provideMerge(BusyboyTaskView.serviceLayer),
+      Layer.provideMerge(BusyboyDirector.layer.pipe(Layer.provide(BusyboyTaskView.serviceLayer))),
+    );
 
     return layerServerApplication.pipe(
       Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),

@@ -1,11 +1,22 @@
+export {
+  AVATAR_COLORS,
+  DIRECTOR_TAG,
+  DIRECTOR_TITLE,
+  MANAGER_GREETING,
+  avatarForName,
+  type AvatarColor,
+  type DirectorLine,
+} from "@busyboy/director";
+
+import {
+  AVATAR_COLORS,
+  DIRECTOR_TAG,
+  MANAGER_GREETING,
+  avatarForName,
+  type AvatarColor,
+} from "@busyboy/director";
+
 export const MANAGER_TAG = "busyboy:manager";
-
-/** Sent once when a project is created so the manager greets first. Hidden in the transcript. */
-export const MANAGER_GREETING =
-  "안녕. 이 저장소에서 지금 맡길 수 있는 일을 짧게 제안해 줘. 인사 한 줄 다음에 할 일 세 가지만.";
-
-export const AVATAR_COLORS = ["violet", "green", "amber", "blue"] as const;
-export type AvatarColor = (typeof AVATAR_COLORS)[number];
 
 export const PANELS = ["overview", "todos", "work", "routines", "files"] as const;
 export type PanelId = (typeof PANELS)[number];
@@ -51,6 +62,9 @@ export interface ShellMessage {
   readonly role: "user" | "assistant" | "system";
   readonly text: string;
   readonly streaming: boolean;
+  readonly at?: string;
+  readonly linkProjectId?: string | null;
+  readonly linkLabel?: string | null;
 }
 
 export interface ModelOption {
@@ -80,6 +94,7 @@ export const shellCopy = {
   needFolder: "폴더를 고르세요.",
   needClone: "저장소 주소를 적어 주세요.",
   noManager: "매니저가 아직 없어요.",
+  noDirector: "디렉터가 아직 없어요.",
   todoFailed: "할 일을 넣지 못했어요.",
   requestFailed: "요청이 실패했습니다.",
   workflowManual: "직접 시작",
@@ -131,6 +146,7 @@ export const DEFAULT_PREFS: ShellPrefs = {
 
 export type ShellSurface =
   | { readonly kind: "home" }
+  | { readonly kind: "director" }
   | { readonly kind: "manager"; readonly projectId: string }
   | { readonly kind: "worker"; readonly projectId: string; readonly threadId: string }
   | { readonly kind: "tasks"; readonly todoUid: string | null }
@@ -165,7 +181,27 @@ export function baseName(path: string): string {
   return parts[parts.length - 1] ?? trimmed;
 }
 
-export function parseShellPath(pathname: string): ShellSurface {
+/** The add-project card collects a folder. Name, avatar, and tududi follow from it. */
+export const ADD_PROJECT_FIELDS = ["folder"] as const;
+
+export function projectRequestFromFolder(folderPath: string): CreateProjectRequest {
+  const folder = folderPath.trim();
+  const name = baseName(folder);
+  return {
+    kind: "folder",
+    name,
+    folderPath: folder,
+    cloneUrl: null,
+    avatar: avatarForName(name),
+    tududiScope: null,
+    modelId: null,
+    worktreeMode: "worktree",
+  };
+}
+
+export function parseShellPath(pathname: string, hash = ""): ShellSurface {
+  if (pathname === "/" && (hash === "#director" || hash === "director"))
+    return { kind: "director" };
   if (pathname === "/") return { kind: "home" };
   if (pathname === "/tasks") return { kind: "tasks", todoUid: null };
   if (pathname === "/settings" || pathname.startsWith("/settings/")) return { kind: "settings" };
@@ -185,7 +221,12 @@ export function parseShellPath(pathname: string): ShellSurface {
 }
 
 export function isChatSurface(surface: ShellSurface): boolean {
-  return surface.kind === "home" || surface.kind === "manager" || surface.kind === "worker";
+  return (
+    surface.kind === "home" ||
+    surface.kind === "director" ||
+    surface.kind === "manager" ||
+    surface.kind === "worker"
+  );
 }
 
 export function parsePanel(search: string): PanelId | null {
@@ -221,13 +262,26 @@ export function isActiveWork(thread: ShellThread): boolean {
   return thread.working || thread.needsYou || thread.prUrl !== null;
 }
 
+export function pickDirector(threads: readonly ShellThread[]): ShellThread | null {
+  const tagged = threads.filter((thread) => !thread.archived && thread.tags.includes(DIRECTOR_TAG));
+  return (
+    [...tagged].sort(
+      (left, right) =>
+        left.createdAt.localeCompare(right.createdAt) ||
+        left.threadId.localeCompare(right.threadId),
+    )[0] ?? null
+  );
+}
+
 export function projectThreads(
   threads: readonly ShellThread[],
   project: ShellProject,
 ): readonly ShellThread[] {
   return threads.filter(
     (thread) =>
-      thread.environmentId === project.environmentId && thread.projectId === project.projectId,
+      thread.environmentId === project.environmentId &&
+      thread.projectId === project.projectId &&
+      !thread.tags.includes(DIRECTOR_TAG),
   );
 }
 
@@ -235,6 +289,17 @@ export function visibleMessages(messages: readonly ShellMessage[]): readonly She
   return messages.filter(
     (message) => message.text.trim().length > 0 && message.text !== MANAGER_GREETING,
   );
+}
+
+/** Assistant headers show once per run of the same author. User bubbles have no header. */
+export function showsAuthorHeader(
+  messages: readonly { readonly role: ShellMessage["role"] }[],
+  index: number,
+): boolean {
+  const message = messages[index];
+  if (message === undefined || message.role === "user") return false;
+  const previous = messages[index - 1];
+  return previous === undefined || previous.role !== message.role;
 }
 
 export function buildManagerRows(input: {

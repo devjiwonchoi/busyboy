@@ -1,8 +1,14 @@
 export {
   AVATAR_COLORS,
   DEFAULT_PREFS,
+  ADD_PROJECT_FIELDS,
+  DIRECTOR_TAG,
+  DIRECTOR_TITLE,
   MANAGER_GREETING,
   MANAGER_TAG,
+  avatarForName,
+  pickDirector,
+  projectRequestFromFolder,
   shellCopy,
   baseName,
   buildManagerRows,
@@ -15,6 +21,7 @@ export {
   projectThreads,
   type AvatarColor,
   type CreateProjectRequest,
+  type DirectorLine,
   type ManagerRow,
   type ModelOption,
   type PanelId,
@@ -37,3 +44,4 @@ export {
   type WorkerTool,
 } from "./host.tsx";
 export { ShellApp, TaskViewFallback } from "./ShellApp.tsx";
+export { ShellUiProvider, type ShellUi } from "./ui.tsx";
