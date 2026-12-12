@@ -64,9 +64,9 @@ test("each thread keeps its own history across a reload", async ({ page }) => {
   await expect(page.getByText("shop 프로젝트 시작하자")).toBeVisible();
   await expect(page.getByText("start a project called e2e-en")).toBeVisible();
 
-  await chat(page)
-    .getByRole("button", { name: /e2e-en/ })
-    .click();
+  const english = chat(page).getByRole("button", { name: /e2e-en/ });
+  await english.click();
+  await expect(english).toHaveAttribute("data-active", "true");
   await expectReply(page, "This turn is a replay.", "only on the english manager");
   await expect(page.getByText("shop 프로젝트 시작하자")).toHaveCount(0);
   await expect(page.getByText("show the markdown tour")).toHaveCount(0);

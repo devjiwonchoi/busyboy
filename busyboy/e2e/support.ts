@@ -180,11 +180,14 @@ export async function expectSent(page: Page, text: string) {
   await expect(page.getByRole("textbox", { name: /Message/ })).not.toContainText(text);
 }
 
+// The assistant message after this prompt. A page-wide count taken before the
+// thread click renders includes the previous thread; that thread then unmounts
+// and one new reply never exceeds the old baseline.
 export async function expectReply(page: Page, text: string, prompt: string) {
-  const replies = page.getByText(text);
-  const before = await replies.count();
   await send(page, prompt);
   await expectSent(page, prompt);
+  const sent = page.locator("article.bb-msg[data-role='user']", { hasText: prompt }).last();
+  const reply = sent.locator("xpath=following-sibling::article[@data-role='assistant'][1]");
   await expect
     .poll(
       async () => {
@@ -192,7 +195,8 @@ export async function expectReply(page: Page, text: string, prompt: string) {
         if (await approve.isVisible().catch(() => false)) {
           await approve.click({ timeout: 2_000 }).catch(() => undefined);
         }
-        return (await replies.count()) > before;
+        if ((await reply.count()) === 0) return false;
+        return (await reply.innerText()).includes(text);
       },
       { timeout: 90_000, intervals: [500] },
     )
