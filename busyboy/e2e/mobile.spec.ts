@@ -17,11 +17,29 @@ test("a phone pairs, opens a session from home, and adds a task", async ({ page 
     "yes",
   );
 
+  await expect(page.getByRole("heading", { name: "채팅" })).toBeVisible({ timeout: 60_000 });
   const director = chat(page).getByRole("button", { name: "디렉터" });
-  await expect(director).toBeVisible({ timeout: 60_000 });
+  await expect(director).toBeVisible();
   expect(page.url()).not.toContain("token=");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "새 프로젝트" })).toBeVisible();
+  const sessions = await chat(page).boundingBox();
+  const row = await director.boundingBox();
+  expect(sessions && row).toBeTruthy();
+  expect(row!.height).toBeLessThan(56);
+  expect(row!.width).toBeGreaterThan(sessions!.width * 0.7);
+  expect(row!.x - sessions!.x).toBeLessThan(36);
+  await expect(page.getByRole("button", { name: "보관함" })).toHaveCount(0);
+  const create = page.getByRole("button", { name: "새 프로젝트" });
+  await expect(create).toBeVisible();
+  const createBox = await create.boundingBox();
+  const home = await page.locator(".bb-phone-home").boundingBox();
+  const viewport = page.viewportSize();
+  expect(createBox && home && viewport).toBeTruthy();
+  expect(createBox!.x).toBeGreaterThan(home!.x);
+  expect(createBox!.y).toBeGreaterThan(home!.y);
+  expect(createBox!.y + createBox!.height).toBeLessThanOrEqual(home!.y + home!.height + 1);
+  expect(createBox!.x + createBox!.width).toBeGreaterThan(viewport!.width - 40);
+  expect(createBox!.y + createBox!.height).toBeGreaterThan(viewport!.height - 96);
   await page.screenshot({ path: NodePath.join(shots, "after-phone-home.png") });
   await director.click();
   await expect(page.locator("header").getByText("디렉터").first()).toBeVisible();
@@ -42,12 +60,19 @@ test("a phone pairs, opens a session from home, and adds a task", async ({ page 
     nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
   );
   expect(new Set(tops).size).toBe(1);
+  await expect(page.getByRole("heading", { name: "전체" })).toHaveCount(0);
+  const group = page.locator("[data-slot=toggle-group]");
+  const sort = page.getByRole("button", { name: "그룹과 정렬" });
+  const [groupBox, sortBox] = await Promise.all([group.boundingBox(), sort.boundingBox()]);
+  expect(groupBox && sortBox).toBeTruthy();
+  expect(
+    Math.abs(groupBox!.y + groupBox!.height / 2 - (sortBox!.y + sortBox!.height / 2)),
+  ).toBeLessThan(8);
   await page
     .getByRole("button", { name: "Dismiss notification" })
     .click({ timeout: 5_000 })
     .catch(() => undefined);
   await expect(page.getByText("할 일을 추가했어요.")).toBeHidden();
-  await expect(page.getByRole("heading", { name: "전체" })).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "after-phone-tasks.png") });
 
   await page.goto("/pull-requests");

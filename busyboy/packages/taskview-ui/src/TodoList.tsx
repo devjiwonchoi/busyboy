@@ -50,7 +50,10 @@ export function TodoList({
     phase === "loading" ? "loading" : phase === "error" ? "error" : empty ? "empty" : "ready";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-6" data-todos={marker}>
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-6 pb-12"
+      data-todos={marker}
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();

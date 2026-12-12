@@ -3,7 +3,7 @@ import type { ListRef, Todo, TodoProject } from "@busyboy/taskview";
 
 import { listLabel, projectColor } from "./labels.ts";
 import { ProjectSwatch } from "./marks.tsx";
-import { useTaskButton, useTaskSwitcher } from "./ui.tsx";
+import { useTaskButton } from "./ui.tsx";
 
 const SMART_LISTS: readonly ListRef[] = [
   { kind: "smart", id: "all" },
@@ -23,23 +23,12 @@ export function TaskSidebar({
   readonly list: ListRef;
   readonly onSelect: (list: ListRef) => void;
 }) {
-  const switcher = useTaskSwitcher();
-  const phoneItems = [
-    ...SMART_LISTS.map((item) => ({
-      value: listValue(item),
-      label: listLabel(item, projects),
-    })),
-    ...projects.map((project) => ({
-      value: listValue({ kind: "project", id: project.id }),
-      label: project.name,
-    })),
-  ];
   return (
     <nav
       aria-label="할 일 목록"
-      className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 py-3 max-md:w-full max-md:overflow-x-auto max-md:border-r-0 max-md:border-b max-md:px-3 max-md:py-2"
+      className="hidden w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 py-3 md:flex"
     >
-      <div className="flex flex-col max-md:hidden">
+      <div className="flex flex-col">
         {SMART_LISTS.map((item) => (
           <ListRow
             key={item.id}
@@ -67,19 +56,25 @@ export function TaskSidebar({
           );
         })}
       </div>
-      <div className="hidden max-md:block">
-        {switcher({
-          label: "할 일 목록",
-          value: listValue(list),
-          items: phoneItems,
-          onValueChange: (value) => {
-            const next = listFromValue(value);
-            if (next) onSelect(next);
-          },
-        })}
-      </div>
     </nav>
   );
+}
+
+export function phoneSwitcherItems(projects: readonly TodoProject[]) {
+  return [
+    ...SMART_LISTS.map((item) => ({
+      value: listValue(item),
+      label: listLabel(item, projects),
+    })),
+    ...projects.map((project) => ({
+      value: listValue({ kind: "project", id: project.id }),
+      label: project.name,
+    })),
+  ];
+}
+
+export function listFromSwitcherValue(value: string): ListRef | null {
+  return listFromValue(value);
 }
 
 function ListRow({

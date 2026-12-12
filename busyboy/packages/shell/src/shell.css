@@ -82,24 +82,72 @@
 }
 
 .bb-phone-home {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  background: var(--bb-bg);
 }
 
-.bb-phone-home .bb-list {
-  width: auto;
+.bb-phone-sessions {
   flex: 1;
   min-height: 0;
-  border-right: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 1.5rem 1.25rem 1.5rem;
+  background: transparent;
 }
 
-.bb-phone-create {
+.bb-phone-home .bb-phone-sessions {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 5.5rem);
+}
+
+.bb-phone-sessions .bb-row {
+  display: flex;
+  width: 100%;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+}
+
+.bb-phone-sessions .bb-avatar {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  border-radius: 0.25rem;
+  font-size: 0.5625rem;
+}
+
+.bb-phone-sessions .bb-row-copy {
+  flex: 1;
+}
+
+.bb-phone-sessions .bb-row-copy strong {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.bb-phone-sessions .bb-time {
+  margin-left: auto;
+}
+
+.bb-phone-sheet-tools {
   display: flex;
   justify-content: flex-end;
-  padding: 8px 16px 16px;
+  gap: 4px;
+}
+
+.bb-phone-fab {
+  position: absolute;
+  z-index: 2;
+  right: calc(env(safe-area-inset-right) + 1.25rem);
+  bottom: calc(env(safe-area-inset-bottom) + 1.25rem);
 }
 
 .bb-rail {

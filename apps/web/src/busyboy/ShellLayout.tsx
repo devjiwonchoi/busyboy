@@ -121,6 +121,8 @@ import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { vcsEnvironment } from "../state/vcs";
+import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../components/WorkspaceBreadcrumb";
+import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { SidebarProvider } from "../components/ui/sidebar";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -231,6 +233,22 @@ const shellUi: ShellUi = {
         {description ? <EmptyDescription>{description}</EmptyDescription> : null}
       </EmptyHeader>
     </Empty>
+  ),
+  pageHeader: ({ title, start, actions }) => (
+    <WorkspacePageHeader>
+      <div className="flex min-w-0 flex-1 items-center overflow-x-auto">
+        {title ? (
+          <WorkspaceBreadcrumb ariaLabel={title}>
+            <WorkspaceBreadcrumbItem current>
+              <h1 className="truncate">{title}</h1>
+            </WorkspaceBreadcrumbItem>
+          </WorkspaceBreadcrumb>
+        ) : (
+          start
+        )}
+      </div>
+      {actions}
+    </WorkspacePageHeader>
   ),
   switcher: ({ label, value, items, onValueChange }) => (
     <ToggleGroup

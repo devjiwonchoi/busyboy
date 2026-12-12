@@ -40,6 +40,12 @@ export type TaskEmpty = (props: {
   readonly description?: string;
 }) => ReactNode;
 
+/** T3 `WorkspacePageHeader`. `start` is the title or the view switcher. */
+export type TaskHeader = (props: {
+  readonly start?: ReactNode;
+  readonly actions?: ReactNode;
+}) => ReactNode;
+
 export type TaskCopy = {
   readonly todoAdded: string;
   readonly todoFailed: string;
@@ -71,6 +77,7 @@ const TaskPullRequestContext = createContext<((props: TaskPullRequestProps) => R
 );
 const TaskSwitcherContext = createContext<TaskSwitcher | null>(null);
 const TaskEmptyContext = createContext<TaskEmpty | null>(null);
+const TaskHeaderContext = createContext<TaskHeader | null>(null);
 const ignoreNotice = () => undefined;
 
 export function TaskViewUiProvider({
@@ -97,6 +104,7 @@ export function TaskViewFieldsProvider({
   copy,
   switcher,
   empty,
+  header,
   children,
 }: {
   readonly input: (props: TaskInputProps) => ReactNode;
@@ -105,6 +113,7 @@ export function TaskViewFieldsProvider({
   readonly copy: TaskCopy;
   readonly switcher: TaskSwitcher;
   readonly empty: TaskEmpty;
+  readonly header: TaskHeader;
   readonly children: ReactNode;
 }) {
   return (
@@ -113,7 +122,9 @@ export function TaskViewFieldsProvider({
         <TaskPullRequestContext value={pullRequest}>
           <TaskCopyContext value={copy}>
             <TaskSwitcherContext value={switcher}>
-              <TaskEmptyContext value={empty}>{children}</TaskEmptyContext>
+              <TaskEmptyContext value={empty}>
+                <TaskHeaderContext value={header}>{children}</TaskHeaderContext>
+              </TaskEmptyContext>
             </TaskSwitcherContext>
           </TaskCopyContext>
         </TaskPullRequestContext>
@@ -168,6 +179,14 @@ export function useTaskSwitcher(): TaskSwitcher {
 
 export function useTaskEmpty(): TaskEmpty {
   const value = use(TaskEmptyContext);
+  if (value === null) {
+    throw new Error("TaskViewFieldsProvider is missing");
+  }
+  return value;
+}
+
+export function useTaskHeader(): TaskHeader {
+  const value = use(TaskHeaderContext);
   if (value === null) {
     throw new Error("TaskViewFieldsProvider is missing");
   }

@@ -5,10 +5,10 @@ import { useTaskViewClient } from "./context.tsx";
 import { DetailPanel } from "./DetailPanel.tsx";
 import { listLabel } from "./labels.ts";
 import { MoreMenu, SortMenu } from "./Menus.tsx";
-import { TaskSidebar } from "./Sidebar.tsx";
+import { listFromSwitcherValue, phoneSwitcherItems, TaskSidebar } from "./Sidebar.tsx";
 import { TASKS_LOAD_ERROR, taskStore, useTaskSnapshot } from "./store.ts";
 import { TodoList } from "./TodoList.tsx";
-import { useTaskCopy, useTaskNotify } from "./ui.tsx";
+import { useTaskCopy, useTaskHeader, useTaskNotify, useTaskSwitcher } from "./ui.tsx";
 
 export function TaskView({
   client,
@@ -27,6 +27,8 @@ export function TaskView({
   const store = taskStore(resolved);
   const notify = useTaskNotify();
   const copy = useTaskCopy();
+  const header = useTaskHeader();
+  const switcher = useTaskSwitcher();
   const toldError = useRef<string | null>(null);
   useEffect(() => {
     if (snapshot.error === toldError.current) return;
@@ -62,15 +64,35 @@ export function TaskView({
         onSelect={selectList}
       />
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center justify-between gap-3 px-4">
-          <h1 className="truncate text-sm font-medium">
-            {listLabel(snapshot.list, snapshot.projects)}
-          </h1>
-          <div className="flex items-center gap-1">
-            <SortMenu settings={snapshot.settings} onChange={changeSettings} />
-            <MoreMenu settings={snapshot.settings} onChange={changeSettings} />
-          </div>
-        </header>
+        {header({
+          start: (
+            <>
+              <h1 className="truncate text-sm font-medium max-md:hidden">
+                {listLabel(snapshot.list, snapshot.projects)}
+              </h1>
+              <div className="min-w-0 md:hidden">
+                {switcher({
+                  label: "할 일 목록",
+                  value:
+                    snapshot.list.kind === "smart"
+                      ? `smart:${snapshot.list.id}`
+                      : `project:${snapshot.list.id}`,
+                  items: phoneSwitcherItems(snapshot.projects),
+                  onValueChange: (value) => {
+                    const next = listFromSwitcherValue(value);
+                    if (next) selectList(next);
+                  },
+                })}
+              </div>
+            </>
+          ),
+          actions: (
+            <div className="flex items-center gap-1">
+              <SortMenu settings={snapshot.settings} onChange={changeSettings} />
+              <MoreMenu settings={snapshot.settings} onChange={changeSettings} />
+            </div>
+          ),
+        })}
         <TodoList
           todos={showList ? snapshot.todos : []}
           projects={snapshot.projects}

@@ -10,11 +10,19 @@ export type ShellButtonProps = {
   readonly type?: "button" | "submit";
   readonly variant?: "default" | "ghost" | "outline" | "secondary";
   readonly size?: "default" | "sm" | "icon" | "icon-sm";
+  readonly className?: string;
   readonly disabled?: boolean;
   readonly "aria-label"?: string;
   readonly "aria-pressed"?: boolean;
   readonly onClick?: () => void;
   readonly children?: ReactNode;
+};
+
+/** T3 `WorkspacePageHeader`: title or leading controls, actions at the right. */
+export type ShellPageHeaderProps = {
+  readonly title?: string;
+  readonly start?: ReactNode;
+  readonly actions?: ReactNode;
 };
 
 export type ShellNotice = {
@@ -71,6 +79,8 @@ export type ShellUi = {
   }) => ReactNode;
   /** T3 `Empty`, as used by the pull request list. */
   readonly empty: (props: { readonly title: string; readonly description?: string }) => ReactNode;
+  /** T3 `WorkspacePageHeader` plus its breadcrumb title. */
+  readonly pageHeader: (props: ShellPageHeaderProps) => ReactNode;
   /** T3 `ToggleGroup` `variant="segmented"`. */
   readonly switcher: (props: {
     readonly label: string;
