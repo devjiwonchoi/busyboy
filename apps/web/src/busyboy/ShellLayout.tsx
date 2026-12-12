@@ -64,6 +64,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import * as DateTime from "effect/DateTime";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
+import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { ShellComposer, takeShellComposerAttachments } from "./ShellComposer";
 import { toastManager } from "../components/ui/toast";
@@ -243,6 +244,16 @@ export function BusyboyShellLayout({
   readonly children: ReactNode;
 }) {
   if (bare) return children;
+  return <ShellOrSidebar>{children}</ShellOrSidebar>;
+}
+
+function ShellOrSidebar({ children }: { readonly children: ReactNode }) {
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const hash = useLocation({ select: (location) => location.hash });
+  // T3's thread routes still need their sidebar: it owns search and thread shortcuts.
+  if (parseShellPath(pathname, hash).kind === "other") {
+    return <AppSidebarLayout>{children}</AppSidebarLayout>;
+  }
   return (
     <SidebarProvider className="flex-col">
       <ShellBridge>{children}</ShellBridge>

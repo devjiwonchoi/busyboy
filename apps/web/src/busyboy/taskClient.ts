@@ -7,15 +7,19 @@ import { taskViewSocketUrl } from "./primaryRequest";
 /** Real socket client, with the in-memory mock when that route is not there. */
 export function createResilientTaskViewClient(): TaskViewClient {
   const real = taskViewSocketUrl().then((socketUrl) =>
-    createTaskViewClient(socketUrl === null ? undefined : { socketUrl }),
+    socketUrl === null ? null : createTaskViewClient({ socketUrl }),
   );
   const mock = createMockTaskViewClient();
   let chosen: TaskViewClient | null = null;
   let pending: Promise<TaskViewClient> | null = null;
   const resolve = () => {
     if (chosen) return Promise.resolve(chosen);
-    pending ??= real.then((client) =>
-      client.listProjects().then(
+    pending ??= real.then((client) => {
+      if (client === null) {
+        chosen = mock;
+        return mock;
+      }
+      return client.listProjects().then(
         () => {
           chosen = client;
           return client;
@@ -24,8 +28,8 @@ export function createResilientTaskViewClient(): TaskViewClient {
           chosen = mock;
           return mock;
         },
-      ),
-    );
+      );
+    });
     return pending;
   };
   return {
