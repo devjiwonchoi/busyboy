@@ -238,7 +238,7 @@ function TodoRow({
         onClick: onSelect,
         "aria-pressed": selected,
         className:
-          "h-auto min-w-0 flex-1 items-start justify-start gap-3 rounded-none bg-transparent p-0 text-left font-normal whitespace-normal shadow-none hover:bg-transparent sm:h-auto",
+          "h-auto min-w-0 flex-1 items-start justify-start gap-3 rounded-none border-0 bg-transparent p-0 text-left font-normal whitespace-normal shadow-none hover:!bg-transparent data-pressed:!bg-transparent active:scale-100 active:!bg-transparent sm:h-auto",
         children: (
           <>
             <span className="min-w-0 flex-1">
