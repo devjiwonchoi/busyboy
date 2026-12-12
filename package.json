@@ -6,6 +6,8 @@
     "prepare": "vp config --no-agent",
     "dev": "node scripts/dev-runner.ts dev",
     "test:e2e:busyboy": "node busyboy/e2e/playwright-cli.mjs test --config busyboy/e2e/playwright.config.ts",
+    "vendor:tududi": "node busyboy/scripts/vendor-tududi.mjs",
+    "test:tududi-boot": "node busyboy/scripts/tududi-boot-smoke.mjs",
     "profile:startup": "node scripts/profile-startup.mjs",
     "dev:share": "node scripts/dev-runner.ts dev --share",
     "dev:server": "node scripts/dev-runner.ts dev:server",
