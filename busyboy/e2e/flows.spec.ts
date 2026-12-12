@@ -10,7 +10,6 @@ import {
   failAsk,
   failManagerStart,
   failTodoHandoff,
-  holdTaskSocket,
   openApp,
   send,
   shots,
@@ -100,8 +99,6 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
   await add.press("Enter");
   await expect(page.getByText("할 일을 추가했어요.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /장보기/ })).toBeVisible();
-  await expect(page.getByText("내일", { exact: true }).first()).toBeVisible();
-  await expect(page.locator("[data-todos=ready]").getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
   await page.screenshot({ path: NodePath.join(shots, "todos-added-toast.png") });
   await add.fill("회의 금요일");
   await add.press("Enter");
@@ -151,7 +148,6 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
     timeout: 60_000,
   });
   await expect(lists.getByLabel("확인 필요").first()).toBeVisible();
-  await expect(lists.getByLabel("needs-you")).toHaveCount(0);
   await page.screenshot({ path: NodePath.join(shots, "todos-handoff.png") });
   await page.getByRole("button", { name: "스펙 확정" }).click();
   await expect(page.getByText("스펙을 확정했어요.").first()).toBeVisible();
@@ -161,35 +157,6 @@ test("quick add stores a due day and a handoff reaches the detail panel", async 
   );
   await expect(page.getByText("shop 매니저가 작업 중이에요.")).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "todos-needs-you-cleared.png") });
-});
-
-test("a project panel shows loading, then an empty list, then a Korean due label", async ({
-  page,
-}) => {
-  const release = await holdTaskSocket(page);
-  await openApp(page);
-  await expectReply(page, "empty-panel 매니저가 준비됐어요.", "empty-panel 프로젝트 시작하자");
-  await chat(page)
-    .getByRole("button", { name: /empty-panel/ })
-    .click();
-  await page.getByRole("button", { name: "정보 패널" }).click();
-  await page.locator(".bb-info").getByRole("button", { name: "할 일", exact: true }).click();
-  const todos = page.locator("[data-project-todos]");
-  await expect(todos.locator("[data-todos=loading]")).toBeVisible();
-  await expect(todos.getByText("할 일 없음")).toHaveCount(0);
-  await page.screenshot({ path: NodePath.join(shots, "project-todos-loading.png") });
-  release();
-  await expect(todos.locator("[data-todos=empty]")).toBeVisible();
-  await expect(todos.getByText("할 일 없음")).toBeVisible();
-  await expect(todos.getByText("불러오는 중")).toHaveCount(0);
-  const add = todos.getByRole("textbox", { name: "할 일 추가" });
-  await add.fill("패널 내일");
-  await add.press("Enter");
-  await expect(todos.getByRole("button", { name: /패널/ })).toBeVisible();
-  await expect(todos.getByText("내일", { exact: true })).toBeVisible();
-  await expect(todos.getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
-  await expect(todos.getByLabel("needs-you")).toHaveCount(0);
-  await page.screenshot({ path: NodePath.join(shots, "project-todos-due.png") });
 });
 
 test("a failed send shows an error and keeps the draft", async ({ page }) => {

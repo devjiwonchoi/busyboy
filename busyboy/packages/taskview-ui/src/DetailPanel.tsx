@@ -1,13 +1,12 @@
 import type { Todo, TodoPatch, TodoPriority, TodoProject } from "@busyboy/taskview";
 import { Calendar, Check, ChevronRight, MoreHorizontal, X } from "lucide-react";
-
-import { createElement, useState } from "react";
+import { useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 import { agentStatusLine, dueLabel, priorityLabel, projectColor } from "./labels.ts";
 import { MenuFrame } from "./Menus.tsx";
 import { PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
-import { useTaskButton, useTaskInput, useTaskTextarea } from "./ui.tsx";
+import { useTaskButton } from "./ui.tsx";
 
 const PRIORITIES: readonly TodoPriority[] = ["high", "medium", "low", "none"];
 
@@ -51,10 +50,22 @@ export function DetailPanel({
           label={`${todo.title} 완료`}
           onToggle={() => onToggle(!todo.completed)}
         />
-        <TitleField
+        <input
           key={`${todo.id}:${todo.updatedAt}:title`}
-          title={todo.title}
-          onCommit={(title) => onUpdate({ title })}
+          defaultValue={todo.title}
+          aria-label="제목"
+          onBlur={(event) => {
+            const title = event.currentTarget.value.trim();
+            if (title.length === 0) {
+              event.currentTarget.value = todo.title;
+              return;
+            }
+            if (title !== todo.title) onUpdate({ title });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+          className="w-full bg-transparent text-xl font-semibold text-foreground outline-none"
         />
       </div>
       <div className="mt-4 space-y-2 px-4 text-sm">
@@ -67,13 +78,17 @@ export function DetailPanel({
           <span>{project?.name ?? "프로젝트 없음"}</span>
         </div>
       </div>
-      <div className="mt-4 px-4">
-        <NoteField
-          key={`${todo.id}:${todo.updatedAt}:note`}
-          note={todo.note}
-          onCommit={(note) => onUpdate({ note })}
-        />
-      </div>
+      <textarea
+        key={`${todo.id}:${todo.updatedAt}:note`}
+        defaultValue={todo.note}
+        aria-label="메모"
+        placeholder="메모"
+        onBlur={(event) => {
+          if (event.currentTarget.value !== todo.note)
+            onUpdate({ note: event.currentTarget.value });
+        }}
+        className="mt-4 min-h-28 w-full resize-none bg-transparent px-4 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+      />
       <AgentSection
         key={`${todo.id}:${todo.managerThreadId ?? ""}`}
         todo={todo}
@@ -200,7 +215,6 @@ function AgentActions({
 }) {
   const [asking, setAsking] = useState(false);
   const [changeText, setChangeText] = useState("");
-  const textarea = useTaskTextarea();
   if (todo.managerThreadId === null) {
     return (
       <PrimaryButton disabled={pending} onClick={onHandOff}>
@@ -223,13 +237,13 @@ function AgentActions({
               setAsking(false);
             }}
           >
-            {createElement(textarea, {
-              value: changeText,
-              onChange: (event) => setChangeText(event.target.value),
-              "aria-label": "수정 요청",
-              placeholder: "바꿀 점을 적어 주세요",
-              rows: 3,
-            })}
+            <textarea
+              value={changeText}
+              onChange={(event) => setChangeText(event.target.value)}
+              aria-label="수정 요청"
+              placeholder="바꿀 점을 적어 주세요"
+              className="min-h-16 w-full resize-none rounded-lg border border-border bg-transparent px-3 py-2 text-sm outline-none"
+            />
             <div className="flex justify-end gap-2">
               <QuietButton type="button" onClick={() => setAsking(false)}>
                 취소
@@ -257,68 +271,21 @@ function AgentActions({
   );
 }
 
-function TitleField({
-  title,
-  onCommit,
-}: {
-  readonly title: string;
-  readonly onCommit: (next: string) => void;
-}) {
-  const input = useTaskInput();
-  const [draft, setDraft] = useState(title);
-  return (
-    <div
-      className="min-w-0 flex-1"
-      onKeyDown={(event) => {
-        if (event.key !== "Enter") return;
-        event.preventDefault();
-        event.currentTarget.querySelector("input")?.blur();
-      }}
-      onBlur={(event) => {
-        const focused = event.relatedTarget;
-        if (focused instanceof Node && event.currentTarget.contains(focused)) return;
-        const next = draft.trim();
-        if (next.length === 0) {
-          setDraft(title);
-          return;
-        }
-        if (next !== title) onCommit(next);
-      }}
-    >
-      {createElement(input, {
-        value: draft,
-        "aria-label": "제목",
-        onChange: (event) => setDraft(event.target.value),
-      })}
-    </div>
-  );
-}
-
-function NoteField({
-  note,
-  onCommit,
-}: {
-  readonly note: string;
-  readonly onCommit: (next: string) => void;
-}) {
-  const textarea = useTaskTextarea();
-  return createElement(textarea, {
-    defaultValue: note,
-    "aria-label": "메모",
-    placeholder: "메모",
-    rows: 4,
-    onBlur: (event) => {
-      if (event.currentTarget.value !== note) onCommit(event.currentTarget.value);
-    },
-  });
-}
-
 function PrimaryButton({
   children,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { readonly children: ReactNode }) {
   const button = useTaskButton();
-  return button({ ...props, variant: "default", size: "sm", children });
+  if (button) return button({ ...props, variant: "default", size: "sm", children });
+  return (
+    <button
+      type="button"
+      {...props}
+      className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
+    >
+      {children}
+    </button>
+  );
 }
 
 function QuietButton({
@@ -326,7 +293,16 @@ function QuietButton({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { readonly children: ReactNode }) {
   const button = useTaskButton();
-  return button({ ...props, variant: "ghost", size: "sm", children });
+  if (button) return button({ ...props, variant: "ghost", size: "sm", children });
+  return (
+    <button
+      type="button"
+      {...props}
+      className="rounded-lg px-3 py-1.5 text-sm text-muted-foreground"
+    >
+      {children}
+    </button>
+  );
 }
 
 function TaskIconButton({
@@ -339,12 +315,19 @@ function TaskIconButton({
   readonly children: ReactNode;
 }) {
   const button = useTaskButton();
-  return button({
-    type: "button",
-    variant: "ghost",
-    size: "icon-sm",
-    "aria-label": label,
-    onClick,
-    children,
-  });
+  if (button) {
+    return button({
+      type: "button",
+      variant: "ghost",
+      size: "icon-sm",
+      "aria-label": label,
+      onClick,
+      children,
+    });
+  }
+  return (
+    <button type="button" aria-label={label} onClick={onClick}>
+      {children}
+    </button>
+  );
 }

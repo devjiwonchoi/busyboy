@@ -120,16 +120,29 @@ export function MenuFrame({
   const button = useTaskButton();
   return (
     <div className="relative">
-      {button({
-        type: "button",
-        variant: "ghost",
-        size: "icon-sm",
-        "aria-label": label,
-        "aria-expanded": open,
-        "aria-haspopup": "menu",
-        onClick: () => onOpenChange(!open),
-        children: icon,
-      })}
+      {button ? (
+        button({
+          type: "button",
+          variant: "ghost",
+          size: "icon-sm",
+          "aria-label": label,
+          "aria-expanded": open,
+          "aria-haspopup": "menu",
+          onClick: () => onOpenChange(!open),
+          children: icon,
+        })
+      ) : (
+        <button
+          type="button"
+          aria-label={label}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          onClick={() => onOpenChange(!open)}
+          className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          {icon}
+        </button>
+      )}
       {open ? (
         <>
           <button

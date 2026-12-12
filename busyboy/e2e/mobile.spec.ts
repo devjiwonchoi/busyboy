@@ -28,11 +28,6 @@ test("a phone can hire, open a manager, add a todo, and see a send failure", asy
   await add.press("Enter");
   await expect(page.getByText("할 일을 추가했어요.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "휴대폰 장보기" })).toBeVisible();
-  await add.fill("일정 내일");
-  await add.press("Enter");
-  const scheduled = page.getByRole("button", { name: /일정/ });
-  await expect(scheduled).toBeVisible();
-  await expect(scheduled.getByText("내일", { exact: true })).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "mobile-todo.png") });
 
   await page

@@ -173,7 +173,6 @@
 }
 
 .bb-list-head h1,
-.bb-list-head h2,
 .bb-chat-head h1,
 .bb-section-title {
   margin: 0;
@@ -1025,6 +1024,7 @@
   margin: 0;
 }
 
+.bb-todo,
 .bb-file,
 .bb-routine {
   display: flex;
@@ -1033,11 +1033,13 @@
   padding: 8px 0;
 }
 
+.bb-todo + .bb-todo,
 .bb-file + .bb-file,
 .bb-routine + .bb-routine {
   border-top: 1px solid var(--bb-line);
 }
 
+.bb-todo input,
 .bb-routine input {
   accent-color: var(--foreground);
 }
@@ -1048,6 +1050,41 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.bb-agent[data-state="working"] {
+  background: var(--bb-green);
+}
+.bb-agent[data-state="needs-you"] {
+  background: var(--bb-yellow);
+}
+.bb-agent[data-state="pr"] {
+  background: #8ab4f8;
+}
+.bb-agent[data-state="none"] {
+  background: transparent;
+  border: 1px solid var(--bb-faint);
+}
+
+.bb-agent {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.bb-quick {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.bb-quick input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  outline: none;
+  padding: 6px 0;
 }
 
 .bb-hidden-file {

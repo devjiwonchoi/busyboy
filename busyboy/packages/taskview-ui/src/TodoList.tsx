@@ -1,11 +1,11 @@
 import { groupAndSort } from "@busyboy/taskview";
 import type { ListViewSettings, Todo, TodoGroup, TodoProject } from "@busyboy/taskview";
 import { ChevronRight } from "lucide-react";
-import { createElement, useState } from "react";
+import { useState } from "react";
 
 import { dueLabel, notePreview, projectColor } from "./labels.ts";
 import { AgentMark, PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
-import { useTaskCopy, useTaskInput, useTaskNotify } from "./ui.tsx";
+import { useTaskNotify } from "./ui.tsx";
 
 let draggedId: string | null = null;
 
@@ -15,7 +15,6 @@ export function TodoList({
   settings,
   today,
   selectedId,
-  phase = "ready",
   onSelect,
   onCreate,
   onToggle,
@@ -27,7 +26,6 @@ export function TodoList({
   readonly settings: ListViewSettings;
   readonly today: string;
   readonly selectedId: string | null;
-  readonly phase?: "loading" | "ready" | "error";
   readonly onSelect: (id: string) => void;
   readonly onCreate: (text: string) => Promise<void>;
   readonly onToggle: (id: string, completed: boolean) => void;
@@ -36,19 +34,14 @@ export function TodoList({
 }) {
   const [draft, setDraft] = useState("");
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const input = useTaskInput();
   const notify = useTaskNotify();
-  const copy = useTaskCopy();
   const open = todos.filter((todo) => !todo.completed);
   const completed = todos.filter((todo) => todo.completed);
   const sections = groupAndSort(open, { ...settings, showCompleted: false }, projects, today);
   const canReorder = settings.groupBy === "project" && settings.sortBy === "manual";
-  const empty = phase === "ready" && open.length === 0 && completed.length === 0;
-  const marker =
-    phase === "loading" ? "loading" : phase === "error" ? "error" : empty ? "empty" : "ready";
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6" data-todos={marker}>
+    <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -57,29 +50,20 @@ export function TodoList({
           void onCreate(text).then(
             () => {
               setDraft("");
-              notify({ type: "success", title: copy.todoAdded });
+              notify({ type: "success", title: "할 일을 추가했어요." });
             },
-            () => notify({ type: "error", title: copy.todoFailed }),
+            () => notify({ type: "error", title: "할 일을 넣지 못했어요." }),
           );
         }}
       >
-        {createElement(input, {
-          value: draft,
-          onChange: (event) => setDraft(event.target.value),
-          placeholder: "+ 할 일 추가",
-          "aria-label": "할 일 추가",
-        })}
+        <input
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="+ 할 일 추가"
+          aria-label="할 일 추가"
+          className="w-full bg-transparent px-2 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+        />
       </form>
-      {phase === "loading" ? (
-        <p role="status" className="px-2 py-2 text-sm text-muted-foreground">
-          {copy.todosLoading}
-        </p>
-      ) : null}
-      {empty ? (
-        <p role="status" className="px-2 py-2 text-sm text-muted-foreground">
-          {copy.todosEmpty}
-        </p>
-      ) : null}
       {sections.map((section) => (
         <section key={section.key} className="mt-1">
           {settings.groupBy === "none" ? null : (
