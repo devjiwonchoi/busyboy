@@ -2,6 +2,7 @@
   "name": "@busyboy/tududi",
   "version": "0.1.14",
   "private": true,
+  "description": "Busyboy client for the pinned tududi API.",
   "license": "MIT",
   "repository": {
     "type": "git",
