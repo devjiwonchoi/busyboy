@@ -73,3 +73,24 @@ if (missing.length > 0) {
   for (const path of missing) console.error(`  ${path}`);
   process.exit(1);
 }
+
+// A short hook is the default. A larger edit has to say why on its row.
+const LINE_BUDGET = 40;
+const overBudget = [];
+for (const path of names) {
+  const stat = git(["diff", "-w", "--numstat", base, "HEAD", "--", path]).trim();
+  const [added, removed] = stat.split("\t");
+  const lines = Number(added) + Number(removed);
+  if (!Number.isFinite(lines) || lines <= LINE_BUDGET) continue;
+  const row = hooks.split("\n").find((line) => line.includes(`\`${path}\``));
+  if (row?.includes("justification:")) continue;
+  overBudget.push(`${path} changes ${lines} lines (budget ${LINE_BUDGET})`);
+}
+
+if (overBudget.length > 0) {
+  console.error(
+    "Upstream diffs over the line budget need a justification: clause in busyboy/UPSTREAM_HOOKS.md:",
+  );
+  for (const line of overBudget) console.error(`  ${line}`);
+  process.exit(1);
+}

@@ -2,6 +2,8 @@ import {
   createContext,
   use,
   type ChangeEvent,
+  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
   type TextareaHTMLAttributes,
 } from "react";
@@ -14,7 +16,13 @@ export type ShellButtonProps = {
   readonly disabled?: boolean;
   readonly "aria-label"?: string;
   readonly "aria-pressed"?: boolean;
+  readonly "data-active"?: boolean;
   readonly onClick?: () => void;
+  readonly onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
+  readonly onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
+  readonly onPointerUp?: (event: PointerEvent<HTMLButtonElement>) => void;
+  readonly onPointerCancel?: (event: PointerEvent<HTMLButtonElement>) => void;
+  readonly onPointerMove?: (event: PointerEvent<HTMLButtonElement>) => void;
   readonly children?: ReactNode;
 };
 

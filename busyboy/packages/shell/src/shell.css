@@ -369,11 +369,42 @@
   background: color-mix(in srgb, white 10%, transparent);
 }
 
+.bb-app[data-phone="true"] [data-chat-composer-grok-row="true"] {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.bb-app[data-phone="true"]
+  [data-chat-composer-grok-row="true"]
+  > [data-chat-composer-main-surface="true"] {
+  min-width: 0;
+  flex: 1;
+}
+
 .bb-app[data-phone="true"] [data-chat-composer-grok-plus="true"] {
+  position: relative;
+  display: flex;
   width: 2.75rem;
   height: 2.75rem;
-  border: 0;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
   background: color-mix(in srgb, white 10%, transparent);
+  color: var(--foreground);
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.bb-app[data-phone="true"] [data-chat-composer-grok-plus="true"]::before {
+  content: "+";
+}
+
+.bb-app[data-phone="true"] [data-chat-composer-grok-plus="true"] button {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
 }
 
 .bb-app[data-phone="true"]
@@ -423,7 +454,8 @@
 
 .bb-app[data-phone="true"]
   [data-chat-composer-grok="true"][data-chat-composer-has-draft="false"]
-  [data-chat-composer-send="true"] {
+  [data-chat-composer-footer="true"]
+  button[type="submit"] {
   display: none;
 }
 
@@ -435,41 +467,6 @@
 .bb-app[data-phone="true"] .bb-chat-head > button {
   min-width: 2.75rem;
   min-height: 2.75rem;
-}
-
-.bb-app[data-phone="true"] [data-chat-composer-body="true"] {
-  padding-top: 0.55rem;
-  padding-bottom: 0.4rem;
-}
-
-.bb-app[data-phone="true"] [data-chat-composer-mobile-collapsed="true"] {
-  display: flex;
-  align-items: center;
-  height: auto;
-  min-height: 0;
-  padding: 0;
-  overflow: visible;
-}
-
-.bb-app[data-phone="true"] [data-chat-composer-mobile-collapsed="true"] > div {
-  min-height: 2.5rem;
-  padding-block: 0.15rem;
-}
-
-.bb-app[data-phone="true"]
-  [data-chat-composer-mobile-collapsed="true"]
-  button[aria-label="Attach files"] {
-  width: 2rem;
-  height: 2rem;
-}
-
-.bb-app[data-phone="true"]
-  [data-chat-composer-mobile-collapsed="true"]
-  [data-chat-composer-body="true"],
-.bb-app[data-phone="true"]
-  [data-chat-composer-mobile-collapsed="true"]
-  [data-chat-composer-footer="true"] {
-  display: none;
 }
 
 .bb-app[data-phone="true"] [data-chat-composer-multiline="true"] {

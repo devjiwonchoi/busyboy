@@ -539,7 +539,8 @@ function Rail({
         <CheckIcon />
       </Tile>
       <div className="bb-rail-spacer" />
-      <button
+      <ShellButton
+        variant="ghost"
         className="bb-tile"
         type="button"
         aria-label="설정"
@@ -547,7 +548,7 @@ function Rail({
         onClick={onSettings}
       >
         <GearIcon />
-      </button>
+      </ShellButton>
     </nav>
   );
 }
@@ -568,7 +569,8 @@ function Tile({
   readonly children: ReactNode;
 }) {
   return (
-    <button
+    <ShellButton
+      variant="ghost"
       className="bb-tile"
       type="button"
       data-active={active}
@@ -578,7 +580,7 @@ function Tile({
       {children}
       <span>{label}</span>
       {badge != null && badge > 0 ? <CountBadge count={badge} /> : null}
-    </button>
+    </ShellButton>
   );
 }
 
@@ -608,7 +610,8 @@ function PhoneSessions({
       {showDirector || pinned.length > 0 ? (
         <div className="bb-pin-row">
           {showDirector ? (
-            <button
+            <ShellButton
+              variant="ghost"
               className="bb-pin"
               type="button"
               aria-label={DIRECTOR_TITLE}
@@ -623,7 +626,7 @@ function PhoneSessions({
                 </span>
               </span>
               <span className="bb-pin-name">{DIRECTOR_TITLE}</span>
-            </button>
+            </ShellButton>
           ) : null}
           {pinned.map((row) => (
             <PhonePin key={row.project.key} row={row} onOpen={onOpen} onRetry={onRetry} />
@@ -651,7 +654,8 @@ function PhonePin({
   const failed = row.manager === null && row.preparing === "failed";
   return (
     <>
-      <button
+      <ShellButton
+        variant="ghost"
         className="bb-pin"
         type="button"
         aria-label={row.project.title}
@@ -666,7 +670,7 @@ function PhonePin({
           <Avatar project={row.project} tone={null} />
         </span>
         <span className="bb-pin-name">{row.project.title}</span>
-      </button>
+      </ShellButton>
       {pin.menu}
     </>
   );
@@ -693,7 +697,8 @@ function PhoneRow({
       host.prefs.lastRead[row.project.key] !== row.manager.lastMessageId);
   return (
     <>
-      <button
+      <ShellButton
+        variant="ghost"
         className="bb-row bb-phone-row"
         type="button"
         {...pin.handlers}
@@ -718,7 +723,7 @@ function PhoneRow({
         ) : (
           <span className="bb-unread" />
         )}
-      </button>
+      </ShellButton>
       {pin.menu}
     </>
   );
@@ -829,7 +834,8 @@ function ManagerList(props: {
           </ShellButton>
         )}
       </div>
-      <button
+      <ShellButton
+        variant="ghost"
         className="bb-hero"
         type="button"
         data-active={props.directorActive}
@@ -845,7 +851,7 @@ function ManagerList(props: {
           </span>
         </span>
         <span className="bb-hero-name">{DIRECTOR_TITLE}</span>
-      </button>
+      </ShellButton>
       <div className="bb-director-rule" aria-hidden="true">
         <DirectorRule />
       </div>
@@ -864,7 +870,8 @@ function ManagerList(props: {
       {props.archiveOpen ? (
         <div className="bb-scroll">
           {props.archivedRows.map((row) => (
-            <button
+            <ShellButton
+              variant="ghost"
               key={row.project.key}
               className="bb-row"
               type="button"
@@ -875,7 +882,7 @@ function ManagerList(props: {
                 <strong>{row.project.title}</strong>
                 <em>보관함</em>
               </span>
-            </button>
+            </ShellButton>
           ))}
         </div>
       ) : null}
@@ -914,7 +921,8 @@ function ManagerRowButton({
   const tone = row.needsYou ? "yellow" : row.working ? "green" : null;
   const failed = row.manager === null && row.preparing === "failed";
   return (
-    <button
+    <ShellButton
+      variant="ghost"
       className="bb-row"
       type="button"
       data-active={active}
@@ -934,7 +942,7 @@ function ManagerRowButton({
         {row.needsYou ? <i className="bb-row-end-dot" /> : null}
         {formatActivityTime(row.activityAt, now)}
       </span>
-    </button>
+    </ShellButton>
   );
 }
 
@@ -1167,18 +1175,24 @@ function WorkingCard({
   const [open, setOpen] = useState(true);
   return (
     <section className="bb-card">
-      <button className="bb-card-head" type="button" onClick={() => setOpen((value) => !value)}>
+      <ShellButton
+        variant="ghost"
+        className="bb-card-head"
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+      >
         <strong>
           작업 중 · {count}개 · 진행 {progress} · 리뷰 대기 {review}
         </strong>
         <span className="bb-grow" />
         <span className="bb-muted">{open ? "접기" : "펼치기"}</span>
-      </button>
+      </ShellButton>
       {open
         ? threads.map((thread) => {
             const phase = workerPhase(thread);
             return (
-              <button
+              <ShellButton
+                variant="ghost"
                 key={thread.threadId}
                 className="bb-work-row"
                 type="button"
@@ -1193,7 +1207,7 @@ function WorkingCard({
                   </em>
                 </span>
                 <span className="bb-phase">{workerPhaseLabel(phase)}</span>
-              </button>
+              </ShellButton>
             );
           })
         : null}
@@ -1522,7 +1536,8 @@ function WorkList({
   return (
     <div className="bb-card">
       {active.map((thread) => (
-        <button
+        <ShellButton
+          variant="ghost"
           key={thread.threadId}
           className="bb-work-row"
           type="button"
@@ -1533,19 +1548,20 @@ function WorkList({
             <em>{thread.worktreePath ? baseName(thread.worktreePath) : (thread.prLabel ?? "")}</em>
           </span>
           <span className="bb-phase">{workerPhaseLabel(workerPhase(thread))}</span>
-        </button>
+        </ShellButton>
       ))}
       <div className="bb-section-title">끝난 작업</div>
       {done.length === 0 && active.length === 0 ? <p className="bb-stub">없음</p> : null}
       {done.map((thread) => (
-        <button
+        <ShellButton
+          variant="ghost"
           key={thread.threadId}
           className="bb-link-row"
           type="button"
           onClick={() => onOpenThread(thread.threadId)}
         >
           <span>{thread.title}</span>
-        </button>
+        </ShellButton>
       ))}
     </div>
   );
@@ -1641,9 +1657,15 @@ function InfoPanel({
       </div>
       <div className="bb-tabs">
         {(Object.keys(PANEL_LABEL) as PanelId[]).map((id) => (
-          <button key={id} type="button" data-active={panel === id} onClick={() => onPanel(id)}>
+          <ShellButton
+            variant="ghost"
+            key={id}
+            type="button"
+            data-active={panel === id}
+            onClick={() => onPanel(id)}
+          >
             {PANEL_LABEL[id]}
-          </button>
+          </ShellButton>
         ))}
       </div>
       <div className="bb-info-body">

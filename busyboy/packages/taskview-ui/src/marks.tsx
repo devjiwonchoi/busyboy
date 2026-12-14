@@ -15,7 +15,7 @@ export function PriorityCheckbox({
   readonly onToggle: () => void;
 }) {
   return (
-    // oxlint-disable-next-line react/forbid-elements -- Priority paints its own border color and must stop the row click. The shared Checkbox is one color and sits inside the row's target.
+    // busyboy-native-control: priority paints its own border color and must stop the row click. T3 Checkbox is one color and sits inside the row's target.
     <button
       type="button"
       role="checkbox"
