@@ -180,19 +180,15 @@ function permissionRejectedToolCallId(request: LogicalFrame, answer: unknown): s
 }
 
 function promptText(params: Record<string, unknown> | undefined): string {
-  const prompt = params?.prompt;
-  const blocks = Array.isArray(prompt) ? prompt : prompt === undefined ? [] : [prompt];
-  const text = blocks
-    .map((block) => {
-      if (typeof block === "string") return block;
-      if (typeof block !== "object" || block === null) return "";
-      const record = block as { text?: unknown; content?: { text?: unknown } };
-      if (typeof record.text === "string") return record.text;
-      if (typeof record.content?.text === "string") return record.content.text;
-      return "";
-    })
-    .join(" ");
-  return text.trim().length > 0 ? text : JSON.stringify(params ?? {});
+  const parts: string[] = [];
+  const visit = (value: unknown) => {
+    if (typeof value === "string") parts.push(value);
+    else if (Array.isArray(value)) for (const entry of value) visit(entry);
+    else if (typeof value === "object" && value !== null)
+      for (const entry of Object.values(value)) visit(entry);
+  };
+  visit(params?.prompt ?? params);
+  return parts.join(" ");
 }
 
 function koreanReply(prompt: string): string {
