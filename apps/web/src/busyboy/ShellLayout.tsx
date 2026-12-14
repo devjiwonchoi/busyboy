@@ -135,7 +135,7 @@ function taskButton({
   type = "button",
   ...props
 }: ComponentProps<"button"> & {
-  readonly variant?: "default" | "ghost";
+  readonly variant?: "default" | "ghost" | "outline" | "secondary";
   readonly size?: "sm" | "icon" | "icon-sm" | "icon-lg" | "icon-xl";
 }) {
   return <Button variant={variant} size={size} type={type} {...props} />;
