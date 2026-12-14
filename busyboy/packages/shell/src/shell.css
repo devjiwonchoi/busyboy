@@ -331,17 +331,49 @@
   padding-bottom: calc(env(safe-area-inset-bottom) + 0.6rem);
 }
 
-.bb-app[data-phone="true"] [data-chat-composer-main-surface="true"],
-.bb-app[data-phone="true"] [data-chat-composer-surface="true"] {
+.bb-app[data-phone="true"]
+  [data-chat-composer-main-surface="true"]:not(:has([data-chat-composer-grok="true"])),
+.bb-app[data-phone="true"]
+  [data-chat-composer-surface="true"]:not([data-chat-composer-grok="true"]) {
   border-radius: 999px;
-  background: color-mix(in srgb, white 8%, transparent);
+  background: color-mix(in srgb, white 10%, transparent);
+}
+
+/* The shell, host, and outer surface are one rounded track. Grok has none of that:
+   a round plus and a pill, each on the page. */
+.bb-app[data-phone="true"] [data-slot="composer-shell"]:has([data-chat-composer-grok="true"]),
+.bb-app[data-phone="true"] [data-slot="composer-host"]:has([data-chat-composer-grok="true"]),
+.bb-app[data-phone="true"]
+  [data-chat-composer-main-surface="true"]:has([data-chat-composer-grok="true"]) {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.bb-app[data-phone="true"]
+  [data-slot="composer-shell"]:has([data-chat-composer-grok="true"])::before,
+.bb-app[data-phone="true"]
+  [data-slot="composer-shell"]:has([data-chat-composer-grok="true"])::after,
+.bb-app[data-phone="true"]
+  [data-slot="composer-host"]:has([data-chat-composer-grok="true"])::before,
+.bb-app[data-phone="true"] [data-slot="composer-host"]:has([data-chat-composer-grok="true"])::after,
+.bb-app[data-phone="true"]
+  [data-chat-composer-main-surface="true"]:has([data-chat-composer-grok="true"])::before,
+.bb-app[data-phone="true"]
+  [data-chat-composer-main-surface="true"]:has([data-chat-composer-grok="true"])::after {
+  display: none;
+}
+
+.bb-app[data-phone="true"] [data-chat-composer-grok="true"] {
+  border-radius: 999px;
+  background: color-mix(in srgb, white 10%, transparent);
 }
 
 .bb-app[data-phone="true"] [data-chat-composer-grok-plus="true"] {
   width: 2.75rem;
   height: 2.75rem;
-  border: 1px solid color-mix(in srgb, white 18%, transparent);
-  background: transparent;
+  border: 0;
+  background: color-mix(in srgb, white 10%, transparent);
 }
 
 .bb-app[data-phone="true"]
@@ -1238,9 +1270,26 @@
 }
 
 [data-slot="sheet-popup"]:has([data-busyboy-sheet="bottom"]) {
-  border-top: 0;
-  border-radius: 1.25rem 1.25rem 0 0;
+  border: 0 !important;
+  border-radius: 1.5rem 1.5rem 0 0;
   overflow: hidden;
+  /* Portaled outside .bb-app, so the page token is black. Lift it like a task card. */
+  background: #2a2a2c !important;
+  box-shadow: none;
+}
+
+[data-slot="sheet-popup"]:has([data-busyboy-sheet="bottom"])::before {
+  display: none;
+}
+
+[data-busyboy-sheet="bottom"] {
+  background: transparent;
+}
+
+[data-busyboy-sheet="bottom"] form {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 [data-slot="sheet-viewport"]:has([data-busyboy-sheet]),
@@ -1255,20 +1304,27 @@
 
 [data-busyboy-sheet="bottom"] [data-slot="input-control"],
 [data-busyboy-sheet="bottom"] [data-slot="textarea-control"] {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none;
+}
+
+[data-busyboy-sheet="bottom"] [data-slot="input-control"]::before,
+[data-busyboy-sheet="bottom"] [data-slot="textarea-control"]::before {
+  display: none;
 }
 
 [data-busyboy-sheet="bottom"] [data-slot="input-control"]:focus-within,
 [data-busyboy-sheet="bottom"] [data-slot="textarea-control"]:focus-within {
-  border-color: transparent;
+  border: 0;
   box-shadow: none;
   outline: none;
 }
 
 [data-busyboy-sheet="bottom"] [data-slot="textarea"] {
   resize: none;
+  padding-top: 0.15rem;
 }
 
 [data-busyboy-sheet="bottom"] [data-slot="input-control"]:has([aria-label="제목"]) {
@@ -1301,6 +1357,10 @@
   --bb-faint: var(--placeholder);
   --bb-yellow: var(--warning);
   --bb-green: var(--success);
+}
+
+[data-busyboy-sheet="bottom"] {
+  background: #2a2a2c;
 }
 
 [data-busyboy-sheet] .bb-list,

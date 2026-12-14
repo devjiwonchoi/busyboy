@@ -49,7 +49,7 @@ export function DetailPanel({
   const button = useTaskButton();
   if (phone) {
     return (
-      <aside className="flex w-full flex-col bg-background">
+      <aside className="flex w-full flex-col">
         <div className="flex items-center justify-between gap-2 px-4 pt-1">
           <span className="rounded-full bg-secondary px-3 py-1 text-sm">
             {project?.name ?? "인박스"}
