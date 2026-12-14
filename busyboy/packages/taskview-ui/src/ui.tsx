@@ -17,6 +17,7 @@ export type TaskInputProps = {
   readonly value?: string;
   readonly placeholder?: string;
   readonly "aria-label"?: string;
+  readonly className?: string;
   readonly onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
 };
 
@@ -90,6 +91,7 @@ const TaskHeaderContext = createContext<TaskHeader | null>(null);
 const TaskSheetContext = createContext<TaskSheet | null>(null);
 const TaskPhoneContext = createContext(false);
 const TaskQueryContext = createContext("");
+const TaskProfileContext = createContext("나");
 const ignoreNotice = () => undefined;
 
 export function TaskViewUiProvider({
@@ -120,6 +122,7 @@ export function TaskViewFieldsProvider({
   sheet,
   phone = false,
   query = "",
+  profileLabel = "나",
   children,
 }: {
   readonly input: (props: TaskInputProps) => ReactNode;
@@ -132,6 +135,7 @@ export function TaskViewFieldsProvider({
   readonly sheet: TaskSheet;
   readonly phone?: boolean;
   readonly query?: string;
+  readonly profileLabel?: string;
   readonly children: ReactNode;
 }) {
   return (
@@ -144,7 +148,9 @@ export function TaskViewFieldsProvider({
                 <TaskHeaderContext value={header}>
                   <TaskSheetContext value={sheet}>
                     <TaskPhoneContext value={phone}>
-                      <TaskQueryContext value={query}>{children}</TaskQueryContext>
+                      <TaskQueryContext value={query}>
+                        <TaskProfileContext value={profileLabel}>{children}</TaskProfileContext>
+                      </TaskQueryContext>
                     </TaskPhoneContext>
                   </TaskSheetContext>
                 </TaskHeaderContext>
@@ -215,6 +221,10 @@ export function useTaskPhone(): boolean {
 
 export function useTaskQuery(): string {
   return use(TaskQueryContext);
+}
+
+export function useTaskProfile(): string {
+  return use(TaskProfileContext);
 }
 
 export function useTaskSheet(): TaskSheet {

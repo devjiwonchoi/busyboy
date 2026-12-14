@@ -1,11 +1,13 @@
-import type { ListRef, ListViewSettings, TaskViewClient, TodoPatch } from "@busyboy/taskview";
-import { Menu, Plus } from "lucide-react";
+import type { ListRef, ListViewSettings, TaskViewClient, Todo, TodoPatch } from "@busyboy/taskview";
+import { addDays } from "@busyboy/taskview";
+import type { TodoPriority } from "@busyboy/taskview";
+import { Calendar, Flag, Folder, Menu, Plus, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useTaskViewClient } from "./context.tsx";
 import { DetailPanel } from "./DetailPanel.tsx";
 import { listLabel } from "./labels.ts";
-import { MoreMenu, SortMenu } from "./Menus.tsx";
+import { MenuFrame, MoreMenu, SortMenu } from "./Menus.tsx";
 import { TaskDrawerList, TaskSidebar } from "./Sidebar.tsx";
 import { TASKS_LOAD_ERROR, taskStore, useTaskSnapshot } from "./store.ts";
 import { TodoList } from "./TodoList.tsx";
@@ -44,6 +46,10 @@ export function TaskView({
   const [drawer, setDrawer] = useState(false);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
+  const [span, setSpan] = useState<"all" | "today" | "week">("all");
+  const [addPriority, setAddPriority] = useState<TodoPriority>("none");
+  const [addProjectId, setAddProjectId] = useState<string | null>(null);
+  const [addDue, setAddDue] = useState<string | null>(null);
   const toldError = useRef<string | null>(null);
   useEffect(() => {
     if (snapshot.error === toldError.current) return;
@@ -57,6 +63,18 @@ export function TaskView({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = snapshot.todos.find((todo) => todo.id === selectedId) ?? null;
   const showList = snapshot.listReady && snapshot.todosListKey === snapshot.listKey;
+  const phoneTitle =
+    span === "week"
+      ? "다음 7일"
+      : span === "today" || (snapshot.list.kind === "smart" && snapshot.list.id === "today")
+        ? "오늘"
+        : snapshot.list.kind === "project"
+          ? listLabel(snapshot.list, snapshot.projects)
+          : "인박스";
+  const listedTodos =
+    span === "week"
+      ? snapshot.todos.filter((todo) => inNextWeek(todo, snapshot.today))
+      : snapshot.todos;
 
   const changeSettings = (patch: Partial<ListViewSettings>) => {
     if (!snapshot.listReady) return;
@@ -97,9 +115,7 @@ export function TaskView({
           </div>
         ) : null}
         {phone ? (
-          <h1 className="px-4 pt-3 pb-1 text-2xl font-semibold">
-            {listLabel(snapshot.list, snapshot.projects)}
-          </h1>
+          <h1 className="px-4 pt-3 pb-1 text-2xl font-semibold">{phoneTitle}</h1>
         ) : (
           header({
             start: (
@@ -116,7 +132,7 @@ export function TaskView({
           })
         )}
         <TodoList
-          todos={showList ? snapshot.todos : []}
+          todos={showList ? listedTodos : []}
           projects={snapshot.projects}
           settings={snapshot.settings}
           today={snapshot.today}
@@ -159,15 +175,22 @@ export function TaskView({
             side: "left",
             title: "할 일 목록",
             onClose: () => setDrawer(false),
+            showCloseButton: false,
             children: (
               <TaskDrawerList
                 projects={snapshot.projects}
                 todos={snapshot.allTodos}
                 today={snapshot.today}
                 list={snapshot.list}
-                onSelect={(next) => {
+                span={span}
+                onSelect={(next, nextSpan) => {
+                  setSpan(nextSpan);
                   selectList(next);
                   setDrawer(false);
+                }}
+                onAdd={() => {
+                  setDrawer(false);
+                  setAdding(true);
                 }}
               />
             ),
@@ -182,16 +205,36 @@ export function TaskView({
             onClose: () => setAdding(false),
             children: (
               <form
-                className="flex items-center gap-2 px-1 pb-2"
+                className="mx-1 mb-2 rounded-2xl bg-card px-3 pt-3 pb-2"
                 onSubmit={(event) => {
                   event.preventDefault();
                   const text = draft.trim();
                   if (text.length === 0) return;
+                  const due = addDue;
+                  const priority = addPriority;
+                  const projectId = addProjectId;
                   void resolved.createTodo({ text, list: snapshot.list }).then(
-                    () => {
-                      setDraft("");
-                      setAdding(false);
-                      notify({ type: "success", title: copy.todoAdded });
+                    (created) => {
+                      const patch = {
+                        ...(priority === "none" ? {} : { priority }),
+                        ...(projectId === null ? {} : { projectId }),
+                        ...(due === null ? {} : { dueDate: due }),
+                      };
+                      const finish = () => {
+                        setDraft("");
+                        setAddPriority("none");
+                        setAddProjectId(null);
+                        setAddDue(null);
+                        setAdding(false);
+                      };
+                      if (Object.keys(patch).length === 0) {
+                        finish();
+                        return;
+                      }
+                      void resolved.updateTodo(created.id, patch).then(finish, () => {
+                        notify({ type: "error", title: copy.todoUpdateFailed });
+                        finish();
+                      });
                     },
                     () => notify({ type: "error", title: copy.todoFailed }),
                   );
@@ -203,7 +246,24 @@ export function TaskView({
                   placeholder: "할 일 추가",
                   onChange: (event) => setDraft(event.target.value),
                 })}
-                {button({ type: "submit", children: "추가" })}
+                <div className="mt-2 flex items-center gap-1">
+                  <DueChip today={snapshot.today} due={addDue} onChange={setAddDue} />
+                  <PriorityChip priority={addPriority} onChange={setAddPriority} />
+                  <ProjectChip
+                    projects={snapshot.projects}
+                    projectId={addProjectId}
+                    onChange={setAddProjectId}
+                  />
+                  <span className="flex-1" />
+                  {button({
+                    type: "submit",
+                    variant: "default",
+                    size: "icon",
+                    "aria-label": "보내기",
+                    className: "rounded-full",
+                    children: <Send className="size-4" />,
+                  })}
+                </div>
               </form>
             ),
           })
@@ -212,6 +272,7 @@ export function TaskView({
         ? sheet({
             open: true,
             side: "bottom",
+            showCloseButton: false,
             title: selected.title,
             onClose: () => setSelectedId(null),
             children: (
@@ -296,4 +357,144 @@ export function TaskView({
       ) : null}
     </div>
   );
+}
+
+function inNextWeek(todo: Todo, today: string): boolean {
+  if (todo.dueDate === null || todo.dueDate.length === 0 || today.length === 0) return false;
+  return todo.dueDate >= today && todo.dueDate <= addDays(today, 7);
+}
+
+function DueChip({
+  today,
+  due,
+  onChange,
+}: {
+  readonly today: string;
+  readonly due: string | null;
+  readonly onChange: (due: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const choices = [
+    { label: "없음", value: null },
+    { label: "오늘", value: today },
+    { label: "내일", value: today.length > 0 ? addDays(today, 1) : null },
+  ];
+  return (
+    <MenuFrame
+      label="날짜"
+      open={open}
+      onOpenChange={setOpen}
+      icon={<Calendar className="size-4" />}
+    >
+      {choices.map((choice) => (
+        <ChipChoice
+          key={choice.label}
+          label={choice.label}
+          selected={due === choice.value}
+          onSelect={() => {
+            onChange(choice.value);
+            setOpen(false);
+          }}
+        />
+      ))}
+    </MenuFrame>
+  );
+}
+
+function PriorityChip({
+  priority,
+  onChange,
+}: {
+  readonly priority: TodoPriority;
+  readonly onChange: (priority: TodoPriority) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const choices: readonly { label: string; value: TodoPriority }[] = [
+    { label: "높음", value: "high" },
+    { label: "중간", value: "medium" },
+    { label: "낮음", value: "low" },
+    { label: "없음", value: "none" },
+  ];
+  const current = choices.find((choice) => choice.value === priority)?.label ?? "없음";
+  return (
+    <MenuFrame
+      label={priority === "none" ? "우선순위" : `우선순위 ${current}`}
+      open={open}
+      onOpenChange={setOpen}
+      icon={<Flag className="size-4" />}
+    >
+      {choices.map((choice) => (
+        <ChipChoice
+          key={choice.value}
+          label={choice.label}
+          selected={priority === choice.value}
+          onSelect={() => {
+            onChange(choice.value);
+            setOpen(false);
+          }}
+        />
+      ))}
+    </MenuFrame>
+  );
+}
+
+function ProjectChip({
+  projects,
+  projectId,
+  onChange,
+}: {
+  readonly projects: readonly { id: string; name: string }[];
+  readonly projectId: string | null;
+  readonly onChange: (projectId: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <MenuFrame
+      label="프로젝트"
+      open={open}
+      onOpenChange={setOpen}
+      icon={<Folder className="size-4" />}
+    >
+      <ChipChoice
+        label="없음"
+        selected={projectId === null}
+        onSelect={() => {
+          onChange(null);
+          setOpen(false);
+        }}
+      />
+      {projects.map((project) => (
+        <ChipChoice
+          key={project.id}
+          label={project.name}
+          selected={projectId === project.id}
+          onSelect={() => {
+            onChange(project.id);
+            setOpen(false);
+          }}
+        />
+      ))}
+    </MenuFrame>
+  );
+}
+
+function ChipChoice({
+  label,
+  selected,
+  onSelect,
+}: {
+  readonly label: string;
+  readonly selected: boolean;
+  readonly onSelect: () => void;
+}) {
+  const button = useTaskButton();
+  return button({
+    type: "button",
+    variant: "ghost",
+    role: "menuitemradio",
+    "aria-checked": selected,
+    onClick: onSelect,
+    className: "h-auto w-full justify-start rounded-lg px-3 py-1.5 text-left font-normal sm:h-auto",
+    children: label,
+  });
 }

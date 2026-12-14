@@ -38,6 +38,7 @@ export type ShellUi = {
     readonly value?: string;
     readonly placeholder?: string;
     readonly "aria-label"?: string;
+    readonly className?: string;
     readonly onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
   }) => ReactNode;
   readonly Textarea: (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => ReactNode;

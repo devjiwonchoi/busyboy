@@ -292,8 +292,42 @@
 }
 
 .bb-app[data-phone="true"] .bb-msg[data-role="user"] .bb-bubble {
-  background: var(--foreground);
-  color: var(--background);
+  border-radius: 18px;
+  background: color-mix(in srgb, white 14%, black);
+  color: var(--foreground);
+}
+
+.bb-app[data-phone="true"] .bb-chat-head {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+}
+
+.bb-app[data-phone="true"] .bb-who {
+  justify-content: center;
+  color: var(--foreground);
+}
+
+.bb-app[data-phone="true"] .bb-who .bb-avatar {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+.bb-app[data-phone="true"] .bb-who strong {
+  color: var(--foreground);
+  font-size: 1rem;
+}
+
+.bb-app[data-phone="true"] .chat-composer-lane {
+  padding-inline: 0.75rem;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 0.6rem);
+}
+
+.bb-app[data-phone="true"] [data-chat-composer-main-surface="true"],
+.bb-app[data-phone="true"] [data-chat-composer-surface="true"] {
+  border-radius: 999px;
+  background: color-mix(in srgb, white 8%, transparent);
 }
 
 .bb-app[data-phone="true"] .bb-chat-head .bb-chat-copy > span {
@@ -1083,6 +1117,11 @@
 }
 
 /* Same width as T3's mobile sidebar (SIDEBAR_WIDTH_MOBILE in sidebar.tsx). */
+[data-slot="sheet-popup"]:has([data-busyboy-sheet="left"]) {
+  width: calc(100vw - 0.75rem);
+  max-width: none;
+}
+
 [data-slot="sheet-viewport"]:has([data-busyboy-sheet]),
 [data-slot="sheet-backdrop"]:has(~ [data-slot="sheet-viewport"] [data-busyboy-sheet]) {
   z-index: 46;

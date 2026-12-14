@@ -1,9 +1,12 @@
-import { needsYouCount, todoInList } from "@busyboy/taskview";
+import type { ReactNode } from "react";
+
+import { addDays, needsYouCount, todoInList } from "@busyboy/taskview";
 import type { ListRef, Todo, TodoProject } from "@busyboy/taskview";
+import { CalendarRange, Inbox, Plus, SunMedium } from "lucide-react";
 
 import { listLabel, projectColor } from "./labels.ts";
 import { ProjectSwatch } from "./marks.tsx";
-import { useTaskButton } from "./ui.tsx";
+import { useTaskButton, useTaskProfile } from "./ui.tsx";
 
 const SMART_LISTS: readonly ListRef[] = [
   { kind: "smart", id: "all" },
@@ -65,44 +68,122 @@ export function TaskDrawerList({
   todos,
   today,
   list,
+  span,
   onSelect,
+  onAdd,
 }: {
   readonly projects: readonly TodoProject[];
   readonly todos: readonly Todo[];
   readonly today: string;
   readonly list: ListRef;
-  readonly onSelect: (list: ListRef) => void;
+  readonly span: "all" | "today" | "week";
+  readonly onSelect: (list: ListRef, span: "all" | "today" | "week") => void;
+  readonly onAdd: () => void;
 }) {
+  const profile = useTaskProfile();
+  const button = useTaskButton();
+  const open = todos.filter((todo) => !todo.completed);
+  const count = (item: ListRef) => open.filter((todo) => todoInList(todo, item, today)).length;
+  const weekCount = open.filter((todo) => inNextWeek(todo, today)).length;
+  const inbox: ListRef = { kind: "smart", id: "all" };
+  const todayList: ListRef = { kind: "smart", id: "today" };
   return (
-    <div className="flex flex-col gap-0.5 p-2">
-      {SMART_LISTS.map((item) => (
-        <ListRow
-          key={item.id}
-          label={listLabel(item, projects)}
-          active={sameList(item, list)}
-          attention={needsAttention(todos, item, today)}
-          onSelect={() => onSelect(item)}
-        />
-      ))}
+    <div className="flex h-full flex-col px-3 pt-4 pb-3">
+      <div className="flex items-center gap-3 px-2 pb-4">
+        <span className="flex size-10 items-center justify-center rounded-full bg-secondary text-sm font-semibold">
+          {profile.slice(0, 1)}
+        </span>
+        <span className="text-base font-semibold">{profile}</span>
+      </div>
+      <DrawerRow
+        label="오늘"
+        count={count(todayList)}
+        active={span === "today"}
+        icon={<SunMedium className="size-4" />}
+        onSelect={() => onSelect(todayList, "today")}
+      />
+      <DrawerRow
+        label="다음 7일"
+        count={weekCount}
+        active={span === "week"}
+        icon={<CalendarRange className="size-4" />}
+        onSelect={() => onSelect(inbox, "week")}
+      />
+      <DrawerRow
+        label="인박스"
+        count={count(inbox)}
+        active={span === "all" && list.kind === "smart"}
+        icon={<Inbox className="size-4" />}
+        onSelect={() => onSelect(inbox, "all")}
+      />
       {projects.length > 0 ? (
         <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">프로젝트</p>
       ) : null}
       {projects.map((project) => {
         const item: ListRef = { kind: "project", id: project.id };
+        const projectCount = open.filter((todo) => todo.projectId === project.id).length;
         return (
-          <ListRow
+          <DrawerRow
             key={project.id}
             label={project.name}
-            count={project.openCount}
-            color={projectColor(projects, project.id)}
+            count={projectCount}
             active={sameList(item, list)}
-            attention={needsAttention(todos, item, today)}
-            onSelect={() => onSelect(item)}
+            icon={<ProjectSwatch color={projectColor(projects, project.id)} />}
+            onSelect={() => onSelect(item, "all")}
           />
         );
       })}
+      <div className="mt-auto pt-4">
+        {button({
+          type: "button",
+          variant: "ghost",
+          onClick: onAdd,
+          className: "h-11 w-full justify-start gap-2 rounded-xl px-2.5 text-primary",
+          children: (
+            <>
+              <Plus className="size-4" />
+              <span>추가</span>
+            </>
+          ),
+        })}
+      </div>
     </div>
   );
+}
+
+function inNextWeek(todo: Todo, today: string): boolean {
+  if (todo.dueDate === null || todo.dueDate.length === 0 || today.length === 0) return false;
+  return todo.dueDate >= today && todo.dueDate <= addDays(today, 7);
+}
+
+function DrawerRow({
+  label,
+  count,
+  active,
+  icon,
+  onSelect,
+}: {
+  readonly label: string;
+  readonly count: number;
+  readonly active: boolean;
+  readonly icon: ReactNode;
+  readonly onSelect: () => void;
+}) {
+  const button = useTaskButton();
+  return button({
+    type: "button",
+    variant: "ghost",
+    "aria-current": active ? "page" : undefined,
+    onClick: onSelect,
+    className: `h-11 w-full justify-start gap-3 rounded-xl px-2.5 text-left text-sm font-normal ${active ? "bg-accent" : ""}`,
+    children: (
+      <>
+        {icon}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+      </>
+    ),
+  });
 }
 
 function ListRow({

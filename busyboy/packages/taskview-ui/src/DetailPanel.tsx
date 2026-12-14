@@ -1,5 +1,5 @@
 import type { Todo, TodoPatch, TodoPriority, TodoProject } from "@busyboy/taskview";
-import { Calendar, Check, ChevronRight, MoreHorizontal, X } from "lucide-react";
+import { Calendar, Check, ChevronRight, Flag, MoreHorizontal, X } from "lucide-react";
 
 import { createElement, useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
@@ -7,7 +7,14 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { agentStatusLine, dueLabel, priorityLabel, projectColor } from "./labels.ts";
 import { MenuFrame } from "./Menus.tsx";
 import { PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
-import { useTaskButton, useTaskCopy, useTaskInput, useTaskNotify, useTaskTextarea } from "./ui.tsx";
+import {
+  useTaskButton,
+  useTaskCopy,
+  useTaskInput,
+  useTaskNotify,
+  useTaskPhone,
+  useTaskTextarea,
+} from "./ui.tsx";
 
 const PRIORITIES: readonly TodoPriority[] = ["high", "medium", "low", "none"];
 
@@ -38,6 +45,79 @@ export function DetailPanel({
   const [handingOff, setHandingOff] = useState(false);
   const notify = useTaskNotify();
   const copy = useTaskCopy();
+  const phone = useTaskPhone();
+  const button = useTaskButton();
+  if (phone) {
+    return (
+      <aside className="flex w-full flex-col bg-background">
+        <div className="flex items-center justify-between gap-2 px-4 pt-1">
+          <span className="rounded-full bg-secondary px-3 py-1 text-sm">
+            {project?.name ?? "인박스"}
+          </span>
+          <span className="flex items-center gap-1">
+            {button({
+              type: "button",
+              variant: "ghost",
+              size: "icon",
+              "aria-label": "우선순위",
+              onClick: () => {
+                const order = ["none", "low", "medium", "high"] as const;
+                const next = order[(order.indexOf(todo.priority) + 1) % order.length] ?? "none";
+                onUpdate({ priority: next });
+              },
+              children: <Flag className="size-4" />,
+            })}
+            <DetailMenu
+              todo={todo}
+              onUpdate={onUpdate}
+              onToggle={() => onToggle(!todo.completed)}
+            />
+          </span>
+        </div>
+        <div className="mt-4 flex items-center gap-3 px-4">
+          <PriorityCheckbox
+            priority={todo.priority}
+            completed={todo.completed}
+            label={`${todo.title} 완료`}
+            onToggle={() => onToggle(!todo.completed)}
+          />
+          <span className="text-sm text-blue-400">
+            {dueLabel(todo.dueDate, today) ?? "날짜 없음"}
+          </span>
+        </div>
+        <div className="mt-3 px-4">
+          <TitleField
+            key={`${todo.id}:${todo.updatedAt}:title`}
+            title={todo.title}
+            large
+            onCommit={(title) => onUpdate({ title })}
+          />
+        </div>
+        <div className="mt-3 px-4">
+          <NoteField
+            key={`${todo.id}:${todo.updatedAt}:note`}
+            note={todo.note}
+            onCommit={(note) => onUpdate({ note })}
+          />
+        </div>
+        <div className="mt-6 flex items-center justify-end px-4 pb-2">
+          <AgentActions
+            todo={todo}
+            pending={handingOff}
+            onHandOff={() => {
+              setHandingOff(true);
+              void onHandOff()
+                .catch(() => notify({ type: "error", title: copy.handOffFailed }))
+                .finally(() => setHandingOff(false));
+            }}
+            onOpenManagerThread={onOpenManagerThread}
+            onRequestSpecChanges={onRequestSpecChanges}
+            onConfirmSpec={onConfirmSpec}
+          />
+        </div>
+      </aside>
+    );
+  }
   return (
     <aside className="flex w-[380px] shrink-0 flex-col border-l border-border bg-background max-md:w-full max-md:border-l-0">
       <div className="flex items-center justify-end gap-1 px-3 pt-3">
@@ -281,9 +361,11 @@ function AgentActions({
 function TitleField({
   title,
   onCommit,
+  large = false,
 }: {
   readonly title: string;
   readonly onCommit: (next: string) => void;
+  readonly large?: boolean;
 }) {
   const input = useTaskInput();
   const [draft, setDraft] = useState(title);
@@ -309,6 +391,7 @@ function TitleField({
       {createElement(input, {
         value: draft,
         "aria-label": "제목",
+        ...(large ? { className: "h-auto text-2xl font-semibold" } : {}),
         onChange: (event) => setDraft(event.target.value),
       })}
     </div>

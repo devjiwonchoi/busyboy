@@ -25,7 +25,9 @@ export function PriorityCheckbox({
         event.stopPropagation();
         onToggle();
       }}
-      className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 bg-transparent sm:size-4 sm:rounded-[4px] ${priorityClass(priority)}`}
+      data-priority={priority}
+      className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 bg-transparent sm:size-4 sm:rounded-[4px]"
+      style={{ borderColor: priorityColor(priority), color: priorityColor(priority) }}
     >
       {completed ? <Check className="size-3" strokeWidth={2.5} /> : null}
     </button>
@@ -68,15 +70,15 @@ function PullRequestMark() {
   return pullRequest({ className: "size-4 text-foreground/80" });
 }
 
-function priorityClass(priority: TodoPriority): string {
+function priorityColor(priority: TodoPriority): string {
   switch (priority) {
     case "high":
-      return "border-red-500 text-red-500";
+      return "#ef4444";
     case "medium":
-      return "border-amber-400 text-amber-400";
+      return "#fbbf24";
     case "low":
-      return "border-blue-400 text-blue-400";
+      return "#60a5fa";
     case "none":
-      return "border-neutral-500 text-neutral-400";
+      return "#737373";
   }
 }

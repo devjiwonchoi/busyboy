@@ -192,6 +192,11 @@ export function ShellApp({
   }, [activeProject?.projectId, host, rows, surface.kind]);
 
   const openProject = (projectId: string) => {
+    const row = rows.find((item) => item.project.projectId === projectId);
+    const messageId = row?.manager?.lastMessageId;
+    if (row && messageId) {
+      host.patchPrefs({ lastRead: { ...host.prefs.lastRead, [row.project.key]: messageId } });
+    }
     host.navigate({ kind: "manager", projectId });
   };
   const openDirector = () => {
@@ -240,6 +245,7 @@ export function ShellApp({
       sheet={Sheet}
       phone={host.phone}
       query={taskQuery}
+      profileLabel={host.profileLabel}
     >
       <div
         className="bb-app dark"
@@ -676,8 +682,14 @@ function PhoneRow({
   readonly onOpen: (projectId: string) => void;
   readonly onRetry: (projectKey: string) => void;
 }) {
+  const host = useShellHost();
   const pin = usePinMenu(row.project.key, row.project.pinned);
   const failed = row.manager === null && row.preparing === "failed";
+  const unread =
+    row.needsYou ||
+    (row.manager?.lastMessageRole === "assistant" &&
+      row.manager.lastMessageId !== null &&
+      host.prefs.lastRead[row.project.key] !== row.manager.lastMessageId);
   return (
     <>
       <button
@@ -698,9 +710,9 @@ function PhoneRow({
         <em className={failed ? "bb-failed bb-phone-preview" : "bb-phone-preview"}>
           {failed
             ? "매니저 준비 안 됨 · 다시 시도"
-            : row.snippet.trim() || (row.manager ? "새 매니저" : "매니저 준비 중")}
+            : row.snippet || (row.manager ? "" : "매니저 준비 중")}
         </em>
-        {row.needsYou ? (
+        {unread ? (
           <i className="bb-unread" aria-label="확인 필요" />
         ) : (
           <span className="bb-unread" />

@@ -270,7 +270,7 @@ import { observeResize } from "~/lib/observeResize";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
 import { m as resolveMessage } from "../../i18n/messages";
-import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { ArrowRightIcon, BuildingIcon, PlayIcon, PlusIcon, ReplyIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { assistantCitationNavigation } from "../../lib/assistantCitationNavigation";
@@ -449,6 +449,8 @@ export interface ChatComposerProps {
   activeThreadRuns: ReadonlyArray<OrchestrationV2Run>;
   readPromptHistory: () => ComposerPromptHistory;
   forceExpandedOnMobile: boolean;
+  /** Collapsed phone line. Absent, the row says "Ask anything...". */
+  restingPlaceholder?: string;
   projectSelectionRequired: boolean;
 
   phase: SessionPhase;
@@ -633,6 +635,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadRuns,
     readPromptHistory,
     forceExpandedOnMobile,
+    restingPlaceholder,
     projectSelectionRequired,
     phase,
     canInterrupt,
@@ -4296,7 +4299,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             )}
           >
             {showCollapsedMobilePromptRow ? (
-              <div className="flex items-center justify-between gap-2 px-3 py-2">
+              <div className="flex items-center gap-1 px-1.5 py-1">
+                <button
+                  type="button"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full text-foreground"
+                  aria-label={gt`Attach files`}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => composerAttachInputRef.current?.click()}
+                >
+                  <PlusIcon className="size-5" />
+                </button>
                 <button
                   type="button"
                   data-chat-composer-transition-prompt="true"
@@ -4320,9 +4332,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   ) : prompt.length === 0 && offeredPromptSuggestion !== null ? (
                     offeredPromptSuggestion
                   ) : (
-                    gt`Ask anything...`
+                    (restingPlaceholder ?? gt`Ask anything...`)
                   )}
                 </button>
+                {speechInput.available ? (
+                  <ComposerSpeechButton
+                    state={speechInput.state}
+                    shortcutLabel={dictationShortcutLabel}
+                    disabled={dictationDisabled}
+                    onStart={() => void speechInput.start()}
+                  />
+                ) : null}
                 {collapsedComposerImagePreviews}
                 <CollapsedComposerStopAction
                   key={`${environmentId}:${activeThreadId ?? "new"}`}

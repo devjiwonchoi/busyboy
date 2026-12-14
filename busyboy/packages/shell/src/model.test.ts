@@ -44,6 +44,8 @@ function thread(patch: Partial<ShellThread> = {}): ShellThread {
     archived: false,
     tags: [MANAGER_TAG],
     snippet: "안녕",
+    lastMessageId: null,
+    lastMessageRole: null,
     branch: "main",
     worktreePath: null,
     parentThreadId: null,

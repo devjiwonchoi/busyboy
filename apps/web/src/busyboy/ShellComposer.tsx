@@ -120,7 +120,10 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
   const environment = useEnvironment(environmentId);
   const navigate = useNavigate();
   const connectionPhase = environment?.connection.phase;
-  const environmentUnavailable = environment !== null && connectionPhase !== "available";
+  // "connected" already has a live socket. Treating it as offline painted a false
+  // "{name} is offline" banner over a chat that could send.
+  const environmentUnavailable =
+    environment !== null && connectionPhase !== "available" && connectionPhase !== "connected";
   const composerBanners = useSystemComposerBanners({
     activeEnvironment: environment,
     activeEnvironmentUnavailable: environmentUnavailable,
@@ -268,7 +271,7 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
     const target = threadRef;
     sendInFlightRef.current = true;
     beginLocalDispatch();
-    stageShellComposerAttachments(snapshot);
+    if (snapshot.length > 0) stageShellComposerAttachments(snapshot);
     void host
       .sendMessage(outgoing)
       .finally(() => {
@@ -337,7 +340,23 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
               sendDisabledReason={null}
               isPreparingWorktree={false}
               canSteer={false}
-              bannerItems={composerBanners}
+              bannerItems={
+                host.phone
+                  ? composerBanners.flatMap((item) =>
+                      item.group === "environment"
+                        ? [{ ...item, title: shellCopy.disconnected }]
+                        : [item],
+                    )
+                  : composerBanners
+              }
+              {...(host.phone
+                ? {
+                    restingPlaceholder:
+                      surface.kind === "director"
+                        ? shellCopy.askDirector
+                        : shellCopy.askTarget(project?.title ?? "매니저"),
+                  }
+                : {})}
               resumeCompactionTokens={null}
               keepFullHistory
               onToggleKeepFullHistory={() => undefined}

@@ -155,6 +155,7 @@ const shellUi: ShellUi = {
       {...(props.value !== undefined ? { value: props.value } : {})}
       {...(props.placeholder !== undefined ? { placeholder: props.placeholder } : {})}
       {...(props["aria-label"] !== undefined ? { "aria-label": props["aria-label"] } : {})}
+      {...(props.className !== undefined ? { className: props.className } : {})}
       {...(props.onChange ? { onChange: props.onChange } : {})}
     />
   ),
@@ -424,7 +425,20 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   );
 
   const shellProjects = projects.map(presentProject);
-  const shellThreads = threads.map((thread) => presentThread(thread, extraTags));
+  const [seenMessages, setSeenMessages] = useState<
+    Readonly<Record<string, { id: string; role: string; text: string }>>
+  >({});
+  const shellThreads = threads.map((thread) => {
+    const presented = presentThread(thread, extraTags);
+    const seen = seenMessages[`${thread.environmentId}:${thread.projectId}`];
+    if (!seen) return presented;
+    return {
+      ...presented,
+      snippet: seen.text,
+      lastMessageId: seen.id,
+      lastMessageRole: seen.role,
+    };
+  });
   const activeShell = active
     ? (shellProjects.find((project) => project.projectId === active.id) ?? null)
     : null;
@@ -455,6 +469,29 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     surface.kind === "director"
       ? directorTranscript(directorLog, directorProjection?.projection.messages ?? [])
       : managerMessages;
+  const seenKey = active ? `${active.environmentId}:${active.id}` : null;
+  const latestSeenId = [...(projection?.projection.messages ?? [])]
+    .reverse()
+    .find(
+      (message) =>
+        message.text.trim().length > 0 &&
+        message.text.trim() !== MANAGER_GREETING &&
+        !message.streaming,
+    );
+  const latestSeenText = latestSeenId?.text.replace(/\s+/g, " ").trim().slice(0, 80) ?? "";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keeps the open thread's last line after its projection unmounts, because the shell summary never includes it.
+  useEffect(() => {
+    if (!seenKey || !latestSeenId || latestSeenText.length === 0) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- The remembered line is what the home row shows once this projection is gone.
+    setSeenMessages((current) => {
+      const previous = current[seenKey];
+      if (previous?.id === latestSeenId.id && previous.text === latestSeenText) return current;
+      return {
+        ...current,
+        [seenKey]: { id: latestSeenId.id, role: latestSeenId.role, text: latestSeenText },
+      };
+    });
+  }, [latestSeenId, latestSeenText, seenKey]);
   const attachmentFiles: ShellFile[] = [];
   for (const message of projection?.projection.messages ?? []) {
     for (const attachment of message.attachments) {
@@ -780,7 +817,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         failPrepare(key, failureText(started));
         return false;
       }
-      toastManager.add({ type: "success", title: shellCopy.managerReady });
+      if (!phone) toastManager.add({ type: "success", title: shellCopy.managerReady });
     }
     return true;
   };
@@ -942,7 +979,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       if (body?.handled) {
         if (body.messages) setDirectorLog(body.messages);
         if (body.projectId) {
-          toastManager.add({ type: "success", title: shellCopy.managerReady });
+          if (!phone) toastManager.add({ type: "success", title: shellCopy.managerReady });
         }
         return { ok: true as const };
       }
@@ -1095,7 +1132,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           list: active ? { kind: "project", id: active.id } : { kind: "smart", id: "all" },
           ...(active ? { projectTitle: active.title } : {}),
         });
-        toastManager.add({ type: "success", title: shellCopy.todoAdded });
+        if (!phone) toastManager.add({ type: "success", title: shellCopy.todoAdded });
         return null;
       } catch {
         toastManager.add({ type: "error", title: shellCopy.todoFailed });
@@ -1187,11 +1224,16 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           input: { projectId: project.id, pinned },
         })
         .then((result) => {
-          toastManager.add(
-            result._tag === "Failure"
-              ? { type: "error", title: failureText(result) }
-              : { type: "success", title: pinned ? shellCopy.pinned : shellCopy.unpinned },
-          );
+          if (result._tag === "Failure") {
+            toastManager.add({ type: "error", title: failureText(result) });
+            return;
+          }
+          if (!phone) {
+            toastManager.add({
+              type: "success",
+              title: pinned ? shellCopy.pinned : shellCopy.unpinned,
+            });
+          }
         });
     },
     openManagerThread: (threadId) => {
@@ -1300,7 +1342,12 @@ function presentThread(
     updatedAt: thread.updatedAt,
     archived: thread.archivedAt !== null,
     tags: withTag,
-    snippet: (thread.source.latestVisibleMessage?.text ?? "").replace(/\s+/g, " ").slice(0, 80),
+    snippet: (thread.source.latestVisibleMessage?.text ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 80),
+    lastMessageId: thread.source.latestVisibleMessage?.id ?? null,
+    lastMessageRole: thread.source.latestVisibleMessage?.role ?? null,
     branch: thread.branch,
     worktreePath: thread.worktreePath,
     parentThreadId: thread.lineage.parentThreadId,
@@ -1577,6 +1624,7 @@ function readPrefs(): ShellPrefs {
       worktreeMode: parsed.worktreeMode ?? {},
       tududiScope: parsed.tududiScope ?? {},
       rememberedThread: parsed.rememberedThread ?? {},
+      lastRead: parsed.lastRead ?? {},
     };
   } catch {
     return DEFAULT_PREFS;

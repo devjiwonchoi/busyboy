@@ -46,6 +46,8 @@ export interface ShellThread {
   readonly archived: boolean;
   readonly tags: readonly string[];
   readonly snippet: string;
+  readonly lastMessageId: string | null;
+  readonly lastMessageRole: string | null;
   readonly branch: string | null;
   readonly worktreePath: string | null;
   readonly parentThreadId: string | null;
@@ -90,6 +92,9 @@ export interface ShellFile {
 export const shellCopy = {
   profile: "나",
   offline: "이 컴퓨터에 연결되지 않았어요.",
+  disconnected: "연결이 끊겼어요.",
+  askDirector: "디렉터에게 메시지",
+  askTarget: (name: string) => `${name}에게 메시지`,
   needName: "이름을 적어 주세요.",
   needFolder: "폴더를 고르세요.",
   needClone: "저장소 주소를 적어 주세요.",
@@ -153,6 +158,7 @@ export interface ShellPrefs {
   readonly worktreeMode: Readonly<Record<string, WorktreeMode>>;
   readonly tududiScope: Readonly<Record<string, string>>;
   readonly rememberedThread: Readonly<Record<string, string>>;
+  readonly lastRead: Readonly<Record<string, string>>;
   readonly lastProjectId: string | null;
 }
 
@@ -164,6 +170,7 @@ export const DEFAULT_PREFS: ShellPrefs = {
   worktreeMode: {},
   tududiScope: {},
   rememberedThread: {},
+  lastRead: {},
   lastProjectId: null,
 };
 
