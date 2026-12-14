@@ -337,9 +337,72 @@
   background: color-mix(in srgb, white 8%, transparent);
 }
 
-.bb-app[data-phone="true"] [data-testid="composer-editor"] {
+.bb-app[data-phone="true"] [data-chat-composer-grok-plus="true"] {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid color-mix(in srgb, white 18%, transparent);
+  background: transparent;
+}
+
+.bb-app[data-phone="true"]
+  [data-chat-composer-grok="true"]:not([data-chat-composer-multiline="true"]) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.bb-app[data-phone="true"]
+  [data-chat-composer-grok="true"]:not([data-chat-composer-multiline="true"])
+  [data-chat-composer-body="true"] {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45rem 0 0.45rem 0.95rem;
+}
+
+.bb-app[data-phone="true"]
+  [data-chat-composer-grok="true"]:not([data-chat-composer-multiline="true"])
+  [data-testid="composer-editor"] {
   min-height: 1.375rem;
+  max-height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
   line-height: 1.375rem;
+}
+
+.bb-app[data-phone="true"]
+  [data-chat-composer-grok="true"]:not([data-chat-composer-multiline="true"])
+  [data-chat-composer-footer="true"],
+.bb-app[data-phone="true"]
+  [data-chat-composer-grok="true"]:not([data-chat-composer-multiline="true"])
+  [data-chat-composer-actions="right"] {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  padding: 0 0.15rem 0 0;
+}
+
+.bb-app[data-phone="true"]
+  [data-chat-composer-grok="true"]
+  [data-chat-composer-footer-controls="true"] {
+  display: none;
+}
+
+.bb-app[data-phone="true"]
+  [data-chat-composer-grok="true"][data-chat-composer-has-draft="false"]
+  [data-chat-composer-send="true"] {
+  display: none;
+}
+
+.bb-app[data-phone="true"] [data-chat-composer-grok="true"][data-chat-composer-multiline="true"] {
+  border-radius: 1.25rem;
+}
+
+.bb-app[data-phone="true"] .bb-phone-top > button,
+.bb-app[data-phone="true"] .bb-chat-head > button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
 }
 
 .bb-app[data-phone="true"] [data-chat-composer-body="true"] {

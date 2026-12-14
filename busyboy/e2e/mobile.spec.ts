@@ -77,6 +77,22 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
     await expect(
       page.getByText(/확인했어요|비교했어요|잡았어요|정리했어요|일정은/).last(),
     ).toBeVisible();
+    if (name === "가게") {
+      const field = page.getByRole("textbox", { name: /Message/ });
+      const plus = page.getByRole("button", { name: "Attach files" });
+      await expect(plus).toBeVisible();
+      await expect(page.getByRole("button", { name: "Submit message" })).toBeHidden();
+      const plusBox = await plus.boundingBox();
+      const fieldBox = await field.boundingBox();
+      expect(plusBox && fieldBox && plusBox.x + plusBox.width <= fieldBox.x + 4).toBeTruthy();
+      expect(fieldBox!.width).toBeGreaterThan(160);
+      await page.screenshot({ path: NodePath.join(shots, "phone-chat.png") });
+      await field.click();
+      await page.keyboard.type("우유 주문할게");
+      await expect(page.getByRole("button", { name: "Submit message" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Start voice input" })).toBeHidden();
+      await page.screenshot({ path: NodePath.join(shots, "phone-chat-draft.png") });
+    }
     await page.getByRole("button", { name: "뒤로" }).click();
     await expect
       .poll(async () =>
@@ -109,7 +125,6 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await chat(page).getByRole("button", { name: /가게/ }).click();
   await expect(page.locator("header").getByText("가게").first()).toBeVisible();
   await expect(page.getByText("재고 확인해줘", { exact: true })).toBeVisible();
-  await page.screenshot({ path: NodePath.join(shots, "phone-chat.png") });
   await page.getByRole("button", { name: "뒤로" }).click();
 
   await page

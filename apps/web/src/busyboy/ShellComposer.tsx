@@ -352,7 +352,14 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
                     )
                   : composerBanners
               }
-              {...(host.phone ? { restingPlaceholder: shellCopy.ask } : {})}
+              {...(host.phone
+                ? {
+                    restingPlaceholder:
+                      surface.kind === "director"
+                        ? shellCopy.askDirector
+                        : shellCopy.askTarget(project?.title ?? "매니저"),
+                  }
+                : {})}
               resumeCompactionTokens={null}
               keepFullHistory
               onToggleKeepFullHistory={() => undefined}
