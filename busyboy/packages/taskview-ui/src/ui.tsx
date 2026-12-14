@@ -9,7 +9,7 @@ import {
 } from "react";
 
 export type TaskButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  readonly variant?: "default" | "ghost";
+  readonly variant?: "default" | "ghost" | "secondary" | "outline";
   readonly size?: "sm" | "icon" | "icon-sm" | "icon-lg" | "icon-xl";
 };
 

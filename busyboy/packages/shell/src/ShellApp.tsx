@@ -1,4 +1,5 @@
 import {
+  Fragment,
   createElement,
   useEffect,
   useRef,
@@ -469,7 +470,7 @@ function ChatMenu({
 }) {
   const { Menu, MenuItem } = useShellUi();
   return (
-    <Menu label="더보기" icon={<MoreHorizontal size={18} />}>
+    <Menu filled label="더보기" icon={<MoreHorizontal size={18} />}>
       {items.map((item) => (
         <MenuItem key={item.label} onClick={item.onClick}>
           {item.label}
@@ -502,22 +503,22 @@ function PhoneDock({
       data-tasks={tasks ? "true" : "false"}
     >
       <ShellButton
-        variant="secondary"
+        variant="outline"
         size="icon-xl"
-        className="rounded-2xl"
+        className="rounded-full"
         aria-label={tasks ? "chat" : "Task · 할 일과 전체 프로젝트 작업"}
         onClick={onSwitch}
       >
         {tasks ? <MessageSquare size={22} /> : <ListChecks size={22} />}
       </ShellButton>
-      <label className="flex h-12 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-white/8 pr-3 pl-3.5 text-muted-foreground">
+      <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-secondary pr-3 pl-3.5 text-base text-muted-foreground">
         <SearchIcon />
         {Input({
           value: query,
           placeholder: "검색",
           "aria-label": "검색",
           unstyled: true,
-          className: "bg-transparent",
+          className: "bg-transparent text-base",
           onChange: (event) => onQuery(event.target.value),
         })}
       </label>
@@ -723,7 +724,7 @@ function PhoneRow({
     <>
       <ShellButton
         variant="ghost"
-        className="bb-phone-row grid h-auto w-full min-h-18 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-xl bg-transparent px-3.5 py-2.5 text-left"
+        className="bb-phone-row grid h-auto w-full min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-xl bg-transparent px-0 py-2 text-left"
         type="button"
         {...pin.handlers}
         onClick={() => {
@@ -735,7 +736,7 @@ function PhoneRow({
         <Avatar
           project={row.project}
           tone={null}
-          className="row-span-2 size-12! rounded-full! text-lg!"
+          className="row-span-2 size-10! rounded-full! text-base!"
         />
         <span className="min-w-0">
           <strong className="block truncate text-base font-semibold">{row.project.title}</strong>
@@ -1058,17 +1059,12 @@ function ManagerChat({
   const messages = host.phone ? conversationFromAsk(shown) : shown;
   return (
     <>
-      <header
-        className={
-          host.phone
-            ? "bb-chat-head grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center"
-            : "bb-chat-head"
-        }
-      >
+      <header className={host.phone ? "bb-chat-head flex items-center gap-2" : "bb-chat-head"}>
         {host.phone ? (
           <ShellButton
-            variant="ghost"
-            size="icon"
+            variant="secondary"
+            size="icon-lg"
+            className="rounded-full"
             aria-label="뒤로"
             onClick={() => host.navigate({ kind: "home" })}
           >
@@ -1080,18 +1076,18 @@ function ManagerChat({
         <div
           className={
             host.phone
-              ? "flex min-w-0 items-center justify-center gap-2 text-lg font-bold text-foreground"
+              ? "inline-flex h-10 min-w-0 items-center gap-2 rounded-full bg-secondary py-1 pr-3 pl-1"
               : "bb-who"
           }
         >
           <span
-            className={host.phone ? "bb-avatar size-7! rounded-full! text-xs!" : "bb-avatar"}
+            className={host.phone ? "bb-avatar size-8! rounded-full! text-sm!" : "bb-avatar"}
             data-color={isAvatarColor(color) ? color : "violet"}
           >
             {project.title.slice(0, 1).toUpperCase()}
           </span>
           <span className={host.phone ? "min-w-0" : "bb-chat-copy"}>
-            <strong className={host.phone ? "block truncate text-lg font-bold" : undefined}>
+            <strong className={host.phone ? "block truncate text-sm font-semibold" : undefined}>
               {host.phone ? project.title : "busyboy 매니저"}
             </strong>
             <span className={host.phone ? "hidden" : undefined}>
@@ -1100,6 +1096,7 @@ function ManagerChat({
             </span>
           </span>
         </div>
+        {host.phone ? <span className="flex-1" /> : null}
         {host.phone ? (
           <ChatMenu
             items={[
@@ -1298,43 +1295,56 @@ function Transcript({
     const user = message.role === "user";
     const header = showsAuthorHeader(messages, index) && !host.phone;
     return (
-      <article
-        key={message.id}
-        className="bb-msg"
-        data-role={user ? "user" : "assistant"}
-        data-continued={header || user ? undefined : "true"}
-      >
-        {header ? (
-          <div className="bb-who">
-            <span className="bb-avatar" data-color={color}>
-              {mark}
-            </span>
-            {name}
-          </div>
+      <Fragment key={message.id}>
+        {host.phone && index === 0 ? (
+          <p className="w-full text-center text-xs text-muted-foreground">{dayStamp(message.at)}</p>
         ) : null}
-        {user || renderMarkdown === undefined ? (
-          <p
-            className={
-              host.phone
-                ? user
-                  ? "bb-bubble rounded-2xl bg-white/14 px-3.5 py-2.5"
-                  : "bb-bubble rounded-2xl bg-card px-3.5 py-2.5"
-                : "bb-bubble"
-            }
-          >
-            {message.text}
-          </p>
-        ) : (
-          <div className={host.phone ? "bb-prose rounded-2xl bg-card px-3.5 py-2.5" : "bb-prose"}>
-            {renderMarkdown({ text: message.text, streaming: message.streaming })}
-          </div>
-        )}
-        {message.linkProjectId ? (
-          <MessageLink projectId={message.linkProjectId} label={message.linkLabel} />
-        ) : null}
-      </article>
+        <article
+          className="bb-msg"
+          data-role={user ? "user" : "assistant"}
+          data-continued={header || user ? undefined : "true"}
+        >
+          {header ? (
+            <div className="bb-who">
+              <span className="bb-avatar" data-color={color}>
+                {mark}
+              </span>
+              {name}
+            </div>
+          ) : null}
+          {user || renderMarkdown === undefined ? (
+            <p
+              className={
+                host.phone
+                  ? user
+                    ? "bb-bubble rounded-2xl bg-white/14 px-4 py-3"
+                    : "bb-bubble rounded-2xl bg-card px-4 py-3"
+                  : "bb-bubble"
+              }
+            >
+              {message.text}
+            </p>
+          ) : (
+            <div className={host.phone ? "bb-prose rounded-2xl bg-card px-4 py-3" : "bb-prose"}>
+              {renderMarkdown({ text: message.text, streaming: message.streaming })}
+            </div>
+          )}
+          {message.linkProjectId ? (
+            <MessageLink projectId={message.linkProjectId} label={message.linkLabel} />
+          ) : null}
+        </article>
+      </Fragment>
     );
   });
+}
+
+function dayStamp(at: string | undefined): string {
+  const date = at ? new Date(at) : new Date();
+  if (Number.isNaN(date.getTime())) return "오늘";
+  const now = new Date();
+  const time = date.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+  const sameDay = date.toDateString() === now.toDateString();
+  return sameDay ? `오늘 ${time}` : `${date.getMonth() + 1}월 ${date.getDate()}일 ${time}`;
 }
 
 function MessageLink({
@@ -1397,17 +1407,12 @@ function DirectorChat({
   const messages = host.phone ? conversationFromAsk(shown) : shown;
   return (
     <>
-      <header
-        className={
-          host.phone
-            ? "bb-chat-head grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center"
-            : "bb-chat-head"
-        }
-      >
+      <header className={host.phone ? "bb-chat-head flex items-center gap-2" : "bb-chat-head"}>
         {host.phone ? (
           <ShellButton
-            variant="ghost"
-            size="icon"
+            variant="secondary"
+            size="icon-lg"
+            className="rounded-full"
             aria-label="뒤로"
             onClick={() => host.navigate({ kind: "home" })}
           >
@@ -1419,23 +1424,24 @@ function DirectorChat({
         <div
           className={
             host.phone
-              ? "flex min-w-0 items-center justify-center gap-2 text-lg font-bold text-foreground"
+              ? "inline-flex h-10 min-w-0 items-center gap-2 rounded-full bg-secondary py-1 pr-3 pl-1"
               : "bb-who"
           }
         >
           <span
-            className={host.phone ? "bb-avatar size-7! rounded-full! text-xs!" : "bb-avatar"}
+            className={host.phone ? "bb-avatar size-8! rounded-full! text-sm!" : "bb-avatar"}
             data-color="blue"
           >
             디
           </span>
           <span className={host.phone ? "min-w-0" : "bb-chat-copy"}>
-            <strong className={host.phone ? "block truncate text-lg font-bold" : undefined}>
+            <strong className={host.phone ? "block truncate text-sm font-semibold" : undefined}>
               {DIRECTOR_TITLE}
             </strong>
             <span className={host.phone ? "hidden" : undefined}>팀 리드</span>
           </span>
         </div>
+        {host.phone ? <span className="flex-1" /> : null}
         {host.phone ? <ChatMenu items={[{ label: "새 프로젝트", onClick: onCreate }]} /> : null}
       </header>
       <div className="bb-timeline">
@@ -1903,7 +1909,7 @@ function GearIcon() {
 }
 
 function SearchIcon() {
-  return <Search size={16} strokeWidth={1.8} />;
+  return <Search size={18} strokeWidth={1.8} />;
 }
 
 function StarIcon() {

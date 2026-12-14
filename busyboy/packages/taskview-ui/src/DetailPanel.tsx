@@ -1,5 +1,16 @@
 import type { Todo, TodoPatch, TodoPriority, TodoProject } from "@busyboy/taskview";
-import { Calendar, Check, ChevronRight, Flag, MoreHorizontal, X } from "lucide-react";
+import {
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Flag,
+  List,
+  MoreHorizontal,
+  Paperclip,
+  Tag,
+  X,
+} from "lucide-react";
 
 import { createElement, useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
@@ -51,14 +62,16 @@ export function DetailPanel({
     return (
       <aside className="flex w-full flex-col">
         <div className="flex items-center justify-between gap-2 px-4 pt-1">
-          <span className="rounded-full bg-secondary px-3 py-1 text-sm">
+          <span className="inline-flex h-8 items-center gap-1 rounded-full bg-secondary py-1 pr-2 pl-3 text-sm">
             {project?.name ?? "인박스"}
+            <ChevronDown className="size-3.5" />
           </span>
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-2">
             {button({
               type: "button",
-              variant: "ghost",
+              variant: "secondary",
               size: "icon",
+              className: "rounded-full",
               "aria-label": "우선순위",
               onClick: () => {
                 const order = ["none", "low", "medium", "high"] as const;
@@ -100,7 +113,32 @@ export function DetailPanel({
             onCommit={(note) => onUpdate({ note })}
           />
         </div>
-        <div className="mt-6 flex items-center justify-end px-4 pb-2">
+        <div className="mt-6 flex items-center gap-2 px-4 pb-2">
+          {button({
+            type: "button",
+            variant: "secondary",
+            size: "icon",
+            className: "rounded-full",
+            "aria-label": "태그",
+            children: <Tag className="size-4" />,
+          })}
+          {button({
+            type: "button",
+            variant: "secondary",
+            size: "icon",
+            className: "rounded-full",
+            "aria-label": "리스트",
+            children: <List className="size-4" />,
+          })}
+          {button({
+            type: "button",
+            variant: "secondary",
+            size: "icon",
+            className: "rounded-full",
+            "aria-label": "첨부",
+            children: <Paperclip className="size-4" />,
+          })}
+          <span className="flex-1" />
           <AgentActions
             todo={todo}
             pending={handingOff}
@@ -197,6 +235,9 @@ function DetailMenu({
       open={open}
       onOpenChange={setOpen}
       icon={<MoreHorizontal className="size-4" />}
+      triggerSize="icon"
+      triggerVariant="secondary"
+      triggerClassName="rounded-full"
     >
       {PRIORITIES.map((priority) => (
         <span key={priority}>
@@ -398,7 +439,7 @@ function TitleField({
               style: {
                 height: "auto",
                 fontSize: "1.5rem",
-                fontWeight: 600,
+                fontWeight: 700,
                 lineHeight: 1.3,
                 background: "transparent",
                 paddingInline: 0,

@@ -4,6 +4,18 @@ import { expect, test } from "./playwright.mjs";
 
 import { chat, expectReply, openApp, send, shots, stack } from "./support.ts";
 
+async function expectSize(
+  locator: { boundingBox: () => Promise<{ width: number; height: number; x: number } | null> },
+  width: number | null,
+  height: number | null,
+) {
+  const box = await locator.boundingBox();
+  expect(box).toBeTruthy();
+  if (width !== null) expect(Math.abs(box!.width - width)).toBeLessThanOrEqual(2);
+  if (height !== null) expect(Math.abs(box!.height - height)).toBeLessThanOrEqual(2);
+  return box!;
+}
+
 test.describe.configure({ mode: "serial" });
 
 test("a phone pairs, opens a chat, sends, and comes back", async ({ page }) => {
@@ -33,10 +45,14 @@ test("a phone pairs, opens a chat, sends, and comes back", async ({ page }) => {
   const plusBox = await plus.boundingBox();
   expect(plusBox).toBeTruthy();
   expect(plusBox!.y).toBeLessThan(120);
+  await expectSize(dock.getByRole("button", { name: /할 일/ }), 44, 44);
+  await expectSize(dock.locator("label"), null, 44);
   await page.screenshot({ path: NodePath.join(shots, "phone-chat-home.png") });
 
   await director.click();
-  await expect(page.getByRole("button", { name: "뒤로" })).toBeVisible();
+  await expectSize(page.getByRole("button", { name: "뒤로" }), 40, 40);
+  await expectSize(page.locator("[data-chat-composer-grok-plus]"), 36, 36);
+  await expectSize(page.locator("[data-chat-composer-grok='true']"), null, 36);
   await expect(page.locator("header").getByText("디렉터").first()).toBeVisible();
   await expect(dock).toBeHidden();
   await send(page, "휴대폰에서 보낸 말");
@@ -86,10 +102,14 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
       const fieldBox = await field.boundingBox();
       expect(plusBox && fieldBox && plusBox.x + plusBox.width <= fieldBox.x + 4).toBeTruthy();
       expect(fieldBox!.width).toBeGreaterThan(160);
+      const plusFace = await page.locator("[data-chat-composer-grok-plus]").boundingBox();
+      expect(plusFace).toBeTruthy();
+      expect(Math.abs(plusFace!.width - 36)).toBeLessThanOrEqual(2);
+      expect(Math.abs(plusFace!.height - 36)).toBeLessThanOrEqual(2);
       await page.screenshot({ path: NodePath.join(shots, "phone-chat.png") });
       await field.click();
       await page.keyboard.type("우유 주문할게");
-      await expect(page.getByRole("button", { name: "Submit message" })).toBeVisible();
+      await expectSize(page.getByRole("button", { name: "Submit message" }), 28, 28);
       await expect(page.getByRole("button", { name: "Start voice input" })).toBeHidden();
       await page.screenshot({ path: NodePath.join(shots, "phone-chat-draft.png") });
     }
@@ -106,6 +126,9 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   });
   await page.screenshot({ path: NodePath.join(shots, "phone-chat-home.png") });
   const shopRow = page.locator(".bb-phone-row", { hasText: "가게" });
+  const shopBox = await shopRow.boundingBox();
+  expect(shopBox).toBeTruthy();
+  expect(Math.abs(shopBox!.x - 20)).toBeLessThanOrEqual(2);
   await shopRow.dispatchEvent("contextmenu");
   await page.getByRole("menuitem", { name: "고정" }).click();
   const pinnedShop = page.locator(".bb-pin-row").getByRole("button", { name: "가게" });
@@ -169,6 +192,7 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   }
   await fab.click();
   await expect(page.locator("[data-slot=sheet-popup]")).toHaveCSS("opacity", "1");
+  await expectSize(page.getByRole("textbox", { name: "할 일 추가" }), null, 36);
   await page.screenshot({ path: NodePath.join(shots, "phone-quick-add.png") });
   const add = page.getByRole("textbox", { name: "할 일 추가" });
   await add.fill("홈 장보기 내일");
@@ -186,6 +210,11 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(page.locator("[data-priority=medium]").first()).toBeVisible();
   await expect(page.locator("[data-priority=low]").first()).toBeVisible();
   await page.screenshot({ path: NodePath.join(shots, "phone-tasks.png") });
+  const card = page.locator("[data-todos] section").first();
+  const cardBox = await card.boundingBox();
+  expect(cardBox).toBeTruthy();
+  expect(Math.abs(cardBox!.x - 16)).toBeLessThanOrEqual(2);
+  await expectSize(page.getByRole("button", { name: "목록" }), 40, 40);
   await page.getByRole("button", { name: "목록" }).click();
   await expect(drawer.getByRole("button", { name: /인박스/ })).toContainText(/[1-9]/);
   await expect(drawer.getByRole("button", { name: /^가게/ })).toContainText(/[1-9]/);
@@ -203,6 +232,8 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   const detail = page.getByRole("dialog", { name: /홈 장보기/ });
   await expect(detail).toBeVisible();
   await expect(detail).toHaveCSS("opacity", "1");
+  await expectSize(detail.getByRole("button", { name: "우선순위" }), 36, 36);
+  await expectSize(detail.getByRole("button", { name: "더보기" }), 36, 36);
   await page.screenshot({ path: NodePath.join(shots, "phone-task-detail.png") });
   await detail.getByRole("checkbox", { name: /홈 장보기/ }).click();
   await expect(detail.getByRole("checkbox", { name: /홈 장보기/ })).toBeChecked();

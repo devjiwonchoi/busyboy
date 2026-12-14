@@ -29,9 +29,15 @@ const MENU_ROW =
 export function SortMenu({
   settings,
   onChange,
+  triggerSize,
+  triggerVariant,
+  triggerClassName,
 }: {
   readonly settings: ListViewSettings;
   readonly onChange: (patch: Partial<ListViewSettings>) => void;
+  readonly triggerSize?: TaskButtonProps["size"];
+  readonly triggerVariant?: TaskButtonProps["variant"];
+  readonly triggerClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<"group" | "sort">("group");
@@ -43,7 +49,10 @@ export function SortMenu({
         setOpen(next);
         if (next) setActive("group");
       }}
-      icon={<ArrowUpDown className="size-4" />}
+      icon={<ArrowUpDown className="size-5" />}
+      {...(triggerSize ? { triggerSize } : {})}
+      {...(triggerVariant ? { triggerVariant } : {})}
+      {...(triggerClassName ? { triggerClassName } : {})}
     >
       <MenuBranch label="그룹" active={active === "group"} onHover={() => setActive("group")}>
         {GROUP_OPTIONS.map((option) => (
@@ -78,9 +87,15 @@ export function SortMenu({
 export function MoreMenu({
   settings,
   onChange,
+  triggerSize,
+  triggerVariant,
+  triggerClassName,
 }: {
   readonly settings: ListViewSettings;
   readonly onChange: (patch: Partial<ListViewSettings>) => void;
+  readonly triggerSize?: TaskButtonProps["size"];
+  readonly triggerVariant?: TaskButtonProps["variant"];
+  readonly triggerClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -88,8 +103,11 @@ export function MoreMenu({
       label="보기 옵션"
       open={open}
       onOpenChange={setOpen}
-      icon={<MoreHorizontal className="size-4" />}
+      icon={<MoreHorizontal className="size-5" />}
       wide
+      {...(triggerSize ? { triggerSize } : {})}
+      {...(triggerVariant ? { triggerVariant } : {})}
+      {...(triggerClassName ? { triggerClassName } : {})}
     >
       <ToggleRow
         label="완료 항목 보기"
@@ -112,6 +130,10 @@ export function MenuFrame({
   icon,
   children,
   wide = false,
+  triggerSize = "icon-sm",
+  triggerVariant = "ghost",
+  triggerClassName,
+  chip,
 }: {
   readonly label: string;
   readonly open: boolean;
@@ -119,19 +141,31 @@ export function MenuFrame({
   readonly icon: ReactNode;
   readonly children: ReactNode;
   readonly wide?: boolean;
+  readonly triggerSize?: TaskButtonProps["size"];
+  readonly triggerVariant?: TaskButtonProps["variant"];
+  readonly triggerClassName?: string;
+  readonly chip?: string;
 }) {
   const button = useTaskButton();
   return (
     <div className="relative">
       {button({
         type: "button",
-        variant: "ghost",
-        size: "icon-sm",
+        variant: chip ? "default" : triggerVariant,
+        size: chip ? "sm" : triggerSize,
+        className: chip ? "h-8 rounded-full px-2.5" : triggerClassName,
         "aria-label": label,
         "aria-expanded": open,
         "aria-haspopup": "menu",
         onClick: () => onOpenChange(!open),
-        children: icon,
+        children: chip ? (
+          <span className="inline-flex items-center gap-1">
+            {icon}
+            {chip}
+          </span>
+        ) : (
+          icon
+        ),
       })}
       {open ? (
         <>

@@ -137,15 +137,15 @@
 .bb-app[data-phone="true"] [data-chat-composer-grok-plus="true"] {
   position: relative;
   display: flex;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 2.25rem;
+  height: 2.25rem;
   flex: none;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
   background: color-mix(in srgb, white 10%, transparent);
   color: var(--foreground);
-  font-size: 1.6rem;
+  font-size: 1.35rem;
   line-height: 1;
 }
 
@@ -164,7 +164,10 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  min-height: 2.75rem;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  max-height: 2.25rem;
+  padding: 0;
 }
 
 .bb-app[data-phone="true"]
@@ -172,18 +175,19 @@
   [data-chat-composer-body="true"] {
   flex: 1;
   min-width: 0;
-  padding: 0.45rem 0 0.45rem 0.95rem;
+  padding: 0 0 0 0.85rem;
 }
 
 .bb-app[data-phone="true"]
   [data-chat-composer-grok="true"]:not([data-chat-composer-multiline="true"])
   [data-testid="composer-editor"] {
-  min-height: 1.375rem;
-  max-height: 1.5rem;
+  min-height: 1.25rem;
+  max-height: 1.25rem;
   margin: 0;
   padding: 0;
   overflow: hidden;
-  line-height: 1.375rem;
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
 }
 
 .bb-app[data-phone="true"]
@@ -195,7 +199,18 @@
   flex: none;
   width: auto;
   min-width: 0;
-  padding: 0 0.15rem 0 0;
+  padding: 0 0.25rem 0 0;
+}
+
+.bb-app[data-phone="true"]
+  [data-chat-composer-grok="true"]
+  [data-chat-composer-actions="right"]
+  button,
+.bb-app[data-phone="true"] [data-chat-composer-grok="true"] button[type="submit"] {
+  width: 1.75rem;
+  height: 1.75rem;
+  min-height: 1.75rem;
+  border-radius: 999px;
 }
 
 .bb-app[data-phone="true"]
@@ -550,6 +565,21 @@
   align-self: flex-end;
   align-items: flex-end;
   max-width: 75%;
+}
+
+.bb-app[data-phone="true"] .bb-msg[data-role="user"],
+.bb-app[data-phone="true"] .bb-msg[data-role="assistant"] {
+  max-width: 70%;
+}
+
+.bb-app[data-phone="true"] .bb-msg[data-role="assistant"] {
+  align-self: flex-start;
+}
+
+.bb-app[data-phone="true"] .bb-chat-head {
+  min-height: 3.5rem;
+  justify-content: flex-start;
+  padding: 0.5rem 0.75rem 0.25rem;
 }
 
 .bb-msg[data-continued="true"] {

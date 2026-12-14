@@ -66,7 +66,7 @@ export function TodoList({
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-2 pb-28 md:pt-6 md:pb-12"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-2 pb-28 md:px-5 md:pt-6 md:pb-12"
       data-todos={marker}
     >
       <form
@@ -104,7 +104,7 @@ export function TodoList({
       {sections.map((section) => (
         <section
           key={section.key}
-          className="mt-1 max-md:mx-3 max-md:mt-3 max-md:rounded-2xl max-md:bg-card max-md:px-2 max-md:py-2"
+          className="mt-1 max-md:mt-3 max-md:rounded-2xl max-md:bg-card max-md:px-2 max-md:py-2"
         >
           {settings.groupBy === "none" ? null : (
             <SectionHeader

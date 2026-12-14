@@ -50,6 +50,7 @@ export function TaskView({
   const [addPriority, setAddPriority] = useState<TodoPriority>("none");
   const [addProjectId, setAddProjectId] = useState<string | null>(null);
   const [addDue, setAddDue] = useState<string | null>(null);
+  const [addNote, setAddNote] = useState("");
   const toldError = useRef<string | null>(null);
   useEffect(() => {
     if (snapshot.error === toldError.current) return;
@@ -101,16 +102,28 @@ export function TaskView({
           <div className="flex items-center justify-between px-3 pt-2">
             {button({
               type: "button",
-              variant: "ghost",
-              size: "icon",
+              variant: "secondary",
+              size: "icon-lg",
               "aria-label": "목록",
               className: "rounded-full",
               onClick: () => setDrawer(true),
               children: <Menu className="size-5" />,
             })}
-            <div className="flex items-center gap-1">
-              <SortMenu settings={snapshot.settings} onChange={changeSettings} />
-              <MoreMenu settings={snapshot.settings} onChange={changeSettings} />
+            <div className="flex items-center gap-2">
+              <SortMenu
+                settings={snapshot.settings}
+                onChange={changeSettings}
+                triggerSize="icon-lg"
+                triggerVariant="secondary"
+                triggerClassName="rounded-full"
+              />
+              <MoreMenu
+                settings={snapshot.settings}
+                onChange={changeSettings}
+                triggerSize="icon-lg"
+                triggerVariant="secondary"
+                triggerClassName="rounded-full"
+              />
             </div>
           </div>
         ) : null}
@@ -213,15 +226,18 @@ export function TaskView({
                   const due = addDue;
                   const priority = addPriority;
                   const projectId = addProjectId;
+                  const note = addNote.trim();
                   void resolved.createTodo({ text, list: snapshot.list }).then(
                     (created) => {
                       const patch = {
                         ...(priority === "none" ? {} : { priority }),
                         ...(projectId === null ? {} : { projectId }),
                         ...(due === null ? {} : { dueDate: due }),
+                        ...(note.length === 0 ? {} : { note }),
                       };
                       const finish = () => {
                         setDraft("");
+                        setAddNote("");
                         setAddPriority("none");
                         setAddProjectId(null);
                         setAddDue(null);
@@ -245,11 +261,20 @@ export function TaskView({
                   "aria-label": "할 일 추가",
                   placeholder: "할 일 추가",
                   unstyled: true,
-                  className: "bg-transparent text-base tracking-normal",
-                  style: { letterSpacing: 0 },
+                  className: "bg-transparent text-lg tracking-normal",
+                  style: { letterSpacing: 0, height: "36px", fontSize: "18px" },
                   onChange: (event) => setDraft(event.target.value),
                 })}
-                <div className="mt-2 flex items-center gap-1">
+                {input({
+                  value: addNote,
+                  "aria-label": "설명",
+                  placeholder: "설명",
+                  unstyled: true,
+                  className: "bg-transparent text-sm text-muted-foreground tracking-normal",
+                  style: { letterSpacing: 0, height: "28px", fontSize: "15px" },
+                  onChange: (event) => setAddNote(event.target.value),
+                })}
+                <div className="mt-3 flex items-center gap-2">
                   <DueChip today={snapshot.today} due={addDue} onChange={setAddDue} />
                   <PriorityChip priority={addPriority} onChange={setAddPriority} />
                   <ProjectChip
@@ -261,10 +286,10 @@ export function TaskView({
                   {button({
                     type: "submit",
                     variant: "default",
-                    size: "icon",
+                    size: "icon-lg",
                     "aria-label": "보내기",
                     className: "rounded-full",
-                    children: <Send className="size-4" />,
+                    children: <Send className="size-5" />,
                   })}
                 </div>
               </form>
@@ -382,12 +407,16 @@ function DueChip({
     { label: "오늘", value: today },
     { label: "내일", value: today.length > 0 ? addDays(today, 1) : null },
   ];
+  const selected = choices.find((choice) => choice.value === due && choice.value !== null);
   return (
     <MenuFrame
       label="날짜"
       open={open}
       onOpenChange={setOpen}
-      icon={<Calendar className="size-4" />}
+      icon={<Calendar className="size-5" />}
+      triggerSize="icon"
+      triggerClassName="rounded-full"
+      {...(selected ? { chip: selected.label } : {})}
     >
       {choices.map((choice) => (
         <ChipChoice

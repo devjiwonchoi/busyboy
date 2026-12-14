@@ -186,12 +186,18 @@ const shellUi: ShellUi = {
       </DialogPopup>
     </Dialog>
   ),
-  Menu: ({ label, icon, children, side = "bottom", open, onOpenChange, anchor }) => (
+  Menu: ({ label, icon, children, side = "bottom", open, onOpenChange, anchor, filled }) => (
     <Menu open={open} onOpenChange={onOpenChange}>
       {anchor ? null : (
         <MenuTrigger
           aria-label={label}
-          render={<Button aria-label={label} size="icon" variant="ghost" />}
+          render={
+            <Button
+              aria-label={label}
+              size={filled ? "icon-lg-pill" : "icon"}
+              variant={filled ? "secondary" : "ghost"}
+            />
+          }
         >
           {icon}
         </MenuTrigger>
