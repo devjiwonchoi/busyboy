@@ -85,6 +85,9 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
       .not.toBe("");
   }
   await expect(page.locator(".bb-unread[aria-label='확인 필요']").first()).toBeVisible();
+  await page.locator(".bb-phone-sessions").evaluate((node) => {
+    node.scrollTop = 0;
+  });
   await page.screenshot({ path: NodePath.join(shots, "phone-chat-home.png") });
   const shopRow = page.locator(".bb-phone-row", { hasText: "가게" });
   await shopRow.dispatchEvent("contextmenu");
