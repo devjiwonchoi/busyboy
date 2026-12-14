@@ -322,9 +322,10 @@ export function TaskView({
                   });
                 }}
                 onHandOff={() =>
-                  resolved
-                    .handOff(selected.id)
-                    .catch(() => notify({ type: "error", title: copy.handOffFailed }))
+                  resolved.handOff(selected.id).then(
+                    () => undefined,
+                    () => notify({ type: "error", title: copy.handOffFailed }),
+                  )
                 }
                 onOpenManagerThread={onOpenManagerThread}
                 onRequestSpecChanges={(id, text) => {
