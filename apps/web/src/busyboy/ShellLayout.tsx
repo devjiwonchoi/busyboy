@@ -1378,6 +1378,15 @@ function managerModel(
     const chosen = resolveModel(environmentId, projectId, modelId);
     if (chosen) return { kind: "ready", model: chosen };
   }
+  const replay = entries.find((item) => String(item.instanceId) === "devReplay");
+  if (
+    replay?.enabled &&
+    !replay.isAvailable &&
+    replay.status !== "error" &&
+    replay.status !== "disabled"
+  ) {
+    return { kind: "wait" };
+  }
   const available = entries.filter(
     (item) => item.enabled && item.isAvailable && item.models.some((model) => !model.isCustom),
   );
