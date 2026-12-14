@@ -73,9 +73,9 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
       .click();
     await send(page, line);
     await expect(page.getByText(line, { exact: true })).toBeVisible();
-    await expect(
-      page.getByText(/확인했어요|비교했어요|잡았어요|정리했어요|일정은/).last(),
-    ).toBeVisible({ timeout: 45_000 });
+    await expect
+      .poll(async () => page.locator(".bb-thread").innerText(), { timeout: 45_000 })
+      .toMatch(/확인했어요|비교했어요|잡았어요|정리했어요|일정은/);
     await page.getByRole("button", { name: "뒤로" }).click();
     await expect
       .poll(async () =>
