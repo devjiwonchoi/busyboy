@@ -36,6 +36,7 @@ export function DetailPanel({
   onOpenManagerThread,
   onRequestSpecChanges,
   onConfirmSpec,
+  managerTitle = null,
 }: {
   readonly todo: Todo;
   readonly projects: readonly TodoProject[];
@@ -47,8 +48,11 @@ export function DetailPanel({
   readonly onOpenManagerThread?: ((threadId: string) => void) | undefined;
   readonly onRequestSpecChanges?: ((todoId: string, text: string) => void) | undefined;
   readonly onConfirmSpec?: ((todoId: string) => void) | undefined;
+  /** Title of the project whose manager thread the button opens. */
+  readonly managerTitle?: string | null;
 }) {
   const project = projects.find((item) => item.id === todo.projectId) ?? null;
+  const managerProject = managerTitle ?? project?.name ?? null;
   const [handingOff, setHandingOff] = useState(false);
   const notify = useTaskNotify();
   const copy = useTaskCopy();
@@ -63,13 +67,14 @@ export function DetailPanel({
               projects={projects}
               projectId={todo.projectId}
               showName
+              plain
               onChange={(projectId) => onUpdate({ projectId })}
             />
             <span className="flex items-center gap-2">
               {button({
                 type: "button",
-                variant: "secondary",
-                size: "icon",
+                variant: "ghost",
+                size: "icon-xl",
                 className: "rounded-full",
                 "aria-label": "우선순위",
                 onClick: () => {
@@ -77,7 +82,11 @@ export function DetailPanel({
                   const next = order[(order.indexOf(todo.priority) + 1) % order.length] ?? "none";
                   onUpdate({ priority: next });
                 },
-                children: <Flag className="size-4" />,
+                children: (
+                  <span className="flex size-9 items-center justify-center rounded-full bg-secondary">
+                    <Flag className="size-4" />
+                  </span>
+                ),
               })}
               <DetailMenu
                 todo={todo}
@@ -96,6 +105,7 @@ export function DetailPanel({
             <DueChip
               today={today}
               due={todo.dueDate}
+              plain
               onChange={(dueDate) => onUpdate({ dueDate })}
             />
           </div>
@@ -117,7 +127,7 @@ export function DetailPanel({
           <AgentSection
             key={`${todo.id}:${todo.managerThreadId ?? ""}`}
             todo={todo}
-            projectName={project?.name ?? null}
+            projectName={managerProject}
           />
         </div>
         <div className="flex shrink-0 items-center justify-end gap-2 px-4 pt-2 pb-3">
@@ -179,7 +189,7 @@ export function DetailPanel({
       <AgentSection
         key={`${todo.id}:${todo.managerThreadId ?? ""}`}
         todo={todo}
-        projectName={project?.name ?? null}
+        projectName={managerProject}
       />
       <div className="mt-auto flex items-center justify-end gap-2 px-4 pt-4 pb-4">
         <AgentActions

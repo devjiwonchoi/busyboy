@@ -11,6 +11,7 @@ import {
   pickManager,
   projectRequestFromFolder,
   showsAuthorHeader,
+  previewText,
   visibleMessages,
   workerPhase,
   type ShellProject,
@@ -109,6 +110,11 @@ describe("manager identity", () => {
         { id: "2", role: "assistant", text: "스펙을 적을게요.", streaming: false },
       ]).map((message) => message.id),
     ).toEqual(["2"]);
+  });
+
+  it("drops the handoff brief from a home-row preview", () => {
+    expect(previewText("This tududi task was handed to you: https://example.test/task")).toBeNull();
+    expect(previewText("재고를 확인했어요.")).toBe("재고를 확인했어요.");
   });
 });
 

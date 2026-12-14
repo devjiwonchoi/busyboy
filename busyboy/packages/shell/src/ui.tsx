@@ -88,6 +88,18 @@ export type ShellUi = {
     readonly onClick: () => void;
     readonly children: ReactNode;
   }) => ReactNode;
+  /** T3 Calendar. Days are `YYYY-MM-DD`. */
+  readonly Calendar: (props: {
+    readonly selected: string | null;
+    readonly onSelect: (day: string) => void;
+  }) => ReactNode;
+  /** T3 Select. */
+  readonly Select: (props: {
+    readonly value: string;
+    readonly onValueChange: (value: string) => void;
+    readonly label: string;
+    readonly options: readonly { readonly value: string; readonly label: string }[];
+  }) => ReactNode;
   /** No props. `never` still accepts ShellComposer's unused placeholder parameter. */
   readonly Composer: (props: never) => ReactNode;
   readonly notify: (notice: ShellNotice) => void;

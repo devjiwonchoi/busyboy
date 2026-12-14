@@ -30,13 +30,22 @@ import { needsYouCount } from "@busyboy/taskview";
 import { planManagerAdoption, projectManagerThreadId } from "@busyboy/taskview-handoff";
 import { TaskViewProvider } from "@busyboy/taskview/react";
 import { TaskViewUiProvider } from "@busyboy/taskview-ui";
+import { Calendar as DateCalendar } from "../components/ui/calendar";
 import { PullRequestGlyph } from "../components/pullRequest/pullRequestIcons";
+import {
+  Select as SelectRoot,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
 
 import { busyboyRequest } from "./primaryRequest";
 import { createResilientTaskViewClient } from "./taskClient";
 import {
   MANAGER_GREETING,
   MANAGER_TAG,
+  previewText,
   ShellApp,
   ShellHostProvider,
   ShellUiProvider,
@@ -228,6 +237,34 @@ const shellUi: ShellUi = {
     </Menu>
   ),
   MenuItem: ({ onClick, children }) => <MenuItem onClick={onClick}>{children}</MenuItem>,
+  Calendar: ({ selected, onSelect }) => (
+    <DateCalendar
+      mode="single"
+      selected={selected === null ? undefined : calendarDay(selected)}
+      onSelect={(day) => {
+        if (day instanceof Date) onSelect(calendarKey(day));
+      }}
+    />
+  ),
+  Select: ({ value, onValueChange, label, options }) => (
+    <SelectRoot
+      value={value}
+      onValueChange={(next) => {
+        if (typeof next === "string") onValueChange(next);
+      }}
+    >
+      <SelectTrigger aria-label={label} className="w-auto min-w-28">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectPopup>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectPopup>
+    </SelectRoot>
+  ),
   Composer: ShellComposer,
   Sheet: ({ open, onClose, title, children, side = "left", showCloseButton = true }) => (
     <Sheet
@@ -244,7 +281,7 @@ const shellUi: ShellUi = {
           className={
             side === "bottom"
               ? "flex h-full min-h-0 flex-col overflow-hidden bg-transparent font-shell tracking-normal"
-              : "min-h-0 flex-1 overflow-y-auto bg-transparent font-shell tracking-normal"
+              : "flex h-full min-h-0 flex-col overflow-y-auto bg-transparent font-shell tracking-normal"
           }
           data-busyboy-sheet={side}
         >
@@ -499,13 +536,8 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   const seenKey = active ? `${active.environmentId}:${active.id}` : null;
   const latestSeenId = [...(projection?.projection.messages ?? [])]
     .reverse()
-    .find(
-      (message) =>
-        message.text.trim().length > 0 &&
-        message.text.trim() !== MANAGER_GREETING &&
-        !message.streaming,
-    );
-  const latestSeenText = latestSeenId?.text.replace(/\s+/g, " ").trim().slice(0, 80) ?? "";
+    .find((message) => !message.streaming && previewText(message.text) !== null);
+  const latestSeenText = latestSeenId ? (previewText(latestSeenId.text) ?? "") : "";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keeps the open thread's last line after its projection unmounts, because the shell summary never includes it.
   useEffect(() => {
     if (!seenKey || !latestSeenId || latestSeenText.length === 0) return;
@@ -1272,6 +1304,11 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       if (!thread) return;
       go({ kind: "manager", projectId: thread.projectId });
     },
+    managerName: (threadId) => {
+      const thread = threadsRef.current.find((item) => item.id === threadId);
+      if (!thread) return null;
+      return projectsRef.current.find((item) => item.id === thread.projectId)?.title ?? null;
+    },
     openWorkerTool: (environment, thread, tool) => {
       const ref = scopeThreadRef(EnvironmentId.make(environment), ThreadId.make(thread));
       const panels = useRightPanelStore.getState();
@@ -1341,6 +1378,17 @@ function useEnvironmentQueryDataSafe(environmentId: EnvironmentId | null) {
   );
 }
 
+function calendarDay(value: string): Date {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+}
+
+function calendarKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 function presentProject(project: ClientProject): ShellProject {
   return {
     key: projectKey(project.environmentId, project.id),
@@ -1373,10 +1421,7 @@ function presentThread(
     updatedAt: thread.updatedAt,
     archived: thread.archivedAt !== null,
     tags: withTag,
-    snippet: (thread.source.latestVisibleMessage?.text ?? "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 80),
+    snippet: previewText(thread.source.latestVisibleMessage?.text ?? "") ?? "",
     lastMessageId: thread.source.latestVisibleMessage?.id ?? null,
     lastMessageRole: thread.source.latestVisibleMessage?.role ?? null,
     branch: thread.branch,

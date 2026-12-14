@@ -319,13 +319,21 @@ export function projectThreads(
 
 const HANDOFF_BRIEF = "This tududi task was handed to you";
 
+/** The kickoff greeting and the handoff brief are instructions to the model, not chat the person reads. */
+export function isHiddenTranscript(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length === 0 || trimmed === MANAGER_GREETING || trimmed.includes(HANDOFF_BRIEF);
+}
+
+/** One line for a home-row preview. Hidden transcript text becomes null so the row can fall through. */
+export function previewText(text: string): string | null {
+  if (isHiddenTranscript(text)) return null;
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length === 0 ? null : flat.slice(0, 80);
+}
+
 export function visibleMessages(messages: readonly ShellMessage[]): readonly ShellMessage[] {
-  return messages.filter(
-    (message) =>
-      message.text.trim().length > 0 &&
-      message.text !== MANAGER_GREETING &&
-      !message.text.includes(HANDOFF_BRIEF),
-  );
+  return messages.filter((message) => !isHiddenTranscript(message.text));
 }
 
 /** The hidden manager greeting is not a user turn, so its reply must not sit above the first real ask. */

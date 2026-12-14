@@ -1,3 +1,4 @@
+import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import { expect, test, type Page } from "./playwright.mjs";
@@ -31,6 +32,17 @@ async function expectInside(
   expect(box!.y).toBeGreaterThanOrEqual(-1);
   expect(box!.x + box!.width).toBeLessThanOrEqual((viewport?.width ?? 0) + 1);
   expect(box!.y + box!.height).toBeLessThanOrEqual((viewport?.height ?? 0) + 1);
+}
+
+async function expectAtLeast(
+  locator: { boundingBox: () => Promise<{ width: number; height: number } | null> },
+  width: number,
+  height: number,
+) {
+  const box = await locator.boundingBox();
+  expect(box).toBeTruthy();
+  expect(box!.width).toBeGreaterThanOrEqual(width - 1);
+  expect(box!.height).toBeGreaterThanOrEqual(height - 1);
 }
 
 async function expectSize(
@@ -100,7 +112,6 @@ test("a phone pairs, opens a chat, sends, and comes back", async ({ page }) => {
 });
 
 test("a phone hires a manager, then adds and completes a task", async ({ page }) => {
-  test.setTimeout(240_000);
   test.setTimeout(300_000);
   await openApp(page);
   // Desktop e2e already created "shop" in this database. New names keep this thread empty.
@@ -242,12 +253,20 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(page.getByRole("button", { name: /^재고실사 / })).toBeVisible();
   await expect(page.getByRole("button", { name: /다음주/ })).toHaveCount(0);
   await fab.click();
+  await page.getByRole("textbox", { name: "할 일 추가" }).fill("마감 모레");
+  await page.getByRole("button", { name: "보내기" }).click();
+  await expect(page.getByRole("button", { name: /^마감 / })).toBeVisible();
+  await fab.click();
   await page.getByRole("textbox", { name: "할 일 추가" }).fill("홈 장보기 내일 #agent");
   await page.getByRole("button", { name: "우선순위" }).click();
-  await page.getByRole("menuitemradio", { name: "높음" }).click();
+  const priorityMenu = page.getByRole("menu");
+  await expectInside(page, priorityMenu);
+  await priorityMenu.getByRole("menuitemradio", { name: "높음" }).click();
   await expect(page.getByRole("button", { name: "우선순위 높음" })).toBeVisible();
   await page.getByRole("button", { name: "프로젝트" }).click();
-  await page.getByRole("menuitemradio", { name: "가게" }).click();
+  const projectMenu = page.getByRole("menu");
+  await expectInside(page, projectMenu);
+  await projectMenu.getByRole("menuitemradio", { name: "가게" }).click();
   await page.getByRole("button", { name: "보내기" }).click();
   const row = page.getByRole("button", { name: /홈 장보기/ });
   await expect(row).toBeVisible();
@@ -255,7 +274,14 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(page.locator("[data-todos] section").first()).toContainText("가게");
   await page.getByRole("button", { name: "그룹과 정렬" }).click();
   const sortMenu = page.getByRole("menu");
+  await expect(sortMenu).toBeVisible();
   await expectInside(page, sortMenu);
+  for (const name of ["프로젝트", "태그", "제목", "직접 배치"]) {
+    const option = sortMenu.getByRole("menuitemradio", { name, exact: true });
+    await expect(option).toBeVisible();
+    await expectInside(page, option);
+  }
+  await page.screenshot({ path: NodePath.join(shots, "phone-sort-menu.png"), scale: "css" });
   await sortMenu.getByRole("menuitemradio", { name: "날짜", exact: true }).first().click();
   const todaySection = page.locator("[data-todos] section").filter({ hasText: "오늘" });
   await expect(todaySection).toBeVisible();
@@ -290,6 +316,18 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(page.getByRole("button", { name: /홈 장보기/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /메일 답장/ })).toHaveCount(0);
   await taskSearch.fill("");
+  await page.getByRole("button", { name: /^마감 / }).click();
+  const later = page.getByRole("dialog", { name: /마감/ });
+  const laterDate = later.getByRole("button", { name: "날짜" });
+  await expect(laterDate).toContainText(/\d+월 \d+일/);
+  await expect(laterDate).not.toContainText("오늘");
+  await expect(laterDate).not.toContainText("내일");
+  await page.screenshot({
+    path: NodePath.join(shots, "phone-detail-future-date.png"),
+    scale: "css",
+  });
+  await page.keyboard.press("Escape");
+  await expect(later).toBeHidden();
   await row.click();
   const detail = page.getByRole("dialog", { name: /홈 장보기/ });
   await expect(detail).toBeVisible();
@@ -297,7 +335,10 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   const detailBox = await expectHalfSheet(detail);
   expect(Math.abs(detailBox.y - quickBox.y)).toBeLessThanOrEqual(2);
   expect(Math.abs(detailBox.height - quickBox.height)).toBeLessThanOrEqual(2);
-  await expectSize(detail.getByRole("button", { name: "우선순위" }), 36, 36);
+  await expectAtLeast(detail.getByRole("checkbox", { name: /홈 장보기/ }), 44, 44);
+  await expectAtLeast(detail.getByRole("button", { name: "날짜" }), 44, 44);
+  await expectAtLeast(detail.getByRole("button", { name: "프로젝트" }), 44, 44);
+  await expectAtLeast(detail.getByRole("button", { name: "우선순위" }), 44, 44);
   await expectSize(detail.getByRole("button", { name: "더보기" }), 36, 36);
   await expect(detail.getByRole("button", { name: "태그" })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: "리스트" })).toHaveCount(0);
@@ -311,23 +352,25 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(detail.getByRole("button", { name: "프로젝트" })).toContainText("인박스");
   await detail.getByRole("button", { name: "프로젝트" }).click();
   await page.getByRole("menuitemradio", { name: "가게" }).click();
+  const info = stack();
+  const managerRoot = NodePath.join(info.home, "projects", "가게");
+  const configPath = NodePath.join(info.home, "busyboy", "tududi.json");
+  const config = JSON.parse(NodeFS.readFileSync(configPath, "utf8")) as {
+    project: string;
+    allowedProjects: string[];
+  };
+  config.project = managerRoot;
+  config.allowedProjects = [managerRoot];
+  NodeFS.writeFileSync(configPath, JSON.stringify(config));
   await detail.getByRole("button", { name: "에이전트에게 넘기기" }).click();
   await expect(page.getByText("매니저에게 넘겼어요.").first()).toBeVisible();
   await expect(detail.getByText(/매니저가 스펙 초안을 올렸어요/)).toBeVisible({ timeout: 60_000 });
+  await expect(detail.getByText("Ship the todo.")).toBeVisible();
+  await expect(detail.getByRole("button", { name: "스펙 확정" })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "수정 요청" })).toBeVisible();
   await expect(detail.getByRole("textbox", { name: "메모" })).not.toHaveValue(/busyboy:/);
   await expect(page.getByText(/<!--\s*busyboy:/)).toHaveCount(0);
-  const draft = detail.getByText("스펙 초안", { exact: true });
-  if (await draft.isVisible().catch(() => false)) {
-    await expect(detail.getByRole("button", { name: "스펙 확정" })).toBeVisible();
-  } else {
-    await expect(detail.getByRole("button", { name: "스펙 확정" })).toHaveCount(0);
-    await expect(detail.getByRole("button", { name: "수정 요청" })).toHaveCount(0);
-  }
-  await page
-    .getByText("매니저에게 넘겼어요.")
-    .first()
-    .waitFor({ state: "hidden", timeout: 8_000 })
-    .catch(() => undefined);
+  await expect(page.getByText("매니저에게 넘겼어요.").first()).toBeHidden();
   await page.screenshot({
     path: NodePath.join(shots, "phone-detail-handoff.png"),
     scale: "css",
@@ -339,6 +382,12 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
     .getByRole("navigation", { name: "busyboy" })
     .getByRole("button", { name: "chat" })
     .click();
+  await expect(page.getByText("This tududi task was handed to you")).toHaveCount(0);
+  await expect(chat(page)).not.toContainText("This tududi task was handed to you");
+  await page.screenshot({
+    path: NodePath.join(shots, "phone-home-after-handoff.png"),
+    scale: "css",
+  });
   await chat(page)
     .getByRole("button", { name: /디렉터/ })
     .click();
@@ -353,7 +402,7 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(badFolder).toBeVisible();
   await expect(page.getByText("요청이 실패했어요.")).toHaveCount(0);
   await create.getByRole("button", { name: "취소" }).click();
-  await badFolder.waitFor({ state: "hidden", timeout: 8_000 }).catch(() => undefined);
+  await expect(badFolder).toBeHidden();
   await chat(page).getByRole("button", { name: /장터/ }).click();
   await page.getByRole("button", { name: "더보기" }).click();
   await page.getByRole("menuitem", { name: "정보 패널" }).click();
@@ -364,6 +413,8 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expectInside(page, infoSheet);
   await page.screenshot({ path: NodePath.join(shots, "phone-info-sheet.png"), scale: "css" });
   await infoSheet.getByRole("button", { name: "보관" }).click();
+  await expect(infoSheet).toBeHidden();
+  await expect(page.locator("header").getByText("장터")).toHaveCount(0);
   await expect(page.getByText("매니저를 준비하고 있어요")).toHaveCount(0);
   await expect(chat(page).getByRole("button", { name: /디렉터/ })).toBeVisible();
 });

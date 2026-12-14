@@ -27,10 +27,14 @@ export function PriorityCheckbox({
         onToggle();
       }}
       data-priority={priority}
-      className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 bg-transparent sm:size-4 sm:rounded-[4px]"
-      style={{ borderColor: priorityColor(priority), color: priorityColor(priority) }}
+      className="flex size-11 shrink-0 items-center justify-center bg-transparent sm:size-4"
     >
-      {completed ? <Check className="size-3" strokeWidth={2.5} /> : null}
+      <span
+        className="flex size-5 items-center justify-center rounded-md border-2 bg-transparent sm:size-4 sm:rounded-[4px]"
+        style={{ borderColor: priorityColor(priority), color: priorityColor(priority) }}
+      >
+        {completed ? <Check className="size-3" strokeWidth={2.5} /> : null}
+      </span>
     </button>
   );
 }

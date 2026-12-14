@@ -109,6 +109,13 @@ const TaskEmptyContext = createContext<TaskEmpty | null>(null);
 const TaskHeaderContext = createContext<TaskHeader | null>(null);
 const TaskSheetContext = createContext<TaskSheet | null>(null);
 const TaskMenuContext = createContext<TaskMenu | null>(null);
+const TaskCalendarContext = createContext<TaskCalendar | null>(null);
+
+/** T3 Calendar. `selected` and the callback use `YYYY-MM-DD`. */
+export type TaskCalendar = (props: {
+  readonly selected: string | null;
+  readonly onSelect: (day: string) => void;
+}) => ReactNode;
 const TaskPhoneContext = createContext(false);
 const TaskQueryContext = createContext("");
 const TaskProfileContext = createContext("나");
@@ -141,6 +148,7 @@ export function TaskViewFieldsProvider({
   header,
   sheet,
   menu,
+  calendar,
   phone = false,
   query = "",
   profileLabel = "나",
@@ -155,6 +163,7 @@ export function TaskViewFieldsProvider({
   readonly header: TaskHeader;
   readonly sheet: TaskSheet;
   readonly menu: TaskMenu;
+  readonly calendar: TaskCalendar;
   readonly phone?: boolean;
   readonly query?: string;
   readonly profileLabel?: string;
@@ -170,11 +179,13 @@ export function TaskViewFieldsProvider({
                 <TaskHeaderContext value={header}>
                   <TaskSheetContext value={sheet}>
                     <TaskMenuContext value={menu}>
-                      <TaskPhoneContext value={phone}>
-                        <TaskQueryContext value={query}>
-                          <TaskProfileContext value={profileLabel}>{children}</TaskProfileContext>
-                        </TaskQueryContext>
-                      </TaskPhoneContext>
+                      <TaskCalendarContext value={calendar}>
+                        <TaskPhoneContext value={phone}>
+                          <TaskQueryContext value={query}>
+                            <TaskProfileContext value={profileLabel}>{children}</TaskProfileContext>
+                          </TaskQueryContext>
+                        </TaskPhoneContext>
+                      </TaskCalendarContext>
                     </TaskMenuContext>
                   </TaskSheetContext>
                 </TaskHeaderContext>
@@ -249,6 +260,14 @@ export function useTaskQuery(): string {
 
 export function useTaskProfile(): string {
   return use(TaskProfileContext);
+}
+
+export function useTaskCalendar(): TaskCalendar {
+  const value = use(TaskCalendarContext);
+  if (value === null) {
+    throw new Error("TaskViewFieldsProvider is missing");
+  }
+  return value;
 }
 
 export function useTaskMenu(): TaskMenu {

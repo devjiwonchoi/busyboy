@@ -12,7 +12,14 @@ import {
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { useTaskButton, useTaskMenu, useTaskPhone, type TaskButtonProps } from "./ui.tsx";
+import { dueLabel } from "./labels.ts";
+import {
+  useTaskButton,
+  useTaskCalendar,
+  useTaskMenu,
+  useTaskPhone,
+  type TaskButtonProps,
+} from "./ui.tsx";
 
 const GROUP_OPTIONS: readonly { id: GroupBy; label: string }[] = [
   { id: "none", label: "없음" },
@@ -85,9 +92,10 @@ export function SortMenu({
       {...(triggerSize ? { triggerSize } : {})}
       {...(triggerVariant ? { triggerVariant } : {})}
       {...(triggerClassName ? { triggerClassName } : {})}
+      {...(phone ? { side: "bottom" as const } : {})}
     >
       {phone ? (
-        <div className="max-h-80 overflow-y-auto">
+        <div>
           <p className="px-3 pt-1 text-xs text-muted-foreground">그룹</p>
           {groups}
           <p className="px-3 pt-2 text-xs text-muted-foreground">정렬</p>
@@ -160,6 +168,9 @@ export function MenuFrame({
   triggerVariant = "ghost",
   triggerClassName,
   chip,
+  plain = false,
+  expandHit = false,
+  side,
 }: {
   readonly label: string;
   readonly open: boolean;
@@ -171,6 +182,11 @@ export function MenuFrame({
   readonly triggerVariant?: TaskButtonProps["variant"];
   readonly triggerClassName?: string;
   readonly chip?: string;
+  /** Detail sheet: the name is text, not a filled pill. */
+  readonly plain?: boolean;
+  /** Phone: the control stays its visual size and the button box is at least 44px. */
+  readonly expandHit?: boolean;
+  readonly side?: "top" | "bottom";
 }) {
   const button = useTaskButton();
   const menu = useTaskMenu();
@@ -180,9 +196,11 @@ export function MenuFrame({
     <div className="relative">
       {button({
         type: "button",
-        variant: chip ? "default" : triggerVariant,
+        variant: chip && !plain ? "ghost" : plain ? "ghost" : triggerVariant,
         size: chip ? "sm" : triggerSize,
-        className: chip ? "h-8 rounded-full px-2.5" : triggerClassName,
+        className: chip
+          ? `${expandHit && phone ? "min-h-11 min-w-11 px-1" : "h-8 rounded-full px-2.5"} ${plain ? "font-normal" : ""}`
+          : `${triggerClassName ?? ""} ${expandHit && phone ? "min-h-11 min-w-11" : ""}`,
         "aria-label": label,
         "aria-expanded": open,
         "aria-haspopup": "menu",
@@ -192,10 +210,14 @@ export function MenuFrame({
           onOpenChange(!open);
         },
         children: chip ? (
-          <span className="inline-flex items-center gap-1">
-            {icon}
-            {chip}
-          </span>
+          plain ? (
+            <span className="inline-flex items-center gap-1 text-sm text-foreground">{chip}</span>
+          ) : (
+            <span className="inline-flex h-8 items-center gap-1 rounded-full bg-primary px-2.5 text-primary-foreground">
+              {icon}
+              {chip}
+            </span>
+          )
         ) : (
           icon
         ),
@@ -204,7 +226,7 @@ export function MenuFrame({
         label,
         open,
         onOpenChange,
-        side: phone ? "top" : "bottom",
+        side: side ?? (phone ? "top" : "bottom"),
         align: "center",
         collisionAvoidance: { side: "flip", align: "shift", fallbackAxisSide: "end" },
         anchor,
@@ -303,19 +325,23 @@ function ToggleRow({
 export function DueChip({
   today,
   due,
+  plain = false,
   onChange,
 }: {
   readonly today: string;
   readonly due: string | null;
+  readonly plain?: boolean;
   readonly onChange: (due: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const phone = useTaskPhone();
+  const calendar = useTaskCalendar();
   const choices = [
-    { label: "없음", value: null },
+    { label: "없음", value: null as string | null },
     { label: "오늘", value: today },
     { label: "내일", value: today.length > 0 ? addDays(today, 1) : null },
   ];
-  const selected = choices.find((choice) => choice.value === due && choice.value !== null);
+  const label = dueLabel(due, today) ?? (plain ? "날짜 없음" : null);
   return (
     <MenuFrame
       label="날짜"
@@ -324,7 +350,10 @@ export function DueChip({
       icon={<Calendar className="size-5" />}
       triggerSize="icon"
       triggerClassName="rounded-full"
-      {...(selected ? { chip: selected.label } : {})}
+      plain={plain}
+      expandHit={phone}
+      wide
+      {...(label ? { chip: label } : {})}
     >
       {choices.map((choice) => (
         <ChipChoice
@@ -337,6 +366,13 @@ export function DueChip({
           }}
         />
       ))}
+      {calendar({
+        selected: due,
+        onSelect: (day) => {
+          onChange(day);
+          setOpen(false);
+        },
+      })}
     </MenuFrame>
   );
 }
@@ -345,14 +381,17 @@ export function ProjectChip({
   projects,
   projectId,
   showName = false,
+  plain = false,
   onChange,
 }: {
   readonly projects: readonly { id: string; name: string }[];
   readonly projectId: string | null;
   readonly showName?: boolean;
+  readonly plain?: boolean;
   readonly onChange: (projectId: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const phone = useTaskPhone();
   const name = projects.find((project) => project.id === projectId)?.name ?? "인박스";
   return (
     <MenuFrame
@@ -360,10 +399,12 @@ export function ProjectChip({
       open={open}
       onOpenChange={setOpen}
       icon={showName ? <ChevronDown className="size-3.5" /> : <Folder className="size-4" />}
+      plain={plain}
+      expandHit={phone}
       {...(showName ? { chip: name } : {})}
     >
       <ChipChoice
-        label={showName ? "인박스" : "없음"}
+        label="인박스"
         selected={projectId === null}
         onSelect={() => {
           onChange(null);

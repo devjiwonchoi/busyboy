@@ -59,8 +59,11 @@ export function agentStatusLine(todo: Todo, projectName: string | null): string 
   const manager = `${projectName ?? "받은 할 일"} 매니저`;
   switch (todo.agentState) {
     case "needs-you":
+      if (todo.spec?.status === "draft" && todo.prUrl === null) {
+        return `${manager}가 스펙 초안을 올렸어요. 확인이 필요해요.`;
+      }
       return todo.prUrl === null
-        ? `${manager}가 스펙 초안을 올렸어요. 확인이 필요해요.`
+        ? `${manager}가 확인을 기다려요.`
         : `${manager}가 리뷰를 요청했어요. 확인이 필요해요.`;
     case "working":
       return `${manager}가 작업 중이에요.`;

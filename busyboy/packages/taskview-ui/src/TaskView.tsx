@@ -26,11 +26,13 @@ export function TaskView({
   onOpenManagerThread,
   onRequestSpecChanges,
   onConfirmSpec,
+  managerName,
 }: {
   readonly client?: TaskViewClient;
   readonly onOpenManagerThread?: (threadId: string) => void;
   readonly onRequestSpecChanges?: (todoId: string) => void;
   readonly onConfirmSpec?: (todoId: string) => void;
+  readonly managerName?: (threadId: string) => string | null;
 }) {
   const contextual = useTaskViewClient();
   const resolved = client ?? contextual;
@@ -340,6 +342,11 @@ export function TaskView({
                   );
                   onConfirmSpec?.(id);
                 }}
+                managerTitle={
+                  selected.managerThreadId
+                    ? (managerName?.(selected.managerThreadId) ?? null)
+                    : null
+                }
               />
             ),
           })
@@ -381,6 +388,9 @@ export function TaskView({
             );
             onConfirmSpec?.(id);
           }}
+          managerTitle={
+            selected.managerThreadId ? (managerName?.(selected.managerThreadId) ?? null) : null
+          }
         />
       ) : null}
     </div>
@@ -413,6 +423,7 @@ function PriorityChip({
       open={open}
       onOpenChange={setOpen}
       icon={<Flag className="size-4" />}
+      expandHit
     >
       {choices.map((choice) => (
         <ChipChoice

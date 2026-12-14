@@ -102,7 +102,8 @@ export function ShellApp({
   readonly children?: ReactNode;
 }) {
   const host = useShellHost();
-  const { Input, Textarea, pullRequest, empty, switcher, pageHeader, Sheet, Menu } = useShellUi();
+  const { Input, Textarea, pullRequest, empty, switcher, pageHeader, Sheet, Menu, Calendar } =
+    useShellUi();
   const surface = parseShellPath(host.pathname, host.hash);
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
@@ -246,6 +247,7 @@ export function ShellApp({
       header={pageHeader}
       sheet={Sheet}
       menu={Menu}
+      calendar={Calendar}
       phone={host.phone}
       query={taskQuery}
       profileLabel={host.profileLabel}
@@ -1730,7 +1732,7 @@ function InfoPanel({
   readonly onOpenThread: (threadId: string) => void;
 }) {
   const host = useShellHost();
-  const { Checkbox } = useShellUi();
+  const { Checkbox, Select } = useShellUi();
   const others = threads.filter(
     (thread) => thread.threadId !== manager?.threadId && !thread.archived,
   );
@@ -1740,7 +1742,7 @@ function InfoPanel({
   const scope = host.prefs.tududiScope[project.key];
   const mode = host.prefs.worktreeMode[project.key] ?? "worktree";
   return (
-    <aside className="bb-info">
+    <aside className={host.phone ? "bb-info h-full" : "bb-info"}>
       <div className="bb-list-head">
         <h2>{project.title}</h2>
         <div className="bb-grow" />
@@ -1761,7 +1763,7 @@ function InfoPanel({
           </ShellButton>
         ))}
       </div>
-      <div className="bb-info-body">
+      <div className="bb-info-body min-h-0 flex-1">
         {panel === "overview" ? (
           <div className="bb-card">
             <div className="bb-kv">
@@ -1782,34 +1784,55 @@ function InfoPanel({
             </div>
             <label className="bb-switch">
               <span>작업 기본</span>
-              <select
-                value={mode}
-                onChange={(event) => {
-                  const worktreeMode = event.target.value === "root" ? "root" : "worktree";
-                  host.patchPrefs({
-                    worktreeMode: { ...host.prefs.worktreeMode, [project.key]: worktreeMode },
-                  });
-                }}
-              >
-                <option value="worktree">worktree</option>
-                <option value="root">이 폴더</option>
-              </select>
+              {host.phone ? (
+                <Select
+                  value={mode}
+                  label="작업 기본"
+                  options={[
+                    { value: "worktree", label: "worktree" },
+                    { value: "root", label: "이 폴더" },
+                  ]}
+                  onValueChange={(value) => {
+                    const worktreeMode = value === "root" ? "root" : "worktree";
+                    host.patchPrefs({
+                      worktreeMode: { ...host.prefs.worktreeMode, [project.key]: worktreeMode },
+                    });
+                  }}
+                />
+              ) : (
+                <select
+                  value={mode}
+                  onChange={(event) => {
+                    const worktreeMode = event.target.value === "root" ? "root" : "worktree";
+                    host.patchPrefs({
+                      worktreeMode: { ...host.prefs.worktreeMode, [project.key]: worktreeMode },
+                    });
+                  }}
+                >
+                  <option value="worktree">worktree</option>
+                  <option value="root">이 폴더</option>
+                </select>
+              )}
             </label>
             <label className="bb-switch">
               <span>확인 필요를 맨 위로</span>
-              <Checkbox
-                checked={host.prefs.liftNeedsYou}
-                onCheckedChange={(checked) => host.patchPrefs({ liftNeedsYou: checked })}
-              />
+              <span className="flex size-11 items-center justify-end">
+                <Checkbox
+                  checked={host.prefs.liftNeedsYou}
+                  onCheckedChange={(checked) => host.patchPrefs({ liftNeedsYou: checked })}
+                />
+              </span>
             </label>
-            <div className="bb-actions">
-              <ShellButton variant="ghost" size="sm" onClick={() => host.togglePin(project.key)}>
-                {project.pinned ? "고정 해제" : "고정"}
-              </ShellButton>
-              <ShellButton type="button" onClick={() => host.archiveProject(project.key, true)}>
-                보관
-              </ShellButton>
-            </div>
+            {host.phone ? null : (
+              <div className="bb-actions">
+                <ShellButton variant="ghost" size="sm" onClick={() => host.togglePin(project.key)}>
+                  {project.pinned ? "고정 해제" : "고정"}
+                </ShellButton>
+                <ShellButton type="button" onClick={() => host.archiveProject(project.key, true)}>
+                  보관
+                </ShellButton>
+              </div>
+            )}
           </div>
         ) : null}
         {panel === "todos" ? (
@@ -1821,6 +1844,16 @@ function InfoPanel({
         {panel === "routines" ? <Routines /> : null}
         {panel === "files" ? <Files /> : null}
       </div>
+      {host.phone && panel === "overview" ? (
+        <div className="mt-auto flex justify-end gap-2 px-4 pt-2 pb-4">
+          <ShellButton variant="ghost" size="sm" onClick={() => host.togglePin(project.key)}>
+            {project.pinned ? "고정 해제" : "고정"}
+          </ShellButton>
+          <ShellButton type="button" onClick={() => host.archiveProject(project.key, true)}>
+            보관
+          </ShellButton>
+        </div>
+      ) : null}
     </aside>
   );
 }

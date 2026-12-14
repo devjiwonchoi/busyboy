@@ -193,10 +193,10 @@ function SectionHeader({
   readonly color: string | null;
 }) {
   return (
-    <div className="flex items-center gap-2 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground max-md:justify-between max-md:px-2 max-md:pt-1 max-md:text-sm max-md:font-semibold max-md:text-foreground">
+    <div className="flex items-center justify-start gap-2 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground max-md:px-2 max-md:pt-1 max-md:text-sm max-md:font-semibold max-md:text-foreground">
       {color ? <ProjectSwatch color={color} /> : null}
       <span>{label}</span>
-      <span className="tabular-nums text-muted-foreground/70">{count}</span>
+      <span className="ml-auto tabular-nums text-muted-foreground/70">{count}</span>
     </div>
   );
 }
