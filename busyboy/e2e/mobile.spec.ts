@@ -430,6 +430,8 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await detail.getByRole("button", { name: "스펙 확정" }).click();
   await expect(detail.getByText("확정된 스펙", { exact: true })).toBeVisible();
   await expect(detail.getByText("날짜를 빼 주세요")).toBeVisible();
+  await expect(detail.getByText("작업 중이에요")).toBeVisible();
+  await expect(detail.getByText("확인을 기다려요")).toHaveCount(0);
   await expectNoSuccessToast(page, "스펙을 확정했어요.");
   await page.screenshot({
     path: NodePath.join(shots, "phone-detail-confirmed.png"),

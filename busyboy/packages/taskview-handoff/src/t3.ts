@@ -143,9 +143,9 @@ export function assembleSnapshot(input: {
   let runPrUrl = input.storedPrUrl;
   let openAsk = false;
   if (input.run !== null) {
-    openAsk =
-      input.run.questions > 0 ||
-      input.run.steps.some((step) => step.kind === "ask" && step.status === "running");
+    // The ask step stays "running" after the person answers, until the workflow continues.
+    // Counting that row leaves a confirmed spec in needs-you.
+    openAsk = input.run.questions > 0;
     for (const step of input.run.steps) {
       const found = prUrlIn(step.result);
       if (found !== null) runPrUrl = found;

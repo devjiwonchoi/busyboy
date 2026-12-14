@@ -175,7 +175,10 @@ export function viewOf(runtime: TodoRuntime): {
     runtime.openAsk ||
     runtime.runStatus === "paused" ||
     threads.some((thread) => thread.needsInput);
-  const working = runtime.runStatus === "running" || threads.some((thread) => thread.running);
+  const working =
+    runtime.runStatus === "running" ||
+    threads.some((thread) => thread.running) ||
+    (runtime.spec?.status === "confirmed" && runtime.runStatus !== "ended" && !needsYou);
   const prUrl = runtime.runPrUrl ?? threads.find((thread) => thread.prUrl !== null)?.prUrl ?? null;
   if (needsYou) return { agentState: "needs-you", prUrl };
   if (working) return { agentState: "working", prUrl };
