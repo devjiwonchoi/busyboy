@@ -179,6 +179,14 @@ function permissionRejectedToolCallId(request: LogicalFrame, answer: unknown): s
   return rejected ? params.toolCall?.toolCallId : undefined;
 }
 
+function hasHangul(text: string): boolean {
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code >= 0xac00 && code <= 0xd7a3) return true;
+  }
+  return false;
+}
+
 function promptText(params: Record<string, unknown> | undefined): string {
   const parts: string[] = [];
   const visit = (value: unknown) => {
@@ -381,7 +389,10 @@ function runAgent(): void {
         const session = sessions.get(sessionId);
         if (session === undefined) throw new Error(`Unknown session ${sessionId}`);
         const asked = promptText(params);
-        const korean = /[가-힣]/u.test(asked);
+        const korean = hasHangul(asked);
+        process.stderr.write(
+          `replay-prompt keys=${Object.keys(params).join(",")} hangul=${korean} sample=${JSON.stringify(asked.slice(0, 180))}\n`,
+        );
         const turns = loadTurns(session.model);
         const turn = korean
           ? koreanTurn(koreanReply(asked))
