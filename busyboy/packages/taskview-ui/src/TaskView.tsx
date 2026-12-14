@@ -246,6 +246,7 @@ export function TaskView({
                   placeholder: "할 일 추가",
                   unstyled: true,
                   className: "bg-transparent text-base tracking-normal",
+                  style: { letterSpacing: 0 },
                   onChange: (event) => setDraft(event.target.value),
                 })}
                 <div className="mt-2 flex items-center gap-1">

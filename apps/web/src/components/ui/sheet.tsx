@@ -76,7 +76,7 @@ function SheetPopup({
   keepMounted?: boolean;
   transitionDurationMs?: number;
   side?: "right" | "left" | "top" | "bottom";
-  variant?: "default" | "inset";
+  variant?: "default" | "inset" | "raised";
 }) {
   const gt = useGT();
   const transitionStyle =
@@ -87,25 +87,36 @@ function SheetPopup({
 
   return (
     <SheetPortal keepMounted={keepMounted}>
-      <SheetViewport className={viewportClassName} side={side} variant={variant}>
+      <SheetViewport
+        className={viewportClassName}
+        side={side}
+        variant={variant === "raised" ? "default" : variant}
+      >
         <SheetBackdrop
+          forceRender={variant === "raised"}
           className={cn(
             instant
               ? "transition-none! data-ending-style:opacity-100! data-starting-style:opacity-100!"
               : undefined,
+            variant === "raised" &&
+              "absolute! inset-0 z-0 bg-background/60 backdrop-blur-none data-ending-style:opacity-100! data-starting-style:opacity-100!",
             backdropClassName,
           )}
-          style={transitionStyle}
+          style={variant === "raised" ? { ...transitionStyle, opacity: 1 } : transitionStyle}
         />
         <SheetPrimitive.Popup
           className={cn(
             "relative z-10 flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 transition-[opacity,translate] duration-200 ease-in-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:before:hidden dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             side === "bottom" &&
-              "row-start-2 border-t data-ending-style:translate-y-8 data-starting-style:translate-y-8",
+              "row-start-2 data-ending-style:translate-y-8 data-starting-style:translate-y-8",
+            side === "bottom" && variant === "raised" && "rounded-t-3xl border-t-0 bg-sheet",
+            side === "bottom" && variant !== "raised" && "border-t",
             side === "top" &&
               "data-ending-style:-translate-y-8 data-starting-style:-translate-y-8 border-b",
             side === "left" &&
-              "data-ending-style:-translate-x-8 data-starting-style:-translate-x-8 w-[calc(100%-(--spacing(12)))] max-w-md border-e",
+              "border-e data-ending-style:-translate-x-8 data-starting-style:-translate-x-8",
+            side === "left" && variant === "raised" && "w-[calc(100%-4.75rem)] max-w-none bg-sheet",
+            side === "left" && variant !== "raised" && "w-[calc(100%-(--spacing(12)))] max-w-md",
             side === "right" &&
               "col-start-2 w-[calc(100%-(--spacing(12)))] max-w-md border-s data-ending-style:translate-x-8 data-starting-style:translate-x-8",
             variant === "inset" &&

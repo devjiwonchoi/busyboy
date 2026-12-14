@@ -188,6 +188,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 @theme {
   --font-sans:
     -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --font-shell: Inter, "Noto Sans CJK KR", "Noto Sans KR", ui-sans-serif, system-ui, sans-serif;
   --font-mono:
     ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -295,6 +296,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-code: var(--code-background);
   --color-foreground: var(--contrast-foreground);
   --color-background: var(--background);
+  --color-sheet: #27272a;
   --color-message: var(--message-surface);
   --color-message-foreground: var(--contrast-message-foreground);
   --color-message-action: var(--message-action);

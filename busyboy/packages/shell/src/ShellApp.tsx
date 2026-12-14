@@ -1080,7 +1080,7 @@ function ManagerChat({
         <div
           className={
             host.phone
-              ? "flex min-w-0 items-center justify-center gap-2 text-base font-semibold text-foreground"
+              ? "flex min-w-0 items-center justify-center gap-2 text-lg font-bold text-foreground"
               : "bb-who"
           }
         >
@@ -1090,8 +1090,8 @@ function ManagerChat({
           >
             {project.title.slice(0, 1).toUpperCase()}
           </span>
-          <span className="bb-chat-copy">
-            <strong className={host.phone ? "truncate text-base font-semibold" : undefined}>
+          <span className={host.phone ? "min-w-0" : "bb-chat-copy"}>
+            <strong className={host.phone ? "block truncate text-lg font-bold" : undefined}>
               {host.phone ? project.title : "busyboy 매니저"}
             </strong>
             <span className={host.phone ? "hidden" : undefined}>
@@ -1419,7 +1419,7 @@ function DirectorChat({
         <div
           className={
             host.phone
-              ? "flex min-w-0 items-center justify-center gap-2 text-base font-semibold text-foreground"
+              ? "flex min-w-0 items-center justify-center gap-2 text-lg font-bold text-foreground"
               : "bb-who"
           }
         >
@@ -1429,8 +1429,8 @@ function DirectorChat({
           >
             디
           </span>
-          <span className="bb-chat-copy">
-            <strong className={host.phone ? "truncate text-base font-semibold" : undefined}>
+          <span className={host.phone ? "min-w-0" : "bb-chat-copy"}>
+            <strong className={host.phone ? "block truncate text-lg font-bold" : undefined}>
               {DIRECTOR_TITLE}
             </strong>
             <span className={host.phone ? "hidden" : undefined}>팀 리드</span>
