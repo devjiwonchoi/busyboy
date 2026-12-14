@@ -67,9 +67,12 @@
   color: var(--bb-text);
   font:
     14px/1.45 Inter,
+    "Noto Sans CJK KR",
+    "Noto Sans KR",
     ui-sans-serif,
     system-ui,
     sans-serif;
+  letter-spacing: 0;
 }
 
 .bb-app
@@ -284,6 +287,10 @@
   padding-bottom: calc(env(safe-area-inset-bottom) + 5.25rem);
 }
 
+.bb-app[data-phone="true"] .bb-thread .bb-who {
+  display: none;
+}
+
 .bb-app[data-phone="true"] .bb-msg[data-role="assistant"] .bb-bubble,
 .bb-app[data-phone="true"] .bb-msg[data-role="assistant"] .bb-prose {
   border-radius: 18px;
@@ -343,10 +350,22 @@
 .bb-app[data-phone="true"] [data-chat-composer-mobile-collapsed="true"] {
   display: flex;
   align-items: center;
-  height: 2.75rem;
-  min-height: 2.75rem;
+  height: auto;
+  min-height: 0;
   padding: 0;
-  overflow: hidden;
+  overflow: visible;
+}
+
+.bb-app[data-phone="true"] [data-chat-composer-mobile-collapsed="true"] > div {
+  min-height: 2.5rem;
+  padding-block: 0.15rem;
+}
+
+.bb-app[data-phone="true"]
+  [data-chat-composer-mobile-collapsed="true"]
+  button[aria-label="Attach files"] {
+  width: 2rem;
+  height: 2rem;
 }
 
 .bb-app[data-phone="true"]
@@ -1149,15 +1168,59 @@
   }
 }
 
-/* Same width as T3's mobile sidebar (SIDEBAR_WIDTH_MOBILE in sidebar.tsx). */
+/* Leave a strip of the task list visible and dimmed on the right, like TickTick. */
 [data-slot="sheet-popup"]:has([data-busyboy-sheet="left"]) {
-  width: calc(100vw - 0.75rem);
+  width: calc(100vw - 4.75rem);
   max-width: none;
+}
+
+[data-slot="sheet-popup"]:has([data-busyboy-sheet="bottom"]) {
+  border-top: 0;
+  border-radius: 1.25rem 1.25rem 0 0;
+  overflow: hidden;
 }
 
 [data-slot="sheet-viewport"]:has([data-busyboy-sheet]),
 [data-slot="sheet-backdrop"]:has(~ [data-slot="sheet-viewport"] [data-busyboy-sheet]) {
   z-index: 46;
+}
+
+/* The backdrop is portaled behind the page, so the viewport itself dims the list. */
+[data-slot="sheet-viewport"]:has([data-busyboy-sheet]) {
+  background: rgb(0 0 0 / 0.62);
+}
+
+[data-busyboy-sheet="bottom"] [data-slot="input-control"],
+[data-busyboy-sheet="bottom"] [data-slot="textarea-control"] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-busyboy-sheet="bottom"] [data-slot="input-control"]:focus-within,
+[data-busyboy-sheet="bottom"] [data-slot="textarea-control"]:focus-within {
+  border-color: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+[data-busyboy-sheet="bottom"] [data-slot="textarea"] {
+  resize: none;
+}
+
+[data-busyboy-sheet="bottom"] [data-slot="input-control"]:has([aria-label="제목"]) {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+[data-busyboy-sheet="bottom"] [aria-label="제목"] {
+  height: auto;
+  padding-inline: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+  background: transparent;
 }
 
 [data-busyboy-sheet] {

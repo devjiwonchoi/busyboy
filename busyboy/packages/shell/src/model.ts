@@ -93,6 +93,7 @@ export const shellCopy = {
   profile: "나",
   offline: "이 컴퓨터에 연결되지 않았어요.",
   disconnected: "연결이 끊겼어요.",
+  ask: "메시지",
   askDirector: "디렉터에게 메시지",
   askTarget: (name: string) => `${name}에게 메시지`,
   needName: "이름을 적어 주세요.",
