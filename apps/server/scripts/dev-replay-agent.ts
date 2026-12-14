@@ -390,9 +390,6 @@ function runAgent(): void {
         if (session === undefined) throw new Error(`Unknown session ${sessionId}`);
         const asked = promptText(params);
         const korean = hasHangul(asked);
-        process.stderr.write(
-          `replay-prompt keys=${Object.keys(params).join(",")} hangul=${korean} sample=${JSON.stringify(asked.slice(0, 180))}\n`,
-        );
         const turns = loadTurns(session.model);
         const turn = korean
           ? koreanTurn(koreanReply(asked))
