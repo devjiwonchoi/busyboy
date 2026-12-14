@@ -245,7 +245,7 @@ export function TaskView({
                   "aria-label": "할 일 추가",
                   placeholder: "할 일 추가",
                   unstyled: true,
-                  className: "bg-transparent text-base",
+                  className: "bg-transparent text-base tracking-normal",
                   onChange: (event) => setDraft(event.target.value),
                 })}
                 <div className="mt-2 flex items-center gap-1">

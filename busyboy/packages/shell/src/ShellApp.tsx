@@ -641,7 +641,7 @@ function PhoneSessions({
                 >
                   디
                 </span>
-                <span className="bb-hero-badge" aria-hidden="true">
+                <span className="bb-hero-badge text-white" aria-hidden="true">
                   <StarIcon />
                 </span>
               </span>
@@ -1077,7 +1077,13 @@ function ManagerChat({
         ) : (
           <SessionsButton onOpen={onOpenSessions} />
         )}
-        <div className={host.phone ? "bb-who justify-center text-base text-foreground" : "bb-who"}>
+        <div
+          className={
+            host.phone
+              ? "flex min-w-0 items-center justify-center gap-2 text-base font-semibold text-foreground"
+              : "bb-who"
+          }
+        >
           <span
             className={host.phone ? "bb-avatar size-7! rounded-full! text-xs!" : "bb-avatar"}
             data-color={isAvatarColor(color) ? color : "violet"}
@@ -1085,7 +1091,9 @@ function ManagerChat({
             {project.title.slice(0, 1).toUpperCase()}
           </span>
           <span className="bb-chat-copy">
-            <strong>{host.phone ? project.title : "busyboy 매니저"}</strong>
+            <strong className={host.phone ? "truncate text-base font-semibold" : undefined}>
+              {host.phone ? project.title : "busyboy 매니저"}
+            </strong>
             <span className={host.phone ? "hidden" : undefined}>
               {baseName(project.workspaceRoot)}
               {manager.branch ? ` · ${manager.branch}` : ""}
@@ -1408,7 +1416,13 @@ function DirectorChat({
         ) : (
           <SessionsButton onOpen={onOpenSessions} />
         )}
-        <div className={host.phone ? "bb-who justify-center text-base text-foreground" : "bb-who"}>
+        <div
+          className={
+            host.phone
+              ? "flex min-w-0 items-center justify-center gap-2 text-base font-semibold text-foreground"
+              : "bb-who"
+          }
+        >
           <span
             className={host.phone ? "bb-avatar size-7! rounded-full! text-xs!" : "bb-avatar"}
             data-color="blue"
@@ -1416,7 +1430,9 @@ function DirectorChat({
             디
           </span>
           <span className="bb-chat-copy">
-            <strong>{DIRECTOR_TITLE}</strong>
+            <strong className={host.phone ? "truncate text-base font-semibold" : undefined}>
+              {DIRECTOR_TITLE}
+            </strong>
             <span className={host.phone ? "hidden" : undefined}>팀 리드</span>
           </span>
         </div>
@@ -1891,7 +1907,7 @@ function SearchIcon() {
 }
 
 function StarIcon() {
-  return <Star size={12} fill="currentColor" strokeWidth={1.8} aria-hidden />;
+  return <Star className="size-3 fill-white text-white" size={12} strokeWidth={1.5} aria-hidden />;
 }
 
 function PlusIcon() {

@@ -221,6 +221,8 @@ const shellUi: ShellUi = {
       <SheetPopup
         showCloseButton={showCloseButton}
         side={side}
+        backdropClassName="absolute! inset-0 z-0 bg-black/60 opacity-100! data-starting-style:opacity-100!"
+        viewportClassName="bg-black/45"
         className={
           side === "bottom"
             ? "rounded-t-3xl border-0 bg-zinc-800"
@@ -232,7 +234,10 @@ const shellUi: ShellUi = {
         <SheetHeader className="sr-only">
           <SheetTitle>{title}</SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto bg-transparent" data-busyboy-sheet={side}>
+        <div
+          className="min-h-0 flex-1 overflow-y-auto bg-transparent font-[Inter,'Noto_Sans_CJK_KR','Noto_Sans_KR',sans-serif] tracking-normal"
+          data-busyboy-sheet={side}
+        >
           {children}
         </div>
       </SheetPopup>
