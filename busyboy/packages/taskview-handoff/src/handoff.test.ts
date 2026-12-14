@@ -489,7 +489,7 @@ function runtimeFrom(snapshot: TodoSnapshot): TodoRuntime {
     openAsk: snapshot.openAsk,
     runPrUrl: snapshot.runPrUrl,
     threads: snapshot.threads,
-    spec: snapshot.spec,
+    spec: snapshot.spec ?? null,
   };
 }
 
