@@ -102,7 +102,7 @@ export function ShellApp({
   readonly children?: ReactNode;
 }) {
   const host = useShellHost();
-  const { Input, Textarea, pullRequest, empty, switcher, pageHeader, Sheet } = useShellUi();
+  const { Input, Textarea, pullRequest, empty, switcher, pageHeader, Sheet, Menu } = useShellUi();
   const surface = parseShellPath(host.pathname, host.hash);
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
@@ -245,6 +245,7 @@ export function ShellApp({
       empty={empty}
       header={pageHeader}
       sheet={Sheet}
+      menu={Menu}
       phone={host.phone}
       query={taskQuery}
       profileLabel={host.profileLabel}
@@ -318,7 +319,6 @@ export function ShellApp({
           ) : null}
           {chat && surface.kind === "director" ? (
             <DirectorChat
-              onCreate={() => setCreating(true)}
               onOpenSessions={() => undefined}
               {...(renderMarkdown ? { renderMarkdown } : {})}
             />
@@ -1377,7 +1377,7 @@ function PhoneSheet({
 }) {
   const { Sheet } = useShellUi();
   return (
-    <Sheet open={open} onClose={onClose} title={title}>
+    <Sheet open={open} onClose={onClose} title={title} showCloseButton={false}>
       {children}
     </Sheet>
   );
@@ -1393,14 +1393,12 @@ function SessionsButton({ onOpen }: { readonly onOpen: () => void }) {
 function DirectorChat({
   renderMarkdown,
   onOpenSessions,
-  onCreate,
 }: {
   readonly renderMarkdown?: (input: {
     readonly text: string;
     readonly streaming: boolean;
   }) => ReactNode;
   readonly onOpenSessions: () => void;
-  readonly onCreate: () => void;
 }) {
   const host = useShellHost();
   const shown = visibleMessages(host.messages);
@@ -1442,7 +1440,6 @@ function DirectorChat({
           </span>
         </div>
         {host.phone ? <span className="flex-1" /> : null}
-        {host.phone ? <ChatMenu items={[{ label: "새 프로젝트", onClick: onCreate }]} /> : null}
       </header>
       <div className="bb-timeline">
         <div className="bb-thread">
@@ -1873,15 +1870,17 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
             aria-label="폴더 경로"
             onChange={(event) => setFolderPath(event.target.value)}
           />
-          <ShellButton
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void pick().catch(() => notify({ type: "error", title: shellCopy.requestFailed }));
-            }}
-          >
-            찾기
-          </ShellButton>
+          {host.phone ? null : (
+            <ShellButton
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void pick().catch(() => notify({ type: "error", title: shellCopy.requestFailed }));
+              }}
+            >
+              찾기
+            </ShellButton>
+          )}
         </div>
         <div className="bb-actions">
           <ShellButton variant="ghost" size="sm" onClick={onClose}>

@@ -74,6 +74,12 @@ export type ShellUi = {
     readonly onOpenChange?: (open: boolean) => void;
     /** Pointer point for a menu opened from a long-press or context menu. */
     readonly anchor?: { readonly x: number; readonly y: number } | null;
+    readonly align?: "start" | "center" | "end";
+    readonly collisionAvoidance?: {
+      readonly side?: "flip" | "none";
+      readonly align?: "flip" | "shift" | "none";
+      readonly fallbackAxisSide?: "start" | "end" | "none";
+    };
     /** Phone chat header: a filled 40pt circle instead of a bare icon. */
     readonly filled?: boolean;
     readonly children: ReactNode;

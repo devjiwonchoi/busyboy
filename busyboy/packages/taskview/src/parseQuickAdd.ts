@@ -171,6 +171,7 @@ function dateSpan(tokens: readonly string[], index: number): number {
     token === "오늘" ||
     token === "내일" ||
     token === "모레" ||
+    token === "다음주" ||
     weekdayTarget(token) !== null
   ) {
     return 1;
@@ -192,6 +193,7 @@ function dateOffset(tokens: readonly string[], index: number, span: number, toda
   }
   if (token === "내일" || lower === "tomorrow") return 1;
   if (token === "모레") return 2;
+  if (token === "다음주") return 7;
   return 0;
 }
 

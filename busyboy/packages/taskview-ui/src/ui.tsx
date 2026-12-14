@@ -59,6 +59,22 @@ export type TaskSheet = (props: {
   readonly children: ReactNode;
 }) => ReactNode;
 
+export type TaskMenu = (props: {
+  readonly label: string;
+  readonly icon?: ReactNode;
+  readonly side?: "top" | "bottom";
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
+  readonly anchor?: { readonly x: number; readonly y: number } | null;
+  readonly align?: "start" | "center" | "end";
+  readonly collisionAvoidance?: {
+    readonly side?: "flip" | "none";
+    readonly align?: "flip" | "shift" | "none";
+    readonly fallbackAxisSide?: "start" | "end" | "none";
+  };
+  readonly children: ReactNode;
+}) => ReactNode;
+
 export type TaskCopy = {
   readonly todoAdded: string;
   readonly todoFailed: string;
@@ -92,6 +108,7 @@ const TaskSwitcherContext = createContext<TaskSwitcher | null>(null);
 const TaskEmptyContext = createContext<TaskEmpty | null>(null);
 const TaskHeaderContext = createContext<TaskHeader | null>(null);
 const TaskSheetContext = createContext<TaskSheet | null>(null);
+const TaskMenuContext = createContext<TaskMenu | null>(null);
 const TaskPhoneContext = createContext(false);
 const TaskQueryContext = createContext("");
 const TaskProfileContext = createContext("나");
@@ -123,6 +140,7 @@ export function TaskViewFieldsProvider({
   empty,
   header,
   sheet,
+  menu,
   phone = false,
   query = "",
   profileLabel = "나",
@@ -136,6 +154,7 @@ export function TaskViewFieldsProvider({
   readonly empty: TaskEmpty;
   readonly header: TaskHeader;
   readonly sheet: TaskSheet;
+  readonly menu: TaskMenu;
   readonly phone?: boolean;
   readonly query?: string;
   readonly profileLabel?: string;
@@ -150,11 +169,13 @@ export function TaskViewFieldsProvider({
               <TaskEmptyContext value={empty}>
                 <TaskHeaderContext value={header}>
                   <TaskSheetContext value={sheet}>
-                    <TaskPhoneContext value={phone}>
-                      <TaskQueryContext value={query}>
-                        <TaskProfileContext value={profileLabel}>{children}</TaskProfileContext>
-                      </TaskQueryContext>
-                    </TaskPhoneContext>
+                    <TaskMenuContext value={menu}>
+                      <TaskPhoneContext value={phone}>
+                        <TaskQueryContext value={query}>
+                          <TaskProfileContext value={profileLabel}>{children}</TaskProfileContext>
+                        </TaskQueryContext>
+                      </TaskPhoneContext>
+                    </TaskMenuContext>
                   </TaskSheetContext>
                 </TaskHeaderContext>
               </TaskEmptyContext>
@@ -228,6 +249,14 @@ export function useTaskQuery(): string {
 
 export function useTaskProfile(): string {
   return use(TaskProfileContext);
+}
+
+export function useTaskMenu(): TaskMenu {
+  const value = use(TaskMenuContext);
+  if (value === null) {
+    throw new Error("TaskViewFieldsProvider is missing");
+  }
+  return value;
 }
 
 export function useTaskSheet(): TaskSheet {

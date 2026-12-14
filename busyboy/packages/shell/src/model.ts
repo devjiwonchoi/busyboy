@@ -122,6 +122,7 @@ export const shellCopy = {
   pinned: "고정했어요.",
   unpinned: "고정을 해제했어요.",
   requestFailed: "요청이 실패했어요.",
+  badFolder: "그 폴더를 열 수 없어요. 경로를 확인해 주세요.",
   interruptFailed: "작업을 멈추지 못했어요.",
   missingProject: "그 프로젝트를 찾지 못했어요.",
   missingWork: "그 작업을 찾지 못했어요.",
@@ -316,9 +317,14 @@ export function projectThreads(
   );
 }
 
+const HANDOFF_BRIEF = "This tududi task was handed to you";
+
 export function visibleMessages(messages: readonly ShellMessage[]): readonly ShellMessage[] {
   return messages.filter(
-    (message) => message.text.trim().length > 0 && message.text !== MANAGER_GREETING,
+    (message) =>
+      message.text.trim().length > 0 &&
+      message.text !== MANAGER_GREETING &&
+      !message.text.includes(HANDOFF_BRIEF),
   );
 }
 

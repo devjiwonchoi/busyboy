@@ -25,8 +25,26 @@ export function dueLabel(due: string | null, today: string): string | null {
   return `${Number(month)}월 ${Number(day)}일`;
 }
 
+const HANDOFF_MARKER = /<!--\s*busyboy:handoff\s+thread=\S+\s+run=\S+\s*-->/gu;
+
+export function stripHandoffMarker(note: string): string {
+  return note
+    .replace(HANDOFF_MARKER, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function noteWithHandoffMarker(visible: string, original: string): string {
+  const marker = original.match(/<!--\s*busyboy:handoff\s+thread=\S+\s+run=\S+\s*-->/u)?.[0];
+  if (!marker) return visible;
+  const body = stripHandoffMarker(visible);
+  return body.length === 0 ? marker : `${body}\n\n${marker}`;
+}
+
 export function notePreview(note: string): string | null {
-  const line = note.split("\n").find((entry) => entry.trim().length > 0);
+  const line = stripHandoffMarker(note)
+    .split("\n")
+    .find((entry) => entry.trim().length > 0);
   return line?.trim() ?? null;
 }
 

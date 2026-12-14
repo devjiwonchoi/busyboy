@@ -186,7 +186,18 @@ const shellUi: ShellUi = {
       </DialogPopup>
     </Dialog>
   ),
-  Menu: ({ label, icon, children, side = "bottom", open, onOpenChange, anchor, filled }) => (
+  Menu: ({
+    label,
+    icon,
+    children,
+    side = "bottom",
+    open,
+    onOpenChange,
+    anchor,
+    align = "end",
+    collisionAvoidance,
+    filled,
+  }) => (
     <Menu open={open} onOpenChange={onOpenChange}>
       {anchor ? null : (
         <MenuTrigger
@@ -203,8 +214,9 @@ const shellUi: ShellUi = {
         </MenuTrigger>
       )}
       <MenuPopup
-        align="end"
+        align={align}
         side={side}
+        {...(collisionAvoidance ? { collisionAvoidance } : {})}
         anchor={
           anchor
             ? { getBoundingClientRect: () => new DOMRect(anchor.x, anchor.y, 1, 1) }
@@ -1180,6 +1192,10 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         (item) => projectKey(item.environmentId, item.id) === key,
       );
       if (!project) return;
+      if (archived && phone) {
+        patchPrefs({ panelOpen: false });
+        go({ kind: "home" });
+      }
       void commands.current
         .updateProject({
           environmentId: project.environmentId,
@@ -1506,7 +1522,7 @@ async function createShellProject(input: {
         defaultModelSelection: null,
       },
     });
-    if (result._tag === "Failure") return { ok: false, message: failureText(result) };
+    if (result._tag === "Failure") return { ok: false, message: shellCopy.badFolder };
     return { ok: true, projectId };
   }
   const root = input.serverConfig.newProjectsRoot;

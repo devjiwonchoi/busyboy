@@ -1,22 +1,18 @@
 import type { Todo, TodoPatch, TodoPriority, TodoProject } from "@busyboy/taskview";
-import {
-  Calendar,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Flag,
-  List,
-  MoreHorizontal,
-  Paperclip,
-  Tag,
-  X,
-} from "lucide-react";
+import { Calendar, Check, ChevronRight, Flag, MoreHorizontal, X } from "lucide-react";
 
 import { createElement, useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-import { agentStatusLine, dueLabel, priorityLabel, projectColor } from "./labels.ts";
-import { MenuFrame } from "./Menus.tsx";
+import {
+  agentStatusLine,
+  dueLabel,
+  noteWithHandoffMarker,
+  priorityLabel,
+  projectColor,
+  stripHandoffMarker,
+} from "./labels.ts";
+import { DueChip, MenuFrame, ProjectChip } from "./Menus.tsx";
 import { PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
 import {
   useTaskButton,
@@ -63,10 +59,12 @@ export function DetailPanel({
       <aside className="flex h-full min-h-0 w-full flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="flex items-center justify-between gap-2 px-4 pt-1">
-            <span className="inline-flex h-8 items-center gap-1 rounded-full bg-secondary py-1 pr-2 pl-3 text-sm">
-              {project?.name ?? "인박스"}
-              <ChevronDown className="size-3.5" />
-            </span>
+            <ProjectChip
+              projects={projects}
+              projectId={todo.projectId}
+              showName
+              onChange={(projectId) => onUpdate({ projectId })}
+            />
             <span className="flex items-center gap-2">
               {button({
                 type: "button",
@@ -95,9 +93,11 @@ export function DetailPanel({
               label={`${todo.title} 완료`}
               onToggle={() => onToggle(!todo.completed)}
             />
-            <span className="text-sm text-blue-400">
-              {dueLabel(todo.dueDate, today) ?? "날짜 없음"}
-            </span>
+            <DueChip
+              today={today}
+              due={todo.dueDate}
+              onChange={(dueDate) => onUpdate({ dueDate })}
+            />
           </div>
           <div className="mt-3 px-4">
             <TitleField
@@ -114,33 +114,13 @@ export function DetailPanel({
               onCommit={(note) => onUpdate({ note })}
             />
           </div>
+          <AgentSection
+            key={`${todo.id}:${todo.managerThreadId ?? ""}`}
+            todo={todo}
+            projectName={project?.name ?? null}
+          />
         </div>
-        <div className="flex shrink-0 items-center gap-2 px-4 pt-2 pb-3">
-          {button({
-            type: "button",
-            variant: "secondary",
-            size: "icon",
-            className: "rounded-full",
-            "aria-label": "태그",
-            children: <Tag className="size-4" />,
-          })}
-          {button({
-            type: "button",
-            variant: "secondary",
-            size: "icon",
-            className: "rounded-full",
-            "aria-label": "리스트",
-            children: <List className="size-4" />,
-          })}
-          {button({
-            type: "button",
-            variant: "secondary",
-            size: "icon",
-            className: "rounded-full",
-            "aria-label": "첨부",
-            children: <Paperclip className="size-4" />,
-          })}
-          <span className="flex-1" />
+        <div className="flex shrink-0 items-center justify-end gap-2 px-4 pt-2 pb-3">
           <AgentActions
             todo={todo}
             pending={handingOff}
@@ -231,6 +211,7 @@ function DetailMenu({
 }) {
   const [open, setOpen] = useState(false);
   const button = useTaskButton();
+  const phone = useTaskPhone();
   return (
     <MenuFrame
       label="더보기"
@@ -241,31 +222,33 @@ function DetailMenu({
       triggerVariant="secondary"
       triggerClassName="rounded-full"
     >
-      {PRIORITIES.map((priority) => (
-        <span key={priority}>
-          {button({
-            type: "button",
-            variant: "ghost",
-            role: "menuitemradio",
-            "aria-checked": todo.priority === priority,
-            onClick: () => {
-              onUpdate({ priority });
-              setOpen(false);
-            },
-            className: `h-auto w-full justify-between gap-6 rounded-lg px-3 py-1.5 text-left font-normal whitespace-normal shadow-none sm:h-auto ${todo.priority === priority ? "text-primary" : "hover:bg-accent"}`,
-            children: (
-              <>
-                <span>{priorityLabel(priority)}</span>
-                {todo.priority === priority ? (
-                  <Check className="size-4" />
-                ) : (
-                  <span className="size-4" />
-                )}
-              </>
-            ),
-          })}
-        </span>
-      ))}
+      {phone
+        ? null
+        : PRIORITIES.map((priority) => (
+            <span key={priority}>
+              {button({
+                type: "button",
+                variant: "ghost",
+                role: "menuitemradio",
+                "aria-checked": todo.priority === priority,
+                onClick: () => {
+                  onUpdate({ priority });
+                  setOpen(false);
+                },
+                className: `h-auto w-full justify-between gap-6 rounded-lg px-3 py-1.5 text-left font-normal whitespace-normal shadow-none sm:h-auto ${todo.priority === priority ? "text-primary" : "hover:bg-accent"}`,
+                children: (
+                  <>
+                    <span>{priorityLabel(priority)}</span>
+                    {todo.priority === priority ? (
+                      <Check className="size-4" />
+                    ) : (
+                      <span className="size-4" />
+                    )}
+                  </>
+                ),
+              })}
+            </span>
+          ))}
       {button({
         type: "button",
         variant: "ghost",
@@ -352,7 +335,8 @@ function AgentActions({
       </PrimaryButton>
     );
   }
-  if (todo.agentState === "needs-you" && todo.prUrl === null) {
+  const specDraft = todo.spec !== null && todo.spec.status !== "confirmed";
+  if (todo.agentState === "needs-you" && todo.prUrl === null && specDraft) {
     return (
       <div className="flex flex-col items-end gap-2">
         {asking ? (
@@ -463,13 +447,14 @@ function NoteField({
 }) {
   const textarea = useTaskTextarea();
   return createElement(textarea, {
-    defaultValue: note,
+    defaultValue: stripHandoffMarker(note),
     "aria-label": "메모",
     placeholder: "메모",
     rows: 4,
     style: { resize: "none" },
     onBlur: (event) => {
-      if (event.currentTarget.value !== note) onCommit(event.currentTarget.value);
+      const next = noteWithHandoffMarker(event.currentTarget.value, note);
+      if (next !== note) onCommit(next);
     },
   });
 }

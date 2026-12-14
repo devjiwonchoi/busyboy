@@ -96,6 +96,20 @@ describe("manager identity", () => {
       ]).map((message) => message.id),
     ).toEqual(["2"]);
   });
+
+  it("hides the English handoff brief from the transcript", () => {
+    expect(
+      visibleMessages([
+        {
+          id: "1",
+          role: "user",
+          text: "This tududi task was handed to you: https://example.test/task",
+          streaming: false,
+        },
+        { id: "2", role: "assistant", text: "스펙을 적을게요.", streaming: false },
+      ]).map((message) => message.id),
+    ).toEqual(["2"]);
+  });
 });
 
 describe("manager list", () => {

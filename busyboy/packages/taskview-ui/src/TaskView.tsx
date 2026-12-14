@@ -1,13 +1,13 @@
 import type { ListRef, ListViewSettings, TaskViewClient, Todo, TodoPatch } from "@busyboy/taskview";
 import { addDays } from "@busyboy/taskview";
 import type { TodoPriority } from "@busyboy/taskview";
-import { Calendar, Flag, Folder, Menu, Plus, Send } from "lucide-react";
+import { Flag, Menu, Plus, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useTaskViewClient } from "./context.tsx";
 import { DetailPanel } from "./DetailPanel.tsx";
 import { listLabel } from "./labels.ts";
-import { MenuFrame, MoreMenu, SortMenu } from "./Menus.tsx";
+import { ChipChoice, DueChip, MenuFrame, MoreMenu, ProjectChip, SortMenu } from "./Menus.tsx";
 import { TaskDrawerList, TaskSidebar } from "./Sidebar.tsx";
 import { TASKS_LOAD_ERROR, taskStore, useTaskSnapshot } from "./store.ts";
 import { TodoList } from "./TodoList.tsx";
@@ -392,47 +392,6 @@ function inNextWeek(todo: Todo, today: string): boolean {
   return todo.dueDate >= today && todo.dueDate <= addDays(today, 7);
 }
 
-function DueChip({
-  today,
-  due,
-  onChange,
-}: {
-  readonly today: string;
-  readonly due: string | null;
-  readonly onChange: (due: string | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const choices = [
-    { label: "없음", value: null },
-    { label: "오늘", value: today },
-    { label: "내일", value: today.length > 0 ? addDays(today, 1) : null },
-  ];
-  const selected = choices.find((choice) => choice.value === due && choice.value !== null);
-  return (
-    <MenuFrame
-      label="날짜"
-      open={open}
-      onOpenChange={setOpen}
-      icon={<Calendar className="size-5" />}
-      triggerSize="icon"
-      triggerClassName="rounded-full"
-      {...(selected ? { chip: selected.label } : {})}
-    >
-      {choices.map((choice) => (
-        <ChipChoice
-          key={choice.label}
-          label={choice.label}
-          selected={due === choice.value}
-          onSelect={() => {
-            onChange(choice.value);
-            setOpen(false);
-          }}
-        />
-      ))}
-    </MenuFrame>
-  );
-}
-
 function PriorityChip({
   priority,
   onChange,
@@ -468,65 +427,4 @@ function PriorityChip({
       ))}
     </MenuFrame>
   );
-}
-
-function ProjectChip({
-  projects,
-  projectId,
-  onChange,
-}: {
-  readonly projects: readonly { id: string; name: string }[];
-  readonly projectId: string | null;
-  readonly onChange: (projectId: string | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <MenuFrame
-      label="프로젝트"
-      open={open}
-      onOpenChange={setOpen}
-      icon={<Folder className="size-4" />}
-    >
-      <ChipChoice
-        label="없음"
-        selected={projectId === null}
-        onSelect={() => {
-          onChange(null);
-          setOpen(false);
-        }}
-      />
-      {projects.map((project) => (
-        <ChipChoice
-          key={project.id}
-          label={project.name}
-          selected={projectId === project.id}
-          onSelect={() => {
-            onChange(project.id);
-            setOpen(false);
-          }}
-        />
-      ))}
-    </MenuFrame>
-  );
-}
-
-function ChipChoice({
-  label,
-  selected,
-  onSelect,
-}: {
-  readonly label: string;
-  readonly selected: boolean;
-  readonly onSelect: () => void;
-}) {
-  const button = useTaskButton();
-  return button({
-    type: "button",
-    variant: "ghost",
-    role: "menuitemradio",
-    "aria-checked": selected,
-    onClick: onSelect,
-    className: "h-auto w-full justify-start rounded-lg px-3 py-1.5 text-left font-normal sm:h-auto",
-    children: label,
-  });
 }

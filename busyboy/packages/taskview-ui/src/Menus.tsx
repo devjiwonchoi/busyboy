@@ -1,9 +1,18 @@
-import { ArrowUpDown, Check, ChevronRight, MoreHorizontal } from "lucide-react";
+import { addDays } from "@busyboy/taskview";
+import type { GroupBy, ListViewSettings, SortBy } from "@busyboy/taskview";
+import {
+  ArrowUpDown,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  MoreHorizontal,
+} from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { GroupBy, ListViewSettings, SortBy } from "@busyboy/taskview";
 
-import { useTaskButton, type TaskButtonProps } from "./ui.tsx";
+import { useTaskButton, useTaskMenu, useTaskPhone, type TaskButtonProps } from "./ui.tsx";
 
 const GROUP_OPTIONS: readonly { id: GroupBy; label: string }[] = [
   { id: "none", label: "없음" },
@@ -41,6 +50,29 @@ export function SortMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<"group" | "sort">("group");
+  const phone = useTaskPhone();
+  const groups = GROUP_OPTIONS.map((option) => (
+    <Choice
+      key={option.id}
+      label={option.label}
+      selected={settings.groupBy === option.id}
+      onSelect={() => {
+        onChange({ groupBy: option.id });
+        setOpen(false);
+      }}
+    />
+  ));
+  const sorts = SORT_OPTIONS.map((option) => (
+    <Choice
+      key={option.id}
+      label={option.label}
+      selected={settings.sortBy === option.id}
+      onSelect={() => {
+        onChange({ sortBy: option.id });
+        setOpen(false);
+      }}
+    />
+  ));
   return (
     <MenuFrame
       label="그룹과 정렬"
@@ -54,32 +86,23 @@ export function SortMenu({
       {...(triggerVariant ? { triggerVariant } : {})}
       {...(triggerClassName ? { triggerClassName } : {})}
     >
-      <MenuBranch label="그룹" active={active === "group"} onHover={() => setActive("group")}>
-        {GROUP_OPTIONS.map((option) => (
-          <Choice
-            key={option.id}
-            label={option.label}
-            selected={settings.groupBy === option.id}
-            onSelect={() => {
-              onChange({ groupBy: option.id });
-              setOpen(false);
-            }}
-          />
-        ))}
-      </MenuBranch>
-      <MenuBranch label="정렬" active={active === "sort"} onHover={() => setActive("sort")}>
-        {SORT_OPTIONS.map((option) => (
-          <Choice
-            key={option.id}
-            label={option.label}
-            selected={settings.sortBy === option.id}
-            onSelect={() => {
-              onChange({ sortBy: option.id });
-              setOpen(false);
-            }}
-          />
-        ))}
-      </MenuBranch>
+      {phone ? (
+        <div className="max-h-80 overflow-y-auto">
+          <p className="px-3 pt-1 text-xs text-muted-foreground">그룹</p>
+          {groups}
+          <p className="px-3 pt-2 text-xs text-muted-foreground">정렬</p>
+          {sorts}
+        </div>
+      ) : (
+        <>
+          <MenuBranch label="그룹" active={active === "group"} onHover={() => setActive("group")}>
+            {groups}
+          </MenuBranch>
+          <MenuBranch label="정렬" active={active === "sort"} onHover={() => setActive("sort")}>
+            {sorts}
+          </MenuBranch>
+        </>
+      )}
     </MenuFrame>
   );
 }
@@ -98,6 +121,7 @@ export function MoreMenu({
   readonly triggerClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const phone = useTaskPhone();
   return (
     <MenuFrame
       label="보기 옵션"
@@ -109,11 +133,13 @@ export function MoreMenu({
       {...(triggerVariant ? { triggerVariant } : {})}
       {...(triggerClassName ? { triggerClassName } : {})}
     >
-      <ToggleRow
-        label="완료 항목 보기"
-        checked={settings.showCompleted}
-        onToggle={() => onChange({ showCompleted: !settings.showCompleted })}
-      />
+      {phone ? null : (
+        <ToggleRow
+          label="완료 항목 보기"
+          checked={settings.showCompleted}
+          onToggle={() => onChange({ showCompleted: !settings.showCompleted })}
+        />
+      )}
       <ToggleRow
         label="세부 정보 보기"
         checked={settings.showDetails}
@@ -147,6 +173,9 @@ export function MenuFrame({
   readonly chip?: string;
 }) {
   const button = useTaskButton();
+  const menu = useTaskMenu();
+  const phone = useTaskPhone();
+  const [anchor, setAnchor] = useState({ x: 0, y: 0 });
   return (
     <div className="relative">
       {button({
@@ -157,7 +186,11 @@ export function MenuFrame({
         "aria-label": label,
         "aria-expanded": open,
         "aria-haspopup": "menu",
-        onClick: () => onOpenChange(!open),
+        onClick: (event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          setAnchor({ x: rect.left + rect.width / 2, y: phone ? rect.top : rect.bottom });
+          onOpenChange(!open);
+        },
         children: chip ? (
           <span className="inline-flex items-center gap-1">
             {icon}
@@ -167,32 +200,16 @@ export function MenuFrame({
           icon
         ),
       })}
-      {open ? (
-        <>
-          {button({
-            type: "button",
-            variant: "ghost",
-            "aria-label": "메뉴 닫기",
-            className:
-              "fixed inset-0 z-40 h-auto w-auto cursor-default rounded-none bg-transparent p-0 shadow-none hover:bg-transparent sm:h-auto",
-            onClick: () => onOpenChange(false),
-          })}
-          <div
-            role="menu"
-            tabIndex={-1}
-            autoFocus
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.stopPropagation();
-                onOpenChange(false);
-              }
-            }}
-            className={`absolute right-0 top-full z-50 mt-1 rounded-xl border border-border bg-popover p-1 text-sm text-popover-foreground shadow-xl outline-none ${wide ? "min-w-56" : "min-w-44"}`}
-          >
-            {children}
-          </div>
-        </>
-      ) : null}
+      {menu({
+        label,
+        open,
+        onOpenChange,
+        side: phone ? "top" : "bottom",
+        align: "center",
+        collisionAvoidance: { side: "flip", align: "shift", fallbackAxisSide: "end" },
+        anchor,
+        children: <div className={wide ? "min-w-56" : "min-w-44"}>{children}</div>,
+      })}
     </div>
   );
 }
@@ -281,6 +298,112 @@ function ToggleRow({
       </span>
     </MenuRow>
   );
+}
+
+export function DueChip({
+  today,
+  due,
+  onChange,
+}: {
+  readonly today: string;
+  readonly due: string | null;
+  readonly onChange: (due: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const choices = [
+    { label: "없음", value: null },
+    { label: "오늘", value: today },
+    { label: "내일", value: today.length > 0 ? addDays(today, 1) : null },
+  ];
+  const selected = choices.find((choice) => choice.value === due && choice.value !== null);
+  return (
+    <MenuFrame
+      label="날짜"
+      open={open}
+      onOpenChange={setOpen}
+      icon={<Calendar className="size-5" />}
+      triggerSize="icon"
+      triggerClassName="rounded-full"
+      {...(selected ? { chip: selected.label } : {})}
+    >
+      {choices.map((choice) => (
+        <ChipChoice
+          key={choice.label}
+          label={choice.label}
+          selected={due === choice.value}
+          onSelect={() => {
+            onChange(choice.value);
+            setOpen(false);
+          }}
+        />
+      ))}
+    </MenuFrame>
+  );
+}
+
+export function ProjectChip({
+  projects,
+  projectId,
+  showName = false,
+  onChange,
+}: {
+  readonly projects: readonly { id: string; name: string }[];
+  readonly projectId: string | null;
+  readonly showName?: boolean;
+  readonly onChange: (projectId: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const name = projects.find((project) => project.id === projectId)?.name ?? "인박스";
+  return (
+    <MenuFrame
+      label="프로젝트"
+      open={open}
+      onOpenChange={setOpen}
+      icon={showName ? <ChevronDown className="size-3.5" /> : <Folder className="size-4" />}
+      {...(showName ? { chip: name } : {})}
+    >
+      <ChipChoice
+        label={showName ? "인박스" : "없음"}
+        selected={projectId === null}
+        onSelect={() => {
+          onChange(null);
+          setOpen(false);
+        }}
+      />
+      {projects.map((project) => (
+        <ChipChoice
+          key={project.id}
+          label={project.name}
+          selected={projectId === project.id}
+          onSelect={() => {
+            onChange(project.id);
+            setOpen(false);
+          }}
+        />
+      ))}
+    </MenuFrame>
+  );
+}
+
+export function ChipChoice({
+  label,
+  selected,
+  onSelect,
+}: {
+  readonly label: string;
+  readonly selected: boolean;
+  readonly onSelect: () => void;
+}) {
+  const button = useTaskButton();
+  return button({
+    type: "button",
+    variant: "ghost",
+    role: "menuitemradio",
+    "aria-checked": selected,
+    onClick: onSelect,
+    className: "h-auto w-full justify-start rounded-lg px-3 py-1.5 text-left font-normal sm:h-auto",
+    children: label,
+  });
 }
 
 function MenuRow({

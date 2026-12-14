@@ -1,4 +1,4 @@
-import { addDays, groupAndSort } from "@busyboy/taskview";
+import { groupAndSort } from "@busyboy/taskview";
 import type { ListViewSettings, Todo, TodoGroup, TodoProject } from "@busyboy/taskview";
 import { ChevronRight } from "lucide-react";
 import { createElement, useState } from "react";
@@ -55,9 +55,7 @@ export function TodoList({
     query.length === 0 ? todos : todos.filter((todo) => todo.title.toLowerCase().includes(query));
   const open = visible.filter((todo) => !todo.completed);
   const completed = visible.filter((todo) => todo.completed);
-  const sections = phone
-    ? phoneDateGroups(open, today)
-    : groupAndSort(open, { ...settings, showCompleted: false }, projects, today);
+  const sections = groupAndSort(open, { ...settings, showCompleted: false }, projects, today);
   const canReorder = settings.groupBy === "project" && settings.sortBy === "manual";
   const noMatches = query.length > 0 && visible.length === 0 && todos.length > 0;
   const empty = phase === "ready" && !noMatches && open.length === 0 && completed.length === 0;
@@ -298,43 +296,6 @@ function sectionColor(
 ): string | null {
   if (groupBy !== "project" || !key.startsWith("project:") || key === "project:none") return null;
   return projectColor(projects, key.slice("project:".length));
-}
-
-function phoneDateGroups(todos: readonly Todo[], today: string): TodoGroup[] {
-  const buckets = new Map<string, Todo[]>([
-    ["today", []],
-    ["tomorrow", []],
-    ["week", []],
-    ["later", []],
-    ["undated", []],
-  ]);
-  const tomorrow = today.length > 0 ? addDays(today, 1) : "";
-  const weekEnd = today.length > 0 ? addDays(today, 7) : "";
-  for (const todo of todos) {
-    const due = todo.dueDate;
-    const key =
-      due === null || due.length === 0 || today.length === 0
-        ? "undated"
-        : due <= today
-          ? "today"
-          : due === tomorrow
-            ? "tomorrow"
-            : due <= weekEnd
-              ? "week"
-              : "later";
-    buckets.get(key)?.push(todo);
-  }
-  const labeled = [
-    ["today", "오늘"],
-    ["tomorrow", "내일"],
-    ["week", "다음 7일"],
-    ["later", "나중에"],
-    ["undated", "날짜 없음"],
-  ] as const;
-  return labeled.flatMap(([key, label]) => {
-    const items = buckets.get(key) ?? [];
-    return items.length === 0 ? [] : [{ key, label, todos: items }];
-  });
 }
 
 function rowDue(
