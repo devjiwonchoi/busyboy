@@ -136,7 +136,7 @@ function taskButton({
   ...props
 }: ComponentProps<"button"> & {
   readonly variant?: "default" | "ghost";
-  readonly size?: "sm" | "icon-sm";
+  readonly size?: "sm" | "icon" | "icon-sm" | "icon-lg" | "icon-xl";
 }) {
   return <Button variant={variant} size={size} type={type} {...props} />;
 }
@@ -183,33 +183,45 @@ const shellUi: ShellUi = {
       </DialogPopup>
     </Dialog>
   ),
-  Menu: ({ label, icon, children }) => (
-    <Menu>
-      <MenuTrigger
-        aria-label={label}
-        render={<Button aria-label={label} size="icon-sm" variant="ghost" />}
+  Menu: ({ label, icon, children, side = "bottom", open, onOpenChange, anchor }) => (
+    <Menu open={open} onOpenChange={onOpenChange}>
+      {anchor ? null : (
+        <MenuTrigger
+          aria-label={label}
+          render={<Button aria-label={label} size="icon" variant="ghost" />}
+        >
+          {icon}
+        </MenuTrigger>
+      )}
+      <MenuPopup
+        align="end"
+        side={side}
+        anchor={
+          anchor
+            ? { getBoundingClientRect: () => new DOMRect(anchor.x, anchor.y, 1, 1) }
+            : undefined
+        }
       >
-        {icon}
-      </MenuTrigger>
-      <MenuPopup align="start" side="top">
         {children}
       </MenuPopup>
     </Menu>
   ),
   MenuItem: ({ onClick, children }) => <MenuItem onClick={onClick}>{children}</MenuItem>,
   Composer: ShellComposer,
-  Sheet: ({ open, onClose, title, children }) => (
+  Sheet: ({ open, onClose, title, children, side = "left", showCloseButton = true }) => (
     <Sheet
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
     >
-      <SheetPopup side="left">
+      <SheetPopup showCloseButton={showCloseButton} side={side}>
         <SheetHeader className="sr-only">
           <SheetTitle>{title}</SheetTitle>
         </SheetHeader>
-        <div data-busyboy-sheet="">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto" data-busyboy-sheet={side}>
+          {children}
+        </div>
       </SheetPopup>
     </Sheet>
   ),

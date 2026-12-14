@@ -1,14 +1,23 @@
 import type { ListRef, ListViewSettings, TaskViewClient, TodoPatch } from "@busyboy/taskview";
+import { Menu, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useTaskViewClient } from "./context.tsx";
 import { DetailPanel } from "./DetailPanel.tsx";
 import { listLabel } from "./labels.ts";
 import { MoreMenu, SortMenu } from "./Menus.tsx";
-import { listFromSwitcherValue, phoneSwitcherItems, TaskSidebar } from "./Sidebar.tsx";
+import { TaskDrawerList, TaskSidebar } from "./Sidebar.tsx";
 import { TASKS_LOAD_ERROR, taskStore, useTaskSnapshot } from "./store.ts";
 import { TodoList } from "./TodoList.tsx";
-import { useTaskCopy, useTaskHeader, useTaskNotify, useTaskSwitcher } from "./ui.tsx";
+import {
+  useTaskButton,
+  useTaskCopy,
+  useTaskHeader,
+  useTaskInput,
+  useTaskNotify,
+  useTaskPhone,
+  useTaskSheet,
+} from "./ui.tsx";
 
 export function TaskView({
   client,
@@ -28,7 +37,13 @@ export function TaskView({
   const notify = useTaskNotify();
   const copy = useTaskCopy();
   const header = useTaskHeader();
-  const switcher = useTaskSwitcher();
+  const phone = useTaskPhone();
+  const sheet = useTaskSheet();
+  const button = useTaskButton();
+  const input = useTaskInput();
+  const [drawer, setDrawer] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState("");
   const toldError = useRef<string | null>(null);
   useEffect(() => {
     if (snapshot.error === toldError.current) return;
@@ -64,35 +79,42 @@ export function TaskView({
         onSelect={selectList}
       />
       <section className="flex min-w-0 flex-1 flex-col">
-        {header({
-          start: (
-            <>
-              <h1 className="truncate text-sm font-medium max-md:hidden">
-                {listLabel(snapshot.list, snapshot.projects)}
-              </h1>
-              <div className="min-w-0 md:hidden">
-                {switcher({
-                  label: "할 일 목록",
-                  value:
-                    snapshot.list.kind === "smart"
-                      ? `smart:${snapshot.list.id}`
-                      : `project:${snapshot.list.id}`,
-                  items: phoneSwitcherItems(snapshot.projects),
-                  onValueChange: (value) => {
-                    const next = listFromSwitcherValue(value);
-                    if (next) selectList(next);
-                  },
-                })}
-              </div>
-            </>
-          ),
-          actions: (
+        {phone ? (
+          <div className="flex items-center justify-between px-3 pt-2">
+            {button({
+              type: "button",
+              variant: "ghost",
+              size: "icon",
+              "aria-label": "목록",
+              className: "rounded-full",
+              onClick: () => setDrawer(true),
+              children: <Menu className="size-5" />,
+            })}
             <div className="flex items-center gap-1">
               <SortMenu settings={snapshot.settings} onChange={changeSettings} />
               <MoreMenu settings={snapshot.settings} onChange={changeSettings} />
             </div>
-          ),
-        })}
+          </div>
+        ) : null}
+        {phone ? (
+          <h1 className="px-4 pt-3 pb-1 text-2xl font-semibold">
+            {listLabel(snapshot.list, snapshot.projects)}
+          </h1>
+        ) : (
+          header({
+            start: (
+              <h1 className="truncate text-sm font-medium">
+                {listLabel(snapshot.list, snapshot.projects)}
+              </h1>
+            ),
+            actions: (
+              <div className="flex items-center gap-1">
+                <SortMenu settings={snapshot.settings} onChange={changeSettings} />
+                <MoreMenu settings={snapshot.settings} onChange={changeSettings} />
+              </div>
+            ),
+          })
+        )}
         <TodoList
           todos={showList ? snapshot.todos : []}
           projects={snapshot.projects}
@@ -118,7 +140,122 @@ export function TaskView({
           onShowCompleted={(showCompleted) => changeSettings({ showCompleted })}
         />
       </section>
-      {selected ? (
+      {phone ? (
+        <div className="fixed right-3 bottom-[calc(env(safe-area-inset-bottom)+0.7rem)] z-[31]">
+          {button({
+            type: "button",
+            variant: "default",
+            size: "icon-xl",
+            "aria-label": "할 일 추가",
+            className: "rounded-full",
+            onClick: () => setAdding(true),
+            children: <Plus className="size-6" />,
+          })}
+        </div>
+      ) : null}
+      {phone
+        ? sheet({
+            open: drawer,
+            side: "left",
+            title: "할 일 목록",
+            onClose: () => setDrawer(false),
+            children: (
+              <TaskDrawerList
+                projects={snapshot.projects}
+                todos={snapshot.allTodos}
+                today={snapshot.today}
+                list={snapshot.list}
+                onSelect={(next) => {
+                  selectList(next);
+                  setDrawer(false);
+                }}
+              />
+            ),
+          })
+        : null}
+      {phone
+        ? sheet({
+            open: adding,
+            side: "bottom",
+            showCloseButton: false,
+            title: "할 일 추가",
+            onClose: () => setAdding(false),
+            children: (
+              <form
+                className="flex items-center gap-2 px-1 pb-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const text = draft.trim();
+                  if (text.length === 0) return;
+                  void resolved.createTodo({ text, list: snapshot.list }).then(
+                    () => {
+                      setDraft("");
+                      setAdding(false);
+                      notify({ type: "success", title: copy.todoAdded });
+                    },
+                    () => notify({ type: "error", title: copy.todoFailed }),
+                  );
+                }}
+              >
+                {input({
+                  value: draft,
+                  "aria-label": "할 일 추가",
+                  placeholder: "할 일 추가",
+                  onChange: (event) => setDraft(event.target.value),
+                })}
+                {button({ type: "submit", children: "추가" })}
+              </form>
+            ),
+          })
+        : null}
+      {selected && phone
+        ? sheet({
+            open: true,
+            side: "bottom",
+            title: selected.title,
+            onClose: () => setSelectedId(null),
+            children: (
+              <DetailPanel
+                todo={selected}
+                projects={snapshot.projects}
+                today={snapshot.today}
+                onClose={() => setSelectedId(null)}
+                onToggle={(completed) => {
+                  void resolved.setCompleted(selected.id, completed).catch(() => {
+                    notify({ type: "error", title: copy.todoUpdateFailed });
+                  });
+                }}
+                onUpdate={(patch: TodoPatch) => {
+                  void resolved.updateTodo(selected.id, patch).catch(() => {
+                    notify({ type: "error", title: copy.todoUpdateFailed });
+                  });
+                }}
+                onHandOff={() =>
+                  resolved.handOff(selected.id).then(
+                    () => notify({ type: "success", title: copy.handedOff }),
+                    () => notify({ type: "error", title: copy.handOffFailed }),
+                  )
+                }
+                onOpenManagerThread={onOpenManagerThread}
+                onRequestSpecChanges={(id, text) => {
+                  void resolved.requestSpecChanges(id, text).then(
+                    () => notify({ type: "success", title: copy.changesSent }),
+                    () => notify({ type: "error", title: copy.changesFailed }),
+                  );
+                  onRequestSpecChanges?.(id);
+                }}
+                onConfirmSpec={(id) => {
+                  void resolved.confirmSpec(id).then(
+                    () => notify({ type: "success", title: copy.specConfirmed }),
+                    () => notify({ type: "error", title: copy.specConfirmFailed }),
+                  );
+                  onConfirmSpec?.(id);
+                }}
+              />
+            ),
+          })
+        : null}
+      {selected && !phone ? (
         <DetailPanel
           todo={selected}
           projects={snapshot.projects}

@@ -9,7 +9,7 @@ import {
 export type ShellButtonProps = {
   readonly type?: "button" | "submit";
   readonly variant?: "default" | "ghost" | "outline" | "secondary";
-  readonly size?: "default" | "sm" | "icon" | "icon-sm";
+  readonly size?: "default" | "sm" | "icon" | "icon-sm" | "icon-lg";
   readonly className?: string;
   readonly disabled?: boolean;
   readonly "aria-label"?: string;
@@ -56,7 +56,12 @@ export type ShellUi = {
   }) => ReactNode;
   readonly Menu: (props: {
     readonly label: string;
-    readonly icon: ReactNode;
+    readonly icon?: ReactNode;
+    readonly side?: "top" | "bottom";
+    readonly open?: boolean;
+    readonly onOpenChange?: (open: boolean) => void;
+    /** Pointer point for a menu opened from a long-press or context menu. */
+    readonly anchor?: { readonly x: number; readonly y: number } | null;
     readonly children: ReactNode;
   }) => ReactNode;
   readonly MenuItem: (props: {
@@ -70,6 +75,8 @@ export type ShellUi = {
     readonly open: boolean;
     readonly onClose: () => void;
     readonly title: string;
+    readonly side?: "left" | "bottom";
+    readonly showCloseButton?: boolean;
     readonly children: ReactNode;
   }) => ReactNode;
   /** T3 `SidebarTrigger`: icon button, ghost, no visible caption. */

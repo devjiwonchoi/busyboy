@@ -6,7 +6,7 @@ import { chat, expectReply, failAsk, openApp, send, shots, stack } from "./suppo
 
 test.describe.configure({ mode: "serial" });
 
-test("a phone pairs, opens a session from home, and adds a task", async ({ page }) => {
+test("a phone pairs, opens a chat, sends, and comes back", async ({ page }) => {
   test.setTimeout(180_000);
   const remoteUrl = new URL(stack().pairingUrl);
   expect(remoteUrl.pathname).toBe("/pair");
@@ -17,121 +17,133 @@ test("a phone pairs, opens a session from home, and adds a task", async ({ page 
     "yes",
   );
 
-  await expect(page.getByRole("heading", { name: "채팅" })).toBeVisible({ timeout: 60_000 });
+  const dock = page.getByRole("navigation", { name: "busyboy" });
   const director = chat(page).getByRole("button", { name: "디렉터" });
-  await expect(director).toBeVisible();
+  await expect(director).toBeVisible({ timeout: 60_000 });
   expect(page.url()).not.toContain("token=");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const sessions = await chat(page).boundingBox();
-  const row = await director.boundingBox();
-  expect(sessions && row).toBeTruthy();
-  expect(row!.height).toBeLessThan(56);
-  expect(row!.width).toBeGreaterThan(sessions!.width * 0.7);
-  expect(row!.x - sessions!.x).toBeLessThan(36);
-  await expect(page.getByRole("button", { name: "보관함" })).toHaveCount(0);
-  const create = page.getByRole("button", { name: "새 프로젝트" });
-  await expect(create).toBeVisible();
-  const createBox = await create.boundingBox();
-  const home = await page.locator(".bb-phone-home").boundingBox();
   const viewport = page.viewportSize();
-  expect(createBox && home && viewport).toBeTruthy();
-  expect(createBox!.x).toBeGreaterThan(home!.x);
-  expect(createBox!.y).toBeGreaterThan(home!.y);
-  expect(createBox!.y + createBox!.height).toBeLessThanOrEqual(home!.y + home!.height + 1);
-  expect(createBox!.x + createBox!.width).toBeGreaterThan(viewport!.width - 40);
-  expect(createBox!.y + createBox!.height).toBeGreaterThan(viewport!.height - 96);
-  await page.screenshot({ path: NodePath.join(shots, "after-phone-home.png") });
+  const dockBox = await dock.boundingBox();
+  expect(viewport && dockBox).toBeTruthy();
+  expect(dockBox!.width).toBeGreaterThan(200);
+  expect(dockBox!.y).toBeGreaterThan(viewport!.height - 120);
+  await expect(dock.getByRole("button", { name: /할 일/ })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Search" })).toBeVisible();
+  await expect(page.locator(".bb-pin-row").getByRole("button", { name: "디렉터" })).toBeVisible();
+  const plus = page.getByRole("button", { name: "새 프로젝트" });
+  const plusBox = await plus.boundingBox();
+  expect(plusBox).toBeTruthy();
+  expect(plusBox!.y).toBeLessThan(120);
+  await page.screenshot({ path: NodePath.join(shots, "phone-chat-home.png") });
+
   await director.click();
+  await expect(page.getByRole("button", { name: "뒤로" })).toBeVisible();
   await expect(page.locator("header").getByText("디렉터").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "세션" })).toBeVisible();
-
-  await page
-    .getByRole("navigation", { name: "busyboy" })
-    .getByRole("button", { name: /할 일/ })
-    .click();
-  const add = page.getByRole("textbox", { name: "할 일 추가" });
-  await expect(add).toBeVisible();
-  await add.fill("홈 장보기");
-  await add.press("Enter");
-  await expect(page.getByRole("button", { name: "홈 장보기" })).toBeVisible();
-  const tabs = page.locator("header [data-slot=toggle-group] [data-slot=toggle]");
-  await expect(tabs.filter({ hasText: "전체" })).toHaveCount(1);
-  await expect(tabs.filter({ hasText: "오늘" })).toHaveCount(1);
-  const tops = await tabs.evaluateAll((nodes) =>
-    nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
-  );
-  expect(tops.length).toBeGreaterThanOrEqual(2);
-  expect(new Set(tops).size).toBe(1);
-  await expect(page.getByRole("heading", { name: "전체" })).toHaveCount(0);
-  const group = page.locator("[data-slot=toggle-group]");
-  const sort = page.getByRole("button", { name: "그룹과 정렬" });
-  const [groupBox, sortBox] = await Promise.all([group.boundingBox(), sort.boundingBox()]);
-  expect(groupBox && sortBox).toBeTruthy();
-  expect(
-    Math.abs(groupBox!.y + groupBox!.height / 2 - (sortBox!.y + sortBox!.height / 2)),
-  ).toBeLessThan(8);
-  await page
-    .getByRole("button", { name: "Dismiss notification" })
-    .click({ timeout: 5_000 })
-    .catch(() => undefined);
-  await expect(page.getByText("할 일을 추가했어요.")).toBeHidden();
-  await page.screenshot({ path: NodePath.join(shots, "after-phone-tasks.png") });
-
-  await page.goto("/pull-requests");
-  await expect(page.getByText("Pull requests").first()).toBeVisible();
-  await page.screenshot({ path: NodePath.join(shots, "t3-pull-requests-phone.png") });
-
-  await page.goto(`${remoteUrl.origin}/`);
+  await expect(dock).toBeHidden();
+  await send(page, "휴대폰에서 보낸 말");
+  await expect(page.getByText("휴대폰에서 보낸 말", { exact: true })).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "phone-chat.png") });
+  await page.getByRole("button", { name: "뒤로" }).click();
   await expect(director).toBeVisible();
-  expect(page.url()).not.toContain("token=");
+  await expect(dock).toBeVisible();
+  await page.getByRole("button", { name: "설정" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page
+    .getByRole("button", { name: /Close|닫기/ })
+    .first()
+    .click();
+  await expect(director).toBeVisible();
 });
 
-test("a phone can hire, open a manager, add a todo, and see a send failure", async ({ page }) => {
-  test.setTimeout(180_000);
+test("a phone hires a manager, then adds and completes a task", async ({ page }) => {
+  test.setTimeout(300_000);
   await openApp(page);
   await expectReply(page, "shop 매니저가 준비됐어요.", "shop 프로젝트 시작하자");
-  await page.screenshot({ path: NodePath.join(shots, "mobile-director.png") });
-
-  await page
-    .getByRole("navigation", { name: "busyboy" })
-    .getByRole("button", { name: "chat" })
-    .click();
-  await expect(page.getByRole("dialog", { name: "세션" })).toHaveCount(0);
+  await expectReply(page, "market 매니저가 준비됐어요.", "market 프로젝트 시작하자");
+  await page.getByRole("button", { name: "뒤로" }).click();
   await expect(chat(page).getByRole("button", { name: /shop/ })).toBeVisible();
-  await page.screenshot({ path: NodePath.join(shots, "mobile-sessions.png") });
+  await expect(chat(page).getByRole("button", { name: /market/ })).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "phone-chat-home.png") });
+  const shopRow = page.locator(".bb-phone-row", { hasText: "shop" });
+  await shopRow.dispatchEvent("contextmenu");
+  await page.getByRole("menuitem", { name: "고정" }).click();
+  const pinnedShop = page.locator(".bb-pin-row").getByRole("button", { name: "shop" });
+  await expect(pinnedShop).toBeVisible();
+  await expect(shopRow).toHaveCount(0);
+  await expect(page.locator(".bb-pin-row").getByRole("button", { name: "디렉터" })).toBeVisible();
+  await pinnedShop.dispatchEvent("contextmenu");
+  await page.getByRole("menuitem", { name: "고정 해제" }).click();
+  await expect(shopRow).toBeVisible();
+  await expect(pinnedShop).toHaveCount(0);
+  const search = page.getByRole("textbox", { name: "Search" });
+  await search.fill("market");
+  await expect(page.locator(".bb-phone-row", { hasText: "shop" })).toHaveCount(0);
+  await expect(page.locator(".bb-phone-row", { hasText: "market" })).toBeVisible();
+  await search.fill("");
+  await expect(shopRow).toBeVisible();
   await chat(page).getByRole("button", { name: /shop/ }).click();
-  await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
-  await page.screenshot({ path: NodePath.join(shots, "mobile-manager.png") });
+  await expect(page.locator("header").getByText("shop").first()).toBeVisible();
+  await send(page, "재고 확인해줘");
+  await expect(page.getByText("재고 확인해줘", { exact: true })).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "phone-chat.png") });
+  await page.getByRole("button", { name: "뒤로" }).click();
 
   await page
     .getByRole("navigation", { name: "busyboy" })
     .getByRole("button", { name: /할 일/ })
     .click();
-  const add = page.getByRole("textbox", { name: "할 일 추가" });
-  await add.fill("휴대폰 장보기");
-  await add.press("Enter");
-  await expect(page.getByText("할 일을 추가했어요.").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "휴대폰 장보기" })).toBeVisible();
-  await add.fill("일정 내일");
-  await add.press("Enter");
-  const scheduled = page.getByRole("button", { name: /일정/ });
-  await expect(scheduled).toBeVisible();
-  await expect(scheduled.getByText("내일", { exact: true })).toBeVisible();
-  await page.screenshot({ path: NodePath.join(shots, "mobile-todo.png") });
+  await expect(page.getByRole("heading", { name: "전체" })).toBeVisible();
+  await page.getByRole("button", { name: "목록" }).click();
+  const drawer = page.getByRole("dialog", { name: "할 일 목록" });
+  const today = drawer.getByRole("button", { name: "오늘" });
+  await expect(today).toBeVisible();
+  const popup = page.locator("[data-slot=sheet-popup]");
+  await expect(popup).toHaveCSS("opacity", "1");
+  await expect.poll(async () => (await today.boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(0);
+  await page.screenshot({ path: NodePath.join(shots, "phone-task-drawer.png") });
+  await drawer.getByRole("button", { name: "전체", exact: true }).click();
+  await expect(drawer).toBeHidden();
 
-  await page
-    .getByRole("navigation", { name: "busyboy" })
-    .getByRole("button", { name: "chat" })
-    .click();
-  await chat(page).getByRole("button", { name: "디렉터" }).click();
-  const box = page.getByRole("textbox", { name: /Message/ });
-  await failAsk(page, 401, "unauthorized");
-  await send(page, "keep this draft");
-  await expect(
-    page.getByRole("region", { name: "Notifications" }).getByText("요청이 실패했어요.").first(),
-  ).toBeVisible();
-  await expect(box).toContainText("keep this draft");
-  await page.screenshot({ path: NodePath.join(shots, "mobile-send-failure.png") });
+  const fab = page.getByRole("button", { name: "할 일 추가" });
+  for (const title of [
+    "메일 답장",
+    "주간 계획 금요일",
+    "영수증 정리",
+    "디자인 리뷰 내일",
+    "배포 확인",
+    "고객 문의",
+    "예산 초안",
+    "회의록 공유",
+  ]) {
+    await fab.click();
+    await page.getByRole("textbox", { name: "할 일 추가" }).fill(title);
+    await page.getByRole("button", { name: "추가" }).click();
+    await expect(
+      page.getByRole("button", { name: new RegExp(title.split(" ")[0]!) }),
+    ).toBeVisible();
+  }
+  await fab.click();
+  await expect(page.locator("[data-slot=sheet-popup]")).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: NodePath.join(shots, "phone-quick-add.png") });
+  const add = page.getByRole("textbox", { name: "할 일 추가" });
+  await add.fill("홈 장보기 내일");
+  await page.getByRole("button", { name: "추가" }).click();
+  const row = page.getByRole("button", { name: /홈 장보기/ });
+  await expect(row).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "phone-tasks.png") });
+  const taskSearch = page.getByRole("textbox", { name: "Search" });
+  await taskSearch.fill("없는할일");
+  await expect(page.getByText("검색 결과 없음")).toBeVisible();
+  await taskSearch.fill("장보기");
+  await expect(page.getByRole("button", { name: /홈 장보기/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /메일 답장/ })).toHaveCount(0);
+  await taskSearch.fill("");
+  await row.click();
+  const detail = page.getByRole("dialog", { name: /홈 장보기/ });
+  await expect(detail).toBeVisible();
+  await expect(detail).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: NodePath.join(shots, "phone-task-detail.png") });
+  await detail.getByRole("checkbox", { name: /홈 장보기/ }).click();
+  await expect(detail.getByRole("checkbox", { name: /홈 장보기/ })).toBeChecked();
 });
 
 test("a phone can stop a turn and keep an attachment", async ({ page }) => {
@@ -151,14 +163,13 @@ test("a phone can stop a turn and keep an attachment", async ({ page }) => {
   const stop = page.getByRole("button", { name: "Stop generation" });
   await expect(stop).toBeVisible();
   await expect(page.getByRole("button", { name: "Submit message" })).toHaveCount(0);
-  await page.screenshot({ path: NodePath.join(shots, "mobile-turn-stop.png") });
   await stop.click();
   await expect(page.getByRole("button", { name: /Stop generation|Stopping/ })).toHaveCount(0);
   await expect(thread.getByText(prompt, { exact: true })).toHaveCount(1);
 
-  await page.getByRole("button", { name: "세션" }).click();
+  await page.getByRole("button", { name: "뒤로" }).click();
   await chat(page).getByRole("button", { name: /shop/ }).click();
-  await expect(page.locator("header").getByText("busyboy 매니저").first()).toBeVisible();
+  await expect(page.locator("header").getByText("shop").first()).toBeVisible();
   const expandAgain = page.getByRole("button", { name: "Expand composer" });
   if (await expandAgain.isVisible().catch(() => false)) await expandAgain.click();
   await expect(page.getByRole("button", { name: /Attach files/ })).toBeVisible();
@@ -172,9 +183,8 @@ test("a phone can stop a turn and keep an attachment", async ({ page }) => {
   await managerBox.click();
   await page.keyboard.type("see the phone note");
   await page.getByRole("button", { name: "Submit message" }).click();
-  const info = page.getByRole("button", { name: "정보 패널" });
-  if ((await info.getAttribute("aria-pressed")) !== "true") await info.click();
+  await page.getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("menuitem", { name: "정보 패널" }).click();
   await page.getByRole("button", { name: "파일", exact: true }).click();
   await expect(page.locator(".bb-info").getByText("busyboy-phone.txt")).toBeVisible();
-  await page.screenshot({ path: NodePath.join(shots, "mobile-attachment-kept.png") });
 });

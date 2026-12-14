@@ -5,7 +5,14 @@ import { createElement, useState } from "react";
 
 import { dueLabel, notePreview, projectColor } from "./labels.ts";
 import { AgentMark, PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
-import { useTaskButton, useTaskCopy, useTaskEmpty, useTaskInput, useTaskNotify } from "./ui.tsx";
+import {
+  useTaskButton,
+  useTaskCopy,
+  useTaskEmpty,
+  useTaskInput,
+  useTaskNotify,
+  useTaskQuery,
+} from "./ui.tsx";
 
 let draggedId: string | null = null;
 
@@ -41,20 +48,25 @@ export function TodoList({
   const copy = useTaskCopy();
   const button = useTaskButton();
   const emptyState = useTaskEmpty();
-  const open = todos.filter((todo) => !todo.completed);
-  const completed = todos.filter((todo) => todo.completed);
+  const query = useTaskQuery().trim().toLowerCase();
+  const visible =
+    query.length === 0 ? todos : todos.filter((todo) => todo.title.toLowerCase().includes(query));
+  const open = visible.filter((todo) => !todo.completed);
+  const completed = visible.filter((todo) => todo.completed);
   const sections = groupAndSort(open, { ...settings, showCompleted: false }, projects, today);
   const canReorder = settings.groupBy === "project" && settings.sortBy === "manual";
-  const empty = phase === "ready" && open.length === 0 && completed.length === 0;
+  const noMatches = query.length > 0 && visible.length === 0 && todos.length > 0;
+  const empty = phase === "ready" && !noMatches && open.length === 0 && completed.length === 0;
   const marker =
     phase === "loading" ? "loading" : phase === "error" ? "error" : empty ? "empty" : "ready";
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-6 pb-12"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-2 pb-28 md:pt-6 md:pb-12"
       data-todos={marker}
     >
       <form
+        className="max-md:hidden"
         onSubmit={(event) => {
           event.preventDefault();
           const text = draft.trim();
@@ -83,9 +95,13 @@ export function TodoList({
       {phase === "error" && open.length === 0 && completed.length === 0
         ? emptyState({ title: copy.tasksUnavailable })
         : null}
+      {noMatches ? emptyState({ title: "검색 결과 없음" }) : null}
       {empty ? emptyState({ title: copy.todosEmpty }) : null}
       {sections.map((section) => (
-        <section key={section.key} className="mt-1">
+        <section
+          key={section.key}
+          className="mt-1 max-md:mx-3 max-md:mt-3 max-md:rounded-2xl max-md:bg-card max-md:px-2 max-md:py-2"
+        >
           {settings.groupBy === "none" ? null : (
             <SectionHeader
               label={section.label}
@@ -175,7 +191,7 @@ function SectionHeader({
   readonly color: string | null;
 }) {
   return (
-    <div className="flex items-center gap-2 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+    <div className="flex items-center gap-2 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground max-md:justify-between max-md:px-2 max-md:pt-1 max-md:text-sm max-md:font-semibold max-md:text-foreground">
       {color ? <ProjectSwatch color={color} /> : null}
       <span>{label}</span>
       <span className="tabular-nums text-muted-foreground/70">{count}</span>
@@ -257,7 +273,9 @@ function TodoRow({
               ) : null}
             </span>
             {due ? (
-              <span className="shrink-0 pt-0.5 text-xs text-muted-foreground/80">{due}</span>
+              <span className="shrink-0 pt-0.5 text-xs text-muted-foreground/80 max-md:text-blue-400">
+                {due}
+              </span>
             ) : null}
           </>
         ),

@@ -1,4 +1,12 @@
-import { createElement, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createElement,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 
 import { DEFAULT_VIEW_SETTINGS, formatDay } from "@busyboy/taskview";
 import type { ListViewSettings, Todo } from "@busyboy/taskview";
@@ -9,6 +17,7 @@ import {
   ChevronLeft,
   ListChecks,
   MessageSquare,
+  MoreHorizontal,
   PanelRight,
   Plus,
   Search,
@@ -91,13 +100,14 @@ export function ShellApp({
   readonly children?: ReactNode;
 }) {
   const host = useShellHost();
-  const { Input, Textarea, pullRequest, empty, switcher, pageHeader } = useShellUi();
+  const { Input, Textarea, pullRequest, empty, switcher, pageHeader, Sheet } = useShellUi();
   const surface = parseShellPath(host.pathname, host.hash);
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
   const [creating, setCreating] = useState(false);
-  const [sessionsOpen, setSessionsOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [chatQuery, setChatQuery] = useState("");
+  const [taskQuery, setTaskQuery] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const navigate = host.navigate;
 
@@ -121,7 +131,7 @@ export function ShellApp({
   useEffect(() => {
     if (!host.phone) return;
     const root = document.documentElement;
-    root.style.setProperty("--toast-obstruction", "4.5rem");
+    root.style.setProperty("--toast-obstruction", "9rem");
     return () => {
       root.style.removeProperty("--toast-obstruction");
     };
@@ -182,11 +192,9 @@ export function ShellApp({
   }, [activeProject?.projectId, host, rows, surface.kind]);
 
   const openProject = (projectId: string) => {
-    setSessionsOpen(false);
     host.navigate({ kind: "manager", projectId });
   };
   const openDirector = () => {
-    setSessionsOpen(false);
     host.navigate({ kind: "director" });
   };
   const sessionList = (showHeaderCreate: boolean) => (
@@ -202,16 +210,23 @@ export function ShellApp({
       onOpen={openProject}
       onOpenDirector={openDirector}
       onRetry={(projectKey) => host.retryManager(projectKey)}
-      onCreate={() => {
-        setSessionsOpen(false);
-        setCreating(true);
-      }}
+      onCreate={() => setCreating(true)}
       onSearch={() => host.openSearch()}
       onToggleArchive={() => setArchiveOpen((open) => !open)}
       onRestore={(projectKey) => host.archiveProject(projectKey, false)}
     />
   );
   const phoneHome = host.phone && surface.kind === "home";
+  const inPhoneChat =
+    host.phone &&
+    (surface.kind === "director" || surface.kind === "manager" || surface.kind === "worker");
+  const showPhoneDock = host.phone && !inPhoneChat && surface.kind !== "settings";
+  const phoneTasks = surface.kind === "tasks";
+  const query = chatQuery.trim().toLowerCase();
+  const visibleRows = rows.filter((row) => matchesQuery(row, query));
+  const pinnedRows = visibleRows.filter((row) => row.project.pinned);
+  const listedRows = visibleRows.filter((row) => !row.project.pinned);
+  const directorPinned = query.length === 0 || DIRECTOR_TITLE.toLowerCase().includes(query);
 
   return (
     <TaskViewFieldsProvider
@@ -222,96 +237,68 @@ export function ShellApp({
       switcher={switcher}
       empty={empty}
       header={pageHeader}
+      sheet={Sheet}
+      phone={host.phone}
+      query={taskQuery}
     >
-      <div className="bb-app dark" data-busyboy-shell="" data-phone={host.phone ? "true" : "false"}>
-        <Rail
-          active={
-            chat
-              ? "chat"
-              : surface.kind === "tasks"
-                ? "task"
-                : surface.kind === "settings"
-                  ? "settings"
-                  : "chat"
-          }
-          badge={host.taskBadge}
-          onChat={() => host.navigate({ kind: "home" })}
-          onTasks={() => host.navigate({ kind: "tasks" })}
-          onSettings={() => host.navigate({ kind: "settings" })}
-        />
+      <div
+        className="bb-app dark"
+        data-busyboy-shell=""
+        data-phone={host.phone ? "true" : "false"}
+        data-dock={showPhoneDock ? "true" : "false"}
+      >
+        {host.phone ? null : (
+          <Rail
+            active={
+              chat
+                ? "chat"
+                : surface.kind === "tasks"
+                  ? "task"
+                  : surface.kind === "settings"
+                    ? "settings"
+                    : "chat"
+            }
+            badge={host.taskBadge}
+            onChat={() => host.navigate({ kind: "home" })}
+            onTasks={() => host.navigate({ kind: "tasks" })}
+            onSettings={() => host.navigate({ kind: "settings" })}
+          />
+        )}
         {chat && !host.phone ? sessionList(true) : null}
-        {chat && host.phone && !phoneHome ? (
-          <PhoneSheet open={sessionsOpen} title="세션" onClose={() => setSessionsOpen(false)}>
-            <PhoneSessions
-              rows={rows}
-              now={now}
-              activeProjectId={
-                surface.kind === "director" ? null : (activeProject?.projectId ?? null)
-              }
-              directorActive={surface.kind === "director"}
-              onOpen={openProject}
-              onOpenDirector={openDirector}
-              onRetry={(projectKey) => host.retryManager(projectKey)}
-              tools={
-                <>
-                  <ShellButton
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="검색"
-                    onClick={() => host.openSearch()}
-                  >
-                    <SearchIcon />
-                  </ShellButton>
-                  <ShellButton
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="새 프로젝트"
-                    onClick={() => {
-                      setSessionsOpen(false);
-                      setCreating(true);
-                    }}
-                  >
-                    <PlusIcon />
-                  </ShellButton>
-                </>
-              }
-            />
-          </PhoneSheet>
-        ) : null}
         <div className="bb-main">
           {phoneHome ? (
             <div className="bb-phone-home">
-              {pageHeader({
-                title: "채팅",
-                actions: (
-                  <ShellButton
-                    variant="ghost"
-                    size="icon"
-                    className="size-[var(--workspace-titlebar-control-size)]!"
-                    aria-label="검색"
-                    onClick={() => host.openSearch()}
-                  >
-                    <SearchIcon />
-                  </ShellButton>
-                ),
-              })}
+              <div className="bb-phone-top">
+                <ShellButton
+                  variant="secondary"
+                  size="icon"
+                  className="rounded-full"
+                  aria-label="설정"
+                  onClick={() => host.navigate({ kind: "settings" })}
+                >
+                  <span className="bb-profile-mark">{host.profileLabel.slice(0, 1)}</span>
+                </ShellButton>
+                <ShellButton
+                  variant="secondary"
+                  size="icon"
+                  className="rounded-full"
+                  aria-label="새 프로젝트"
+                  onClick={() => setCreating(true)}
+                >
+                  <PlusIcon />
+                </ShellButton>
+              </div>
               {host.bootstrapped ? (
-                <>
-                  <PhoneSessions
-                    rows={rows}
-                    now={now}
-                    activeProjectId={null}
-                    directorActive={false}
-                    onOpen={openProject}
-                    onOpenDirector={openDirector}
-                    onRetry={(projectKey) => host.retryManager(projectKey)}
-                  />
-                  <div className="bb-phone-fab">
-                    <ShellButton type="button" onClick={() => setCreating(true)}>
-                      새 프로젝트
-                    </ShellButton>
-                  </div>
-                </>
+                <PhoneSessions
+                  pinned={directorPinned ? pinnedRows : pinnedRows}
+                  showDirector={directorPinned}
+                  rows={listedRows}
+                  now={now}
+                  query={query}
+                  onOpen={openProject}
+                  onOpenDirector={openDirector}
+                  onRetry={(projectKey) => host.retryManager(projectKey)}
+                />
               ) : (
                 empty({ title: "연결 중" })
               )}
@@ -319,7 +306,8 @@ export function ShellApp({
           ) : null}
           {chat && surface.kind === "director" ? (
             <DirectorChat
-              onOpenSessions={() => setSessionsOpen(true)}
+              onCreate={() => setCreating(true)}
+              onOpenSessions={() => undefined}
               {...(renderMarkdown ? { renderMarkdown } : {})}
             />
           ) : null}
@@ -348,7 +336,7 @@ export function ShellApp({
               project={activeProject}
               manager={manager}
               threads={activeThreads}
-              onOpenSessions={() => setSessionsOpen(true)}
+              onOpenSessions={() => undefined}
               {...(renderMarkdown ? { renderMarkdown } : {})}
               onOpenWork={() => openPanel(host, activeProject.projectId, "work")}
               onOpenThread={(threadId) =>
@@ -423,6 +411,14 @@ export function ShellApp({
             }}
           />
         ) : null}
+        {showPhoneDock ? (
+          <PhoneDock
+            tasks={phoneTasks}
+            query={phoneTasks ? taskQuery : chatQuery}
+            onQuery={phoneTasks ? setTaskQuery : setChatQuery}
+            onSwitch={() => host.navigate(phoneTasks ? { kind: "home" } : { kind: "tasks" })}
+          />
+        ) : null}
       </div>
     </TaskViewFieldsProvider>
   );
@@ -453,6 +449,59 @@ function activeProjectOf(
     surface.kind === "manager" || surface.kind === "worker" ? surface.projectId : lastProjectId;
   if (!projectId) return null;
   return projects.find((project) => project.projectId === projectId && !project.scratch) ?? null;
+}
+
+function ChatMenu({
+  items,
+}: {
+  readonly items: readonly { readonly label: string; readonly onClick: () => void }[];
+}) {
+  const { Menu, MenuItem } = useShellUi();
+  return (
+    <Menu label="더보기" icon={<MoreHorizontal size={18} />}>
+      {items.map((item) => (
+        <MenuItem key={item.label} onClick={item.onClick}>
+          {item.label}
+        </MenuItem>
+      ))}
+    </Menu>
+  );
+}
+
+function PhoneDock({
+  tasks,
+  query,
+  onQuery,
+  onSwitch,
+}: {
+  readonly tasks: boolean;
+  readonly query: string;
+  readonly onQuery: (value: string) => void;
+  readonly onSwitch: () => void;
+}) {
+  const { Input } = useShellUi();
+  return (
+    <nav className="bb-phone-dock" aria-label="busyboy" data-tasks={tasks ? "true" : "false"}>
+      <ShellButton
+        variant="secondary"
+        size="icon-lg"
+        className="bb-phone-switch"
+        aria-label={tasks ? "chat" : "Task · 할 일과 전체 프로젝트 작업"}
+        onClick={onSwitch}
+      >
+        {tasks ? <MessageSquare size={22} /> : <ListChecks size={22} />}
+      </ShellButton>
+      <label className="bb-search-pill">
+        <SearchIcon />
+        {Input({
+          value: query,
+          placeholder: "Search",
+          "aria-label": "Search",
+          onChange: (event) => onQuery(event.target.value),
+        })}
+      </label>
+    </nav>
+  );
 }
 
 function Rail({
@@ -527,51 +576,208 @@ function Tile({
 }
 
 function PhoneSessions({
+  pinned,
+  showDirector,
   rows,
   now,
-  activeProjectId,
-  directorActive,
+  query,
   onOpen,
   onOpenDirector,
   onRetry,
-  tools,
 }: {
+  readonly pinned: readonly ManagerRow[];
+  readonly showDirector: boolean;
   readonly rows: readonly ManagerRow[];
   readonly now: number;
-  readonly activeProjectId: string | null;
-  readonly directorActive: boolean;
+  readonly query: string;
   readonly onOpen: (projectId: string) => void;
   readonly onOpenDirector: () => void;
   readonly onRetry: (projectKey: string) => void;
-  readonly tools?: ReactNode;
 }) {
+  const { empty } = useShellUi();
+  const nothing = !showDirector && pinned.length === 0 && rows.length === 0;
   return (
     <aside className="bb-phone-sessions" aria-label="채팅">
-      {tools ? <div className="bb-phone-sheet-tools">{tools}</div> : null}
-      <button
-        className="bb-row"
-        type="button"
-        data-active={directorActive}
-        onClick={onOpenDirector}
-      >
-        <span className="bb-avatar" data-color="blue">
-          디
-        </span>
-        <span className="bb-row-copy">
-          <strong>{DIRECTOR_TITLE}</strong>
-        </span>
-      </button>
+      {showDirector || pinned.length > 0 ? (
+        <div className="bb-pin-row">
+          {showDirector ? (
+            <button
+              className="bb-pin"
+              type="button"
+              aria-label={DIRECTOR_TITLE}
+              onClick={onOpenDirector}
+            >
+              <span className="bb-pin-face">
+                <span className="bb-avatar" data-color="blue">
+                  디
+                </span>
+                <span className="bb-hero-badge" aria-hidden="true">
+                  <StarIcon />
+                </span>
+              </span>
+              <span className="bb-pin-name">{DIRECTOR_TITLE}</span>
+            </button>
+          ) : null}
+          {pinned.map((row) => (
+            <PhonePin key={row.project.key} row={row} onOpen={onOpen} onRetry={onRetry} />
+          ))}
+        </div>
+      ) : null}
       {rows.map((row) => (
-        <ManagerRowButton
-          key={row.project.key}
-          row={row}
-          active={row.project.projectId === activeProjectId}
-          now={now}
-          onOpen={onOpen}
-          onRetry={onRetry}
-        />
+        <PhoneRow key={row.project.key} row={row} now={now} onOpen={onOpen} onRetry={onRetry} />
       ))}
+      {nothing && query.length > 0 ? empty({ title: "검색 결과 없음" }) : null}
     </aside>
+  );
+}
+
+function PhonePin({
+  row,
+  onOpen,
+  onRetry,
+}: {
+  readonly row: ManagerRow;
+  readonly onOpen: (projectId: string) => void;
+  readonly onRetry: (projectKey: string) => void;
+}) {
+  const pin = usePinMenu(row.project.key, row.project.pinned);
+  const failed = row.manager === null && row.preparing === "failed";
+  return (
+    <>
+      <button
+        className="bb-pin"
+        type="button"
+        aria-label={row.project.title}
+        {...pin.handlers}
+        onClick={() => {
+          if (pin.consumeSkip()) return;
+          onOpen(row.project.projectId);
+          if (failed) onRetry(row.project.key);
+        }}
+      >
+        <span className="bb-pin-face">
+          <Avatar project={row.project} tone={null} />
+        </span>
+        <span className="bb-pin-name">{row.project.title}</span>
+      </button>
+      {pin.menu}
+    </>
+  );
+}
+
+function PhoneRow({
+  row,
+  now,
+  onOpen,
+  onRetry,
+}: {
+  readonly row: ManagerRow;
+  readonly now: number;
+  readonly onOpen: (projectId: string) => void;
+  readonly onRetry: (projectKey: string) => void;
+}) {
+  const pin = usePinMenu(row.project.key, row.project.pinned);
+  const failed = row.manager === null && row.preparing === "failed";
+  return (
+    <>
+      <button
+        className="bb-row bb-phone-row"
+        type="button"
+        {...pin.handlers}
+        onClick={() => {
+          if (pin.consumeSkip()) return;
+          onOpen(row.project.projectId);
+          if (failed) onRetry(row.project.key);
+        }}
+      >
+        <Avatar project={row.project} tone={null} />
+        <span className="bb-phone-name">
+          <strong>{row.project.title}</strong>
+        </span>
+        <span className="bb-time">{formatActivityTime(row.activityAt, now)}</span>
+        <em className={failed ? "bb-failed bb-phone-preview" : "bb-phone-preview"}>
+          {failed
+            ? "매니저 준비 안 됨 · 다시 시도"
+            : row.snippet.trim() || (row.manager ? "새 매니저" : "매니저 준비 중")}
+        </em>
+        {row.needsYou ? (
+          <i className="bb-unread" aria-label="확인 필요" />
+        ) : (
+          <span className="bb-unread" />
+        )}
+      </button>
+      {pin.menu}
+    </>
+  );
+}
+
+function usePinMenu(projectKey: string, pinned: boolean) {
+  const host = useShellHost();
+  const { Menu, MenuItem } = useShellUi();
+  const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
+  const skipClick = useRef(false);
+  const hold = useRef<number | null>(null);
+  const origin = useRef({ x: 0, y: 0 });
+  const clear = () => {
+    if (hold.current != null) window.clearTimeout(hold.current);
+    hold.current = null;
+  };
+  const open = (x: number, y: number) => setPoint({ x, y });
+  return {
+    consumeSkip: () => {
+      if (!skipClick.current) return false;
+      skipClick.current = false;
+      return true;
+    },
+    handlers: {
+      onContextMenu: (event: MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+        open(event.clientX, event.clientY);
+      },
+      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        origin.current = { x: event.clientX, y: event.clientY };
+        clear();
+        hold.current = window.setTimeout(() => {
+          skipClick.current = true;
+          open(origin.current.x, origin.current.y);
+        }, 480);
+      },
+      onPointerUp: clear,
+      onPointerCancel: clear,
+      onPointerMove: (event: PointerEvent<HTMLButtonElement>) => {
+        if (hold.current == null) return;
+        if (Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y) > 8) {
+          clear();
+        }
+      },
+    },
+    menu: point ? (
+      <Menu
+        label="행 메뉴"
+        anchor={point}
+        open
+        onOpenChange={(next) => {
+          if (!next) setPoint(null);
+        }}
+      >
+        <MenuItem
+          onClick={() => {
+            host.togglePin(projectKey);
+            setPoint(null);
+          }}
+        >
+          {pinned ? "고정 해제" : "고정"}
+        </MenuItem>
+      </Menu>
+    ) : null,
+  };
+}
+
+function matchesQuery(row: ManagerRow, query: string): boolean {
+  if (query.length === 0) return true;
+  return (
+    row.project.title.toLowerCase().includes(query) || row.snippet.toLowerCase().includes(query)
   );
 }
 
@@ -792,20 +998,39 @@ function ManagerChat({
   return (
     <>
       <header className="bb-chat-head">
-        <SessionsButton onOpen={onOpenSessions} />
+        {host.phone ? (
+          <ShellButton
+            variant="ghost"
+            size="icon"
+            aria-label="뒤로"
+            onClick={() => host.navigate({ kind: "home" })}
+          >
+            <ChevronLeft />
+          </ShellButton>
+        ) : (
+          <SessionsButton onOpen={onOpenSessions} />
+        )}
         <div className="bb-who">
           <span className="bb-avatar" data-color={isAvatarColor(color) ? color : "violet"}>
             {project.title.slice(0, 1).toUpperCase()}
           </span>
           <span className="bb-chat-copy">
-            <strong>busyboy 매니저</strong>
+            <strong>{host.phone ? project.title : "busyboy 매니저"}</strong>
             <span>
               {baseName(project.workspaceRoot)}
               {manager.branch ? ` · ${manager.branch}` : ""}
             </span>
           </span>
         </div>
-        <div className="bb-head-actions">
+        {host.phone ? (
+          <ChatMenu
+            items={[
+              { label: "정보 패널", onClick: () => host.patchPrefs({ panelOpen: true }) },
+              { label: `작업 ${active.length}`, onClick: onOpenWork },
+            ]}
+          />
+        ) : null}
+        <div className={host.phone ? "hidden" : "bb-head-actions"}>
           <ShellButton variant="outline" size="sm" onClick={onOpenWork}>
             작업 {active.length}
           </ShellButton>
@@ -1057,19 +1282,32 @@ function SessionsButton({ onOpen }: { readonly onOpen: () => void }) {
 function DirectorChat({
   renderMarkdown,
   onOpenSessions,
+  onCreate,
 }: {
   readonly renderMarkdown?: (input: {
     readonly text: string;
     readonly streaming: boolean;
   }) => ReactNode;
   readonly onOpenSessions: () => void;
+  readonly onCreate: () => void;
 }) {
   const host = useShellHost();
   const messages = visibleMessages(host.messages);
   return (
     <>
       <header className="bb-chat-head">
-        <SessionsButton onOpen={onOpenSessions} />
+        {host.phone ? (
+          <ShellButton
+            variant="ghost"
+            size="icon"
+            aria-label="뒤로"
+            onClick={() => host.navigate({ kind: "home" })}
+          >
+            <ChevronLeft />
+          </ShellButton>
+        ) : (
+          <SessionsButton onOpen={onOpenSessions} />
+        )}
         <div className="bb-who">
           <span className="bb-avatar" data-color="blue">
             디
@@ -1079,6 +1317,7 @@ function DirectorChat({
             <span>팀 리드</span>
           </span>
         </div>
+        {host.phone ? <ChatMenu items={[{ label: "새 프로젝트", onClick: onCreate }]} /> : null}
       </header>
       <div className="bb-timeline">
         <div className="bb-thread">

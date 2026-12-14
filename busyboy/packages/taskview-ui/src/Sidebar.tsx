@@ -60,21 +60,49 @@ export function TaskSidebar({
   );
 }
 
-export function phoneSwitcherItems(projects: readonly TodoProject[]) {
-  return [
-    ...SMART_LISTS.map((item) => ({
-      value: listValue(item),
-      label: listLabel(item, projects),
-    })),
-    ...projects.map((project) => ({
-      value: listValue({ kind: "project", id: project.id }),
-      label: project.name,
-    })),
-  ];
-}
-
-export function listFromSwitcherValue(value: string): ListRef | null {
-  return listFromValue(value);
+export function TaskDrawerList({
+  projects,
+  todos,
+  today,
+  list,
+  onSelect,
+}: {
+  readonly projects: readonly TodoProject[];
+  readonly todos: readonly Todo[];
+  readonly today: string;
+  readonly list: ListRef;
+  readonly onSelect: (list: ListRef) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5 p-2">
+      {SMART_LISTS.map((item) => (
+        <ListRow
+          key={item.id}
+          label={listLabel(item, projects)}
+          active={sameList(item, list)}
+          attention={needsAttention(todos, item, today)}
+          onSelect={() => onSelect(item)}
+        />
+      ))}
+      {projects.length > 0 ? (
+        <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">프로젝트</p>
+      ) : null}
+      {projects.map((project) => {
+        const item: ListRef = { kind: "project", id: project.id };
+        return (
+          <ListRow
+            key={project.id}
+            label={project.name}
+            count={project.openCount}
+            color={projectColor(projects, project.id)}
+            active={sameList(item, list)}
+            attention={needsAttention(todos, item, today)}
+            onSelect={() => onSelect(item)}
+          />
+        );
+      })}
+    </div>
+  );
 }
 
 function ListRow({
@@ -98,7 +126,7 @@ function ListRow({
     variant: "ghost",
     "aria-current": active ? "page" : undefined,
     onClick: onSelect,
-    className: `h-8 w-full shrink-0 justify-start gap-2 rounded-md px-2.5 text-left text-sm font-normal max-md:w-auto sm:h-8 ${active ? "bg-accent text-foreground" : "text-foreground/85 hover:bg-accent/70"}`,
+    className: `h-11 w-full shrink-0 justify-start gap-2 rounded-xl px-2.5 text-left text-sm font-normal sm:h-8 sm:rounded-md ${active ? "bg-accent text-foreground" : "text-foreground/85 hover:bg-accent/70"}`,
     children: (
       <>
         {color ? <ProjectSwatch color={color} /> : null}
@@ -118,18 +146,6 @@ function ListRow({
 
 function sameList(left: ListRef, right: ListRef): boolean {
   return left.kind === right.kind && left.id === right.id;
-}
-
-function listValue(list: ListRef): string {
-  return list.kind === "smart" ? `smart:${list.id}` : `project:${list.id}`;
-}
-
-function listFromValue(value: string): ListRef | null {
-  if (value === "smart:all" || value === "smart:today") {
-    return { kind: "smart", id: value.slice("smart:".length) as "all" | "today" };
-  }
-  if (value.startsWith("project:")) return { kind: "project", id: value.slice("project:".length) };
-  return null;
 }
 
 function needsAttention(todos: readonly Todo[], list: ListRef, today: string): boolean {

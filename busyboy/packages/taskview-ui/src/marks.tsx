@@ -25,7 +25,7 @@ export function PriorityCheckbox({
         event.stopPropagation();
         onToggle();
       }}
-      className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[4px] border-2 bg-transparent ${priorityClass(priority)}`}
+      className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 bg-transparent sm:size-4 sm:rounded-[4px] ${priorityClass(priority)}`}
     >
       {completed ? <Check className="size-3" strokeWidth={2.5} /> : null}
     </button>

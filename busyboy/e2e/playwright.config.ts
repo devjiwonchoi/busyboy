@@ -38,7 +38,11 @@ export default defineConfig({
     {
       name: "mobile",
       testMatch: /mobile\.spec/,
-      use: { ...devices["iPhone 14"], browserName: "chromium" },
+      use: {
+        ...devices["iPhone 14"],
+        browserName: "chromium",
+        viewport: { width: 390, height: 844 },
+      },
     },
   ],
 });

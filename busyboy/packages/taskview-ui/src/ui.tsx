@@ -9,7 +9,7 @@ import {
 
 export type TaskButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   readonly variant?: "default" | "ghost";
-  readonly size?: "sm" | "icon-sm";
+  readonly size?: "sm" | "icon" | "icon-sm" | "icon-lg" | "icon-xl";
 };
 
 /** Matches the input slot the shell already receives from T3. */
@@ -46,6 +46,15 @@ export type TaskHeader = (props: {
   readonly actions?: ReactNode;
 }) => ReactNode;
 
+export type TaskSheet = (props: {
+  readonly open: boolean;
+  readonly onClose: () => void;
+  readonly title: string;
+  readonly side?: "left" | "bottom";
+  readonly showCloseButton?: boolean;
+  readonly children: ReactNode;
+}) => ReactNode;
+
 export type TaskCopy = {
   readonly todoAdded: string;
   readonly todoFailed: string;
@@ -78,6 +87,9 @@ const TaskPullRequestContext = createContext<((props: TaskPullRequestProps) => R
 const TaskSwitcherContext = createContext<TaskSwitcher | null>(null);
 const TaskEmptyContext = createContext<TaskEmpty | null>(null);
 const TaskHeaderContext = createContext<TaskHeader | null>(null);
+const TaskSheetContext = createContext<TaskSheet | null>(null);
+const TaskPhoneContext = createContext(false);
+const TaskQueryContext = createContext("");
 const ignoreNotice = () => undefined;
 
 export function TaskViewUiProvider({
@@ -105,6 +117,9 @@ export function TaskViewFieldsProvider({
   switcher,
   empty,
   header,
+  sheet,
+  phone = false,
+  query = "",
   children,
 }: {
   readonly input: (props: TaskInputProps) => ReactNode;
@@ -114,6 +129,9 @@ export function TaskViewFieldsProvider({
   readonly switcher: TaskSwitcher;
   readonly empty: TaskEmpty;
   readonly header: TaskHeader;
+  readonly sheet: TaskSheet;
+  readonly phone?: boolean;
+  readonly query?: string;
   readonly children: ReactNode;
 }) {
   return (
@@ -123,7 +141,13 @@ export function TaskViewFieldsProvider({
           <TaskCopyContext value={copy}>
             <TaskSwitcherContext value={switcher}>
               <TaskEmptyContext value={empty}>
-                <TaskHeaderContext value={header}>{children}</TaskHeaderContext>
+                <TaskHeaderContext value={header}>
+                  <TaskSheetContext value={sheet}>
+                    <TaskPhoneContext value={phone}>
+                      <TaskQueryContext value={query}>{children}</TaskQueryContext>
+                    </TaskPhoneContext>
+                  </TaskSheetContext>
+                </TaskHeaderContext>
               </TaskEmptyContext>
             </TaskSwitcherContext>
           </TaskCopyContext>
@@ -179,6 +203,22 @@ export function useTaskSwitcher(): TaskSwitcher {
 
 export function useTaskEmpty(): TaskEmpty {
   const value = use(TaskEmptyContext);
+  if (value === null) {
+    throw new Error("TaskViewFieldsProvider is missing");
+  }
+  return value;
+}
+
+export function useTaskPhone(): boolean {
+  return use(TaskPhoneContext);
+}
+
+export function useTaskQuery(): string {
+  return use(TaskQueryContext);
+}
+
+export function useTaskSheet(): TaskSheet {
+  const value = use(TaskSheetContext);
   if (value === null) {
     throw new Error("TaskViewFieldsProvider is missing");
   }
