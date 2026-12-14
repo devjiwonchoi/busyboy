@@ -322,24 +322,21 @@ export function TaskView({
                   });
                 }}
                 onHandOff={() =>
-                  resolved.handOff(selected.id).then(
-                    () => notify({ type: "success", title: copy.handedOff }),
-                    () => notify({ type: "error", title: copy.handOffFailed }),
-                  )
+                  resolved
+                    .handOff(selected.id)
+                    .catch(() => notify({ type: "error", title: copy.handOffFailed }))
                 }
                 onOpenManagerThread={onOpenManagerThread}
                 onRequestSpecChanges={(id, text) => {
-                  void resolved.requestSpecChanges(id, text).then(
-                    () => notify({ type: "success", title: copy.changesSent }),
-                    () => notify({ type: "error", title: copy.changesFailed }),
-                  );
+                  void resolved
+                    .requestSpecChanges(id, text)
+                    .catch(() => notify({ type: "error", title: copy.changesFailed }));
                   onRequestSpecChanges?.(id);
                 }}
                 onConfirmSpec={(id) => {
-                  void resolved.confirmSpec(id).then(
-                    () => notify({ type: "success", title: copy.specConfirmed }),
-                    () => notify({ type: "error", title: copy.specConfirmFailed }),
-                  );
+                  void resolved
+                    .confirmSpec(id)
+                    .catch(() => notify({ type: "error", title: copy.specConfirmFailed }));
                   onConfirmSpec?.(id);
                 }}
                 managerTitle={

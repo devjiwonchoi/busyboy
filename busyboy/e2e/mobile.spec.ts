@@ -45,6 +45,36 @@ async function expectAtLeast(
   expect(box!.height).toBeGreaterThanOrEqual(height - 1);
 }
 
+async function watchToasts(page: Page) {
+  await page.evaluate(() => {
+    const win = window as Window & {
+      __busyboyToasts?: string[];
+      __busyboyToastWatch?: MutationObserver;
+    };
+    if (win.__busyboyToastWatch) return;
+    const seen: string[] = [];
+    win.__busyboyToasts = seen;
+    const take = () => {
+      for (const node of document.querySelectorAll("[data-slot='toast-title']")) {
+        const text = (node.textContent ?? "").trim();
+        if (text.length > 0 && !seen.includes(text)) seen.push(text);
+      }
+    };
+    const observer = new MutationObserver(take);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    win.__busyboyToastWatch = observer;
+    take();
+  });
+}
+
+async function expectNoSuccessToast(page: Page, title: string) {
+  await expect(page.locator("[data-slot='toast-title']", { hasText: title })).toHaveCount(0);
+  const seen = await page.evaluate(
+    () => (window as Window & { __busyboyToasts?: string[] }).__busyboyToasts ?? [],
+  );
+  expect(seen).not.toContain(title);
+}
+
 async function expectSize(
   locator: { boundingBox: () => Promise<{ width: number; height: number; x: number } | null> },
   width: number | null,
@@ -114,6 +144,7 @@ test("a phone pairs, opens a chat, sends, and comes back", async ({ page }) => {
 test("a phone hires a manager, then adds and completes a task", async ({ page }) => {
   test.setTimeout(300_000);
   await openApp(page);
+  await watchToasts(page);
   // Desktop e2e already created "shop" in this database. New names keep this thread empty.
   for (const name of ["가게", "장터", "표지", "회의", "일정"]) {
     await expectReply(page, `${name} 매니저가 준비됐어요.`, `${name} 프로젝트 시작하자`);
@@ -230,6 +261,7 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
     await expect(
       page.getByRole("button", { name: new RegExp(title.split(" ")[0]!) }),
     ).toBeVisible();
+    await expectNoSuccessToast(page, "할 일을 추가했어요.");
   }
   await fab.click();
   const quickSheet = page.locator("[data-slot=sheet-popup]");
@@ -370,8 +402,8 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   config.allowedProjects = [managerRoot];
   NodeFS.writeFileSync(configPath, JSON.stringify(config));
   await detail.getByRole("button", { name: "에이전트에게 넘기기" }).click();
-  await expect(page.getByText("매니저에게 넘겼어요.").first()).toBeVisible();
   await expect(detail.getByText(/매니저가 스펙 초안을 올렸어요/)).toBeVisible({ timeout: 60_000 });
+  await expectNoSuccessToast(page, "매니저에게 넘겼어요.");
   await expect(detail.getByText("Ship the todo.")).toBeVisible();
   const specBody = detail.locator("[data-spec-body]");
   const specActions = detail.locator("[data-spec-actions]");
@@ -385,7 +417,7 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(detail.getByRole("button", { name: "수정 요청" })).toBeVisible();
   await expect(detail.getByRole("textbox", { name: "메모" })).not.toHaveValue(/busyboy:/);
   await expect(page.getByText(/<!--\s*busyboy:/)).toHaveCount(0);
-  await expect(page.getByText("매니저에게 넘겼어요.").first()).toBeHidden();
+  await expectNoSuccessToast(page, "매니저에게 넘겼어요.");
   await page.screenshot({
     path: NodePath.join(shots, "phone-detail-handoff.png"),
     scale: "css",
@@ -393,12 +425,12 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await detail.getByRole("button", { name: "수정 요청" }).click();
   await detail.getByRole("textbox", { name: "수정 요청" }).fill("날짜를 빼 주세요");
   await detail.getByRole("button", { name: "보내기" }).click();
-  await expect(page.getByText("수정 요청을 보냈어요.").first()).toBeVisible();
   await expect(detail.getByText("날짜를 빼 주세요")).toBeVisible({ timeout: 60_000 });
+  await expectNoSuccessToast(page, "수정 요청을 보냈어요.");
   await detail.getByRole("button", { name: "스펙 확정" }).click();
-  await expect(page.getByText("스펙을 확정했어요.").first()).toBeVisible();
   await expect(detail.getByText("확정된 스펙", { exact: true })).toBeVisible();
   await expect(detail.getByText("날짜를 빼 주세요")).toBeVisible();
+  await expectNoSuccessToast(page, "스펙을 확정했어요.");
   await page.screenshot({
     path: NodePath.join(shots, "phone-detail-confirmed.png"),
     scale: "css",
@@ -445,6 +477,8 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await page.screenshot({ path: NodePath.join(shots, "phone-info-sheet.png"), scale: "css" });
   await infoSheet.getByRole("button", { name: "보관" }).click();
   await expect(infoSheet).toBeHidden();
+  await expectNoSuccessToast(page, "보관했어요.");
+  await expect(page.getByRole("button", { name: "되돌리기" })).toHaveCount(0);
   await expect(page.locator("header").getByText("장터")).toHaveCount(0);
   await expect(page.getByText("매니저를 준비하고 있어요")).toHaveCount(0);
   await expect(chat(page).getByRole("button", { name: /디렉터/ })).toBeVisible();

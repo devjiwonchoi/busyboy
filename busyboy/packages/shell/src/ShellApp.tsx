@@ -1901,7 +1901,7 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
       notify({ type: "error", title: result.message });
       return;
     }
-    notify({ type: "success", title: "프로젝트를 열었어요." });
+    if (!host.phone) notify({ type: "success", title: "프로젝트를 열었어요." });
     onClose();
   };
 

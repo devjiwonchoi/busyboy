@@ -1239,6 +1239,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
             toastManager.add({ type: "error", title: failureText(result) });
             return;
           }
+          if (phone) return;
           if (!archived) {
             toastManager.add({ type: "success", title: shellCopy.unarchived });
             return;
