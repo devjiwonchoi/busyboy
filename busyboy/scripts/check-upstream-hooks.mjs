@@ -82,8 +82,10 @@ for (const path of names) {
   const [added, removed] = stat.split("\t");
   const lines = Number(added) + Number(removed);
   if (!Number.isFinite(lines) || lines <= LINE_BUDGET) continue;
-  const row = hooks.split("\n").find((line) => line.includes(`\`${path}\``));
-  if (row?.includes("justification:")) continue;
+  const justified = hooks
+    .split("\n")
+    .some((line) => line.includes(`\`${path}\``) && line.includes("justification:"));
+  if (justified) continue;
   overBudget.push(`${path} changes ${lines} lines (budget ${LINE_BUDGET})`);
 }
 
