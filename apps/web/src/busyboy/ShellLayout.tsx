@@ -1414,7 +1414,10 @@ function resolveModel(
     const entry = entries.find((item) => item.instanceId === instanceId);
     if (entry && slug) return { instanceId: entry.instanceId, model: slug };
   }
-  const entry = entries.find((item) => item.enabled && item.isAvailable);
+  const available = entries.filter((item) => item.enabled && item.isAvailable);
+  // The dev server seeds Replay (dev) for this UI. A probed claude binary that exits 127
+  // must not take the turn away from it.
+  const entry = available.find((item) => String(item.instanceId) === "devReplay") ?? available[0];
   const model =
     entry?.models.find((item) => item.isDefault && !item.isCustom) ??
     entry?.models.find((item) => !item.isCustom);
