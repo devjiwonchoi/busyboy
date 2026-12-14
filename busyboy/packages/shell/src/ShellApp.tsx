@@ -272,13 +272,17 @@ export function ShellApp({
           />
         )}
         {chat && !host.phone ? sessionList(true) : null}
-        <div className="bb-main">
+        <div
+          className={
+            showPhoneDock ? "bb-main pb-[calc(env(safe-area-inset-bottom)+5.25rem)]" : "bb-main"
+          }
+        >
           {phoneHome ? (
-            <div className="bb-phone-home">
-              <div className="bb-phone-top">
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+              <div className="flex items-center justify-between px-3.5 pt-1.5">
                 <ShellButton
                   variant="secondary"
-                  size="icon"
+                  size="icon-xl"
                   className="rounded-full"
                   aria-label="설정"
                   onClick={() => host.navigate({ kind: "settings" })}
@@ -287,7 +291,7 @@ export function ShellApp({
                 </ShellButton>
                 <ShellButton
                   variant="secondary"
-                  size="icon"
+                  size="icon-xl"
                   className="rounded-full"
                   aria-label="새 프로젝트"
                   onClick={() => setCreating(true)}
@@ -488,22 +492,32 @@ function PhoneDock({
 }) {
   const { Input } = useShellUi();
   return (
-    <nav className="bb-phone-dock" aria-label="busyboy" data-tasks={tasks ? "true" : "false"}>
+    <nav
+      className={
+        tasks
+          ? "fixed inset-x-3 right-[4.75rem] bottom-[calc(env(safe-area-inset-bottom)+0.625rem)] z-30 flex items-center gap-2.5"
+          : "fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.625rem)] z-30 flex items-center gap-2.5"
+      }
+      aria-label="busyboy"
+      data-tasks={tasks ? "true" : "false"}
+    >
       <ShellButton
         variant="secondary"
-        size="icon-lg"
-        className="bb-phone-switch"
+        size="icon-xl"
+        className="rounded-2xl"
         aria-label={tasks ? "chat" : "Task · 할 일과 전체 프로젝트 작업"}
         onClick={onSwitch}
       >
         {tasks ? <MessageSquare size={22} /> : <ListChecks size={22} />}
       </ShellButton>
-      <label className="bb-search-pill">
+      <label className="flex h-12 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-white/8 pr-3 pl-3.5 text-muted-foreground">
         <SearchIcon />
         {Input({
           value: query,
           placeholder: "검색",
           "aria-label": "검색",
+          unstyled: true,
+          className: "bg-transparent",
           onChange: (event) => onQuery(event.target.value),
         })}
       </label>
@@ -606,26 +620,32 @@ function PhoneSessions({
   const { empty } = useShellUi();
   const nothing = !showDirector && pinned.length === 0 && rows.length === 0;
   return (
-    <aside className="bb-phone-sessions" aria-label="채팅">
+    <aside
+      className="bb-phone-sessions flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto bg-transparent px-5 pt-6 pb-[calc(env(safe-area-inset-bottom)+5.5rem)]"
+      aria-label="채팅"
+    >
       {showDirector || pinned.length > 0 ? (
-        <div className="bb-pin-row">
+        <div className="bb-pin-row flex justify-center gap-5 overflow-x-auto px-4 pt-5 pb-3">
           {showDirector ? (
             <ShellButton
               variant="ghost"
-              className="bb-pin"
+              className="bb-pin flex h-auto w-[5.5rem] flex-none flex-col items-center gap-1.5 bg-transparent p-0"
               type="button"
               aria-label={DIRECTOR_TITLE}
               onClick={onOpenDirector}
             >
-              <span className="bb-pin-face">
-                <span className="bb-avatar" data-color="blue">
+              <span className="relative size-[4.75rem]">
+                <span
+                  className="bb-avatar size-[4.75rem]! rounded-full! text-2xl!"
+                  data-color="blue"
+                >
                   디
                 </span>
                 <span className="bb-hero-badge" aria-hidden="true">
                   <StarIcon />
                 </span>
               </span>
-              <span className="bb-pin-name">{DIRECTOR_TITLE}</span>
+              <span className="max-w-full truncate text-xs font-semibold">{DIRECTOR_TITLE}</span>
             </ShellButton>
           ) : null}
           {pinned.map((row) => (
@@ -656,7 +676,7 @@ function PhonePin({
     <>
       <ShellButton
         variant="ghost"
-        className="bb-pin"
+        className="bb-pin flex h-auto w-[5.5rem] flex-none flex-col items-center gap-1.5 bg-transparent p-0"
         type="button"
         aria-label={row.project.title}
         {...pin.handlers}
@@ -666,10 +686,14 @@ function PhonePin({
           if (failed) onRetry(row.project.key);
         }}
       >
-        <span className="bb-pin-face">
-          <Avatar project={row.project} tone={null} />
+        <span className="relative size-[4.75rem]">
+          <Avatar
+            project={row.project}
+            tone={null}
+            className="size-[4.75rem]! rounded-full! text-2xl!"
+          />
         </span>
-        <span className="bb-pin-name">{row.project.title}</span>
+        <span className="max-w-full truncate text-xs font-semibold">{row.project.title}</span>
       </ShellButton>
       {pin.menu}
     </>
@@ -699,7 +723,7 @@ function PhoneRow({
     <>
       <ShellButton
         variant="ghost"
-        className="bb-row bb-phone-row"
+        className="bb-phone-row grid h-auto w-full min-h-18 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-xl bg-transparent px-3.5 py-2.5 text-left"
         type="button"
         {...pin.handlers}
         onClick={() => {
@@ -708,20 +732,33 @@ function PhoneRow({
           if (failed) onRetry(row.project.key);
         }}
       >
-        <Avatar project={row.project} tone={null} />
-        <span className="bb-phone-name">
-          <strong>{row.project.title}</strong>
+        <Avatar
+          project={row.project}
+          tone={null}
+          className="row-span-2 size-12! rounded-full! text-lg!"
+        />
+        <span className="min-w-0">
+          <strong className="block truncate text-base font-semibold">{row.project.title}</strong>
         </span>
         <span className="bb-time">{formatActivityTime(row.activityAt, now)}</span>
-        <em className={failed ? "bb-failed bb-phone-preview" : "bb-phone-preview"}>
+        <em
+          className={
+            failed
+              ? "bb-failed bb-phone-preview col-start-2 truncate text-sm not-italic text-muted-foreground"
+              : "bb-phone-preview col-start-2 truncate text-sm not-italic text-muted-foreground"
+          }
+        >
           {failed
             ? "매니저 준비 안 됨 · 다시 시도"
             : row.snippet || (row.manager ? "" : "매니저 준비 중")}
         </em>
         {unread ? (
-          <i className="bb-unread" aria-label="확인 필요" />
+          <i
+            className="bb-unread size-2 justify-self-end rounded-full bg-primary"
+            aria-label="확인 필요"
+          />
         ) : (
-          <span className="bb-unread" />
+          <span className="size-2 justify-self-end" />
         )}
       </ShellButton>
       {pin.menu}
@@ -949,15 +986,17 @@ function ManagerRowButton({
 function Avatar({
   project,
   tone,
+  className,
 }: {
   readonly project: ShellProject;
   readonly tone: "green" | "yellow" | null;
+  readonly className?: string;
 }) {
   const host = useShellHost();
   const stored = host.prefs.avatar[project.key];
   const color = stored && isAvatarColor(stored) ? stored : avatarForName(project.title);
   return (
-    <span className="bb-avatar" data-color={color}>
+    <span className={className ? `bb-avatar ${className}` : "bb-avatar"} data-color={color}>
       {project.title.slice(0, 1).toUpperCase()}
       {tone ? <i className="bb-dot" data-tone={tone} /> : null}
     </span>
@@ -1019,7 +1058,13 @@ function ManagerChat({
   const messages = host.phone ? conversationFromAsk(shown) : shown;
   return (
     <>
-      <header className="bb-chat-head">
+      <header
+        className={
+          host.phone
+            ? "bb-chat-head grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center"
+            : "bb-chat-head"
+        }
+      >
         {host.phone ? (
           <ShellButton
             variant="ghost"
@@ -1032,13 +1077,16 @@ function ManagerChat({
         ) : (
           <SessionsButton onOpen={onOpenSessions} />
         )}
-        <div className="bb-who">
-          <span className="bb-avatar" data-color={isAvatarColor(color) ? color : "violet"}>
+        <div className={host.phone ? "bb-who justify-center text-base text-foreground" : "bb-who"}>
+          <span
+            className={host.phone ? "bb-avatar size-7! rounded-full! text-xs!" : "bb-avatar"}
+            data-color={isAvatarColor(color) ? color : "violet"}
+          >
             {project.title.slice(0, 1).toUpperCase()}
           </span>
           <span className="bb-chat-copy">
             <strong>{host.phone ? project.title : "busyboy 매니저"}</strong>
-            <span>
+            <span className={host.phone ? "hidden" : undefined}>
               {baseName(project.workspaceRoot)}
               {manager.branch ? ` · ${manager.branch}` : ""}
             </span>
@@ -1129,7 +1177,13 @@ function PendingManager({
   const host = useShellHost();
   return (
     <>
-      <header className="bb-chat-head">
+      <header
+        className={
+          host.phone
+            ? "bb-chat-head grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center"
+            : "bb-chat-head"
+        }
+      >
         <strong>{project.title}</strong>
         <div className="bb-grow" />
         <ShellButton
@@ -1231,9 +1285,10 @@ function Transcript({
     readonly streaming: boolean;
   }) => ReactNode;
 }) {
+  const host = useShellHost();
   return messages.map((message, index) => {
     const user = message.role === "user";
-    const header = showsAuthorHeader(messages, index);
+    const header = showsAuthorHeader(messages, index) && !host.phone;
     return (
       <article
         key={message.id}
@@ -1250,9 +1305,19 @@ function Transcript({
           </div>
         ) : null}
         {user || renderMarkdown === undefined ? (
-          <p className="bb-bubble">{message.text}</p>
+          <p
+            className={
+              host.phone
+                ? user
+                  ? "bb-bubble rounded-2xl bg-white/14 px-3.5 py-2.5"
+                  : "bb-bubble rounded-2xl bg-card px-3.5 py-2.5"
+                : "bb-bubble"
+            }
+          >
+            {message.text}
+          </p>
         ) : (
-          <div className="bb-prose">
+          <div className={host.phone ? "bb-prose rounded-2xl bg-card px-3.5 py-2.5" : "bb-prose"}>
             {renderMarkdown({ text: message.text, streaming: message.streaming })}
           </div>
         )}
@@ -1324,7 +1389,13 @@ function DirectorChat({
   const messages = host.phone ? conversationFromAsk(shown) : shown;
   return (
     <>
-      <header className="bb-chat-head">
+      <header
+        className={
+          host.phone
+            ? "bb-chat-head grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center"
+            : "bb-chat-head"
+        }
+      >
         {host.phone ? (
           <ShellButton
             variant="ghost"
@@ -1337,13 +1408,16 @@ function DirectorChat({
         ) : (
           <SessionsButton onOpen={onOpenSessions} />
         )}
-        <div className="bb-who">
-          <span className="bb-avatar" data-color="blue">
+        <div className={host.phone ? "bb-who justify-center text-base text-foreground" : "bb-who"}>
+          <span
+            className={host.phone ? "bb-avatar size-7! rounded-full! text-xs!" : "bb-avatar"}
+            data-color="blue"
+          >
             디
           </span>
           <span className="bb-chat-copy">
             <strong>{DIRECTOR_TITLE}</strong>
-            <span>팀 리드</span>
+            <span className={host.phone ? "hidden" : undefined}>팀 리드</span>
           </span>
         </div>
         {host.phone ? <ChatMenu items={[{ label: "새 프로젝트", onClick: onCreate }]} /> : null}

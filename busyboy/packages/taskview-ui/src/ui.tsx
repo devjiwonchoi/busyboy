@@ -3,6 +3,7 @@ import {
   use,
   type ButtonHTMLAttributes,
   type ChangeEvent,
+  type CSSProperties,
   type ReactNode,
   type TextareaHTMLAttributes,
 } from "react";
@@ -18,6 +19,8 @@ export type TaskInputProps = {
   readonly placeholder?: string;
   readonly "aria-label"?: string;
   readonly className?: string;
+  readonly unstyled?: boolean;
+  readonly style?: CSSProperties;
   readonly onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
 };
 

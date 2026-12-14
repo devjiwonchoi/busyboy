@@ -152,10 +152,12 @@ const shellUi: ShellUi = {
   Input: (props) => (
     <Input
       nativeInput
+      unstyled={props.unstyled === true}
       {...(props.value !== undefined ? { value: props.value } : {})}
       {...(props.placeholder !== undefined ? { placeholder: props.placeholder } : {})}
       {...(props["aria-label"] !== undefined ? { "aria-label": props["aria-label"] } : {})}
       {...(props.className !== undefined ? { className: props.className } : {})}
+      {...(props.style !== undefined ? { style: props.style } : {})}
       {...(props.onChange ? { onChange: props.onChange } : {})}
     />
   ),
@@ -216,11 +218,21 @@ const shellUi: ShellUi = {
         if (!next) onClose();
       }}
     >
-      <SheetPopup showCloseButton={showCloseButton} side={side}>
+      <SheetPopup
+        showCloseButton={showCloseButton}
+        side={side}
+        className={
+          side === "bottom"
+            ? "rounded-t-3xl border-0 bg-zinc-800"
+            : side === "left"
+              ? "w-[calc(100%-4.75rem)] max-w-none"
+              : undefined
+        }
+      >
         <SheetHeader className="sr-only">
           <SheetTitle>{title}</SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto" data-busyboy-sheet={side}>
+        <div className="min-h-0 flex-1 overflow-y-auto bg-transparent" data-busyboy-sheet={side}>
           {children}
         </div>
       </SheetPopup>

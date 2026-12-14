@@ -205,7 +205,7 @@ export function TaskView({
             onClose: () => setAdding(false),
             children: (
               <form
-                className="mx-1 mb-2 rounded-2xl bg-card px-3 pt-3 pb-2"
+                className="px-4 pt-4 pb-3"
                 onSubmit={(event) => {
                   event.preventDefault();
                   const text = draft.trim();
@@ -244,6 +244,8 @@ export function TaskView({
                   value: draft,
                   "aria-label": "할 일 추가",
                   placeholder: "할 일 추가",
+                  unstyled: true,
+                  className: "bg-transparent text-base",
                   onChange: (event) => setDraft(event.target.value),
                 })}
                 <div className="mt-2 flex items-center gap-1">

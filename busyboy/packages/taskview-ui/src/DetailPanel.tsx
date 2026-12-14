@@ -391,7 +391,20 @@ function TitleField({
       {createElement(input, {
         value: draft,
         "aria-label": "제목",
-        ...(large ? { className: "h-auto text-2xl font-semibold" } : {}),
+        ...(large
+          ? {
+              unstyled: true,
+              className: "bg-transparent",
+              style: {
+                height: "auto",
+                fontSize: "1.5rem",
+                fontWeight: 600,
+                lineHeight: 1.3,
+                background: "transparent",
+                paddingInline: 0,
+              },
+            }
+          : {}),
         onChange: (event) => setDraft(event.target.value),
       })}
     </div>
@@ -411,6 +424,7 @@ function NoteField({
     "aria-label": "메모",
     placeholder: "메모",
     rows: 4,
+    style: { resize: "none" },
     onBlur: (event) => {
       if (event.currentTarget.value !== note) onCommit(event.currentTarget.value);
     },

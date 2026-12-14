@@ -2,6 +2,7 @@ import {
   createContext,
   use,
   type ChangeEvent,
+  type CSSProperties,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -11,7 +12,7 @@ import {
 export type ShellButtonProps = {
   readonly type?: "button" | "submit";
   readonly variant?: "default" | "ghost" | "outline" | "secondary";
-  readonly size?: "default" | "sm" | "icon" | "icon-sm" | "icon-lg";
+  readonly size?: "default" | "sm" | "icon" | "icon-sm" | "icon-lg" | "icon-xl";
   readonly className?: string;
   readonly disabled?: boolean;
   readonly "aria-label"?: string;
@@ -47,6 +48,8 @@ export type ShellUi = {
     readonly placeholder?: string;
     readonly "aria-label"?: string;
     readonly className?: string;
+    readonly unstyled?: boolean;
+    readonly style?: CSSProperties;
     readonly onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
   }) => ReactNode;
   readonly Textarea: (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => ReactNode;
