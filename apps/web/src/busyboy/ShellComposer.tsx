@@ -265,7 +265,10 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
   const onSend: ChatComposerProps["onSend"] = () => {
     if (sendInFlightRef.current || isSendBusy) return;
     const text = promptRef.current.trim();
-    const snapshot = [...composerImagesRef.current, ...composerFilesRef.current];
+    const draft = useComposerDraftStore.getState().getComposerDraft(threadRef);
+    const fromDraft = [...(draft?.images ?? []), ...(draft?.files ?? [])];
+    const fromRefs = [...composerImagesRef.current, ...composerFilesRef.current];
+    const snapshot = fromDraft.length > 0 ? fromDraft : fromRefs;
     if (text.length === 0 && snapshot.length === 0) return;
     const outgoing = text.length > 0 ? text : ATTACHMENT_ONLY_BOOTSTRAP_PROMPT;
     const target = threadRef;

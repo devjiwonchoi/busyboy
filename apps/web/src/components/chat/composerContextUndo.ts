@@ -71,6 +71,8 @@ export function useRetainedContextPayloads(draftTargetKey: string): RetainedCont
 
 export function reconcileAttachmentContextReferences(input: {
   referencedContextIds: ReadonlySet<string>;
+  /** When set, a file leaves only if its chip was in the prompt and no longer is. */
+  previouslyReferencedContextIds?: ReadonlySet<string>;
   files: ReadonlyArray<ComposerFileAttachment>;
   /** Attachments of a queued message being edited, and those removed during the edit. */
   queuedAttachments?: ReadonlyArray<QueuedAttachmentContextBinding>;
@@ -95,6 +97,13 @@ export function reconcileAttachmentContextReferences(input: {
   for (const file of input.files) {
     const contextId = fileContextReference(file).contextId;
     if (input.referencedContextIds.has(contextId)) continue;
+    // A file that was never a chip belongs to the attachment row. Typing must not drop it.
+    if (
+      input.previouslyReferencedContextIds &&
+      !input.previouslyReferencedContextIds.has(contextId)
+    ) {
+      continue;
+    }
     input.retained.files.set(contextId, file);
     filesToRemove.push(file.id);
   }

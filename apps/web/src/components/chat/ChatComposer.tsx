@@ -1476,7 +1476,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const addComposerFilesToDraft = (files: ComposerFileAttachment[]) =>
     addComposerDraftFiles(attachmentDraftTarget, files, {
-      appendReference: questionAttachmentTarget === null,
+      // The phone line is one row. A chip inside it is what the next tap hits, and that tap
+      // deletes the file. The attachment row keeps it.
+      appendReference: questionAttachmentTarget === null && !isMobileViewport,
     });
 
   const removeComposerImageFromDraft = (imageId: string) => {
@@ -1860,6 +1862,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     onTypingGuardDraftChange();
     if (textChanged) pendingPromptHistoryRef.current = null;
+    const previouslyReferencedContextIds = isLiteralPendingAnswer
+      ? new Set<string>()
+      : new Set(collectInlineContextIds(promptRef.current));
     promptRef.current = nextPrompt;
     setPrompt(nextPrompt);
     if (promptHistoryPositionRef.current?.position.recalled !== nextPrompt) {
@@ -1955,6 +1960,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
     const attachmentChanges = reconcileAttachmentContextReferences({
       referencedContextIds: referenced,
+      previouslyReferencedContextIds,
       files: composerFiles,
       queuedAttachments: (activeEditingQueuedAttachments ?? []).map(
         ({ attachment, contextIds }) => ({
@@ -3135,6 +3141,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     // Question answers carry attachments beside the answer, never as chips. Falling back to
     // the thread prompt here would hide the file behind a reference the question never shows.
     if (questionAttachmentTarget) return false;
+    // On a phone the chip sits in the one-line editor, so the tap that starts typing hits it
+    // and the next character replaces the file. Keep the file in the row beside the line.
+    if (isMobileViewport) return true;
     return insertAttachmentReferencesForDraft({
       target: composerDraftTarget,
       liveAttachmentTargetKey: attachmentTargetKeyRef.current,
@@ -4290,6 +4299,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             ref={composerSurfaceRef}
             data-chat-composer-surface="true"
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
+            data-chat-composer-multiline={hasMultilinePrompt ? "true" : "false"}
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
@@ -4300,15 +4310,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           >
             {showCollapsedMobilePromptRow ? (
               <div className="flex items-center gap-1 px-1.5 py-1">
-                <button
-                  type="button"
-                  className="flex size-9 shrink-0 items-center justify-center rounded-full text-foreground"
-                  aria-label={gt`Attach files`}
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => composerAttachInputRef.current?.click()}
-                >
-                  <PlusIcon className="size-5" />
-                </button>
+                {restingPlaceholder !== undefined ? (
+                  <button
+                    type="button"
+                    className="flex size-9 shrink-0 items-center justify-center rounded-full text-foreground"
+                    aria-label={gt`Attach files`}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => composerAttachInputRef.current?.click()}
+                  >
+                    <PlusIcon className="size-5" />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   data-chat-composer-transition-prompt="true"
@@ -4335,7 +4347,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     (restingPlaceholder ?? gt`Ask anything...`)
                   )}
                 </button>
-                {speechInput.available ? (
+                {restingPlaceholder !== undefined && speechInput.available ? (
                   <ComposerSpeechButton
                     state={speechInput.state}
                     shortcutLabel={dictationShortcutLabel}

@@ -321,6 +321,13 @@ export function visibleMessages(messages: readonly ShellMessage[]): readonly She
   );
 }
 
+/** The hidden manager greeting is not a user turn, so its reply must not sit above the first real ask. */
+export function conversationFromAsk(messages: readonly ShellMessage[]): readonly ShellMessage[] {
+  const start = messages.findIndex((message) => message.role === "user");
+  if (start <= 0) return messages;
+  return messages.slice(start);
+}
+
 /** Assistant headers show once per run of the same author. User bubbles have no header. */
 export function showsAuthorHeader(
   messages: readonly { readonly role: ShellMessage["role"] }[],

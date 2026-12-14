@@ -330,6 +330,39 @@
   background: color-mix(in srgb, white 8%, transparent);
 }
 
+.bb-app[data-phone="true"] [data-testid="composer-editor"] {
+  min-height: 1.375rem;
+  line-height: 1.375rem;
+}
+
+.bb-app[data-phone="true"] [data-chat-composer-body="true"] {
+  padding-top: 0.55rem;
+  padding-bottom: 0.4rem;
+}
+
+.bb-app[data-phone="true"] [data-chat-composer-mobile-collapsed="true"] {
+  display: flex;
+  align-items: center;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  overflow: hidden;
+}
+
+.bb-app[data-phone="true"]
+  [data-chat-composer-mobile-collapsed="true"]
+  [data-chat-composer-body="true"],
+.bb-app[data-phone="true"]
+  [data-chat-composer-mobile-collapsed="true"]
+  [data-chat-composer-footer="true"] {
+  display: none;
+}
+
+.bb-app[data-phone="true"] [data-chat-composer-multiline="true"] {
+  height: auto;
+  overflow: visible;
+}
+
 .bb-app[data-phone="true"] .bb-chat-head .bb-chat-copy > span {
   display: none;
 }

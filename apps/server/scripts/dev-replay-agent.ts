@@ -179,6 +179,62 @@ function permissionRejectedToolCallId(request: LogicalFrame, answer: unknown): s
   return rejected ? params.toolCall?.toolCallId : undefined;
 }
 
+function promptText(params: Record<string, unknown> | undefined): string {
+  const prompt = params?.prompt;
+  const blocks = Array.isArray(prompt) ? prompt : prompt === undefined ? [] : [prompt];
+  const text = blocks
+    .map((block) => {
+      if (typeof block === "string") return block;
+      if (typeof block !== "object" || block === null) return "";
+      const record = block as { text?: unknown; content?: { text?: unknown } };
+      if (typeof record.text === "string") return record.text;
+      if (typeof record.content?.text === "string") return record.content.text;
+      return "";
+    })
+    .join(" ");
+  return text.trim().length > 0 ? text : JSON.stringify(params ?? {});
+}
+
+function koreanReply(prompt: string): string {
+  if (prompt.includes("재고")) {
+    return "재고를 확인했어요. 오늘 들어온 물건은 12개고, 우유랑 계란이 부족해요.";
+  }
+  if (prompt.includes("가격")) return "가격을 비교했어요. 같은 상품이 근처 마트보다 2천 원 싸요.";
+  if (prompt.includes("표지")) {
+    return "표지 시안을 두 가지 잡았어요. 하나는 어두운 배경, 하나는 흰 여백이에요.";
+  }
+  if (prompt.includes("회의")) {
+    return "회의 메모를 정리했어요. 결정은 세 가지고, 다음 회의는 금요일이에요.";
+  }
+  if (prompt.includes("일정"))
+    return "이번 주 일정은 내일 오전 회의, 수요일 마감, 금요일 회식이에요.";
+  if (prompt.includes("안녕") || prompt.includes("제안")) {
+    return "안녕하세요. 지금 맡길 일은 재고 확인, 일정 정리, 메일 답장이에요.";
+  }
+  return "알겠어요. 방금 말한 대로 정리해 둘게요.";
+}
+
+function koreanTurn(text: string): ReplayTurn {
+  return {
+    stopReason: "end_turn",
+    frames: [
+      {
+        frame: {
+          kind: "notification",
+          method: "session/update",
+          params: {
+            sessionId: "dev-replay-session",
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text },
+            },
+          },
+        },
+      },
+    ],
+  };
+}
+
 function runAgent(): void {
   const turnsByScenario = new Map<string, ReadonlyArray<ReplayTurn>>();
   const loadTurns = (scenarioId: string) => {
@@ -328,9 +384,13 @@ function runAgent(): void {
         const sessionId = String(params.sessionId);
         const session = sessions.get(sessionId);
         if (session === undefined) throw new Error(`Unknown session ${sessionId}`);
+        const asked = promptText(params);
+        const korean = /[가-힣]/u.test(asked);
         const turns = loadTurns(session.model);
-        const turn = turns[session.promptCount % Math.max(turns.length, 1)];
-        session.promptCount += 1;
+        const turn = korean
+          ? koreanTurn(koreanReply(asked))
+          : turns[session.promptCount % Math.max(turns.length, 1)];
+        if (!korean) session.promptCount += 1;
         const controller = new AbortController();
         session.cancel = () => controller.abort();
         let ended: "cancelled" | undefined;

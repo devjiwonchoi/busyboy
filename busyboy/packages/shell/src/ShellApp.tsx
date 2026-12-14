@@ -42,6 +42,7 @@ import {
   projectThreads,
   shellCopy,
   showsAuthorHeader,
+  conversationFromAsk,
   visibleMessages,
   workerPhase,
   workerPhaseLabel,
@@ -501,8 +502,8 @@ function PhoneDock({
         <SearchIcon />
         {Input({
           value: query,
-          placeholder: "Search",
-          "aria-label": "Search",
+          placeholder: "검색",
+          "aria-label": "검색",
           onChange: (event) => onQuery(event.target.value),
         })}
       </label>
@@ -1006,7 +1007,8 @@ function ManagerChat({
   );
   const progress = active.filter((thread) => workerPhase(thread) === "progress").length;
   const review = active.filter((thread) => workerPhase(thread) === "review").length;
-  const messages = visibleMessages(host.messages);
+  const shown = visibleMessages(host.messages);
+  const messages = host.phone ? conversationFromAsk(shown) : shown;
   return (
     <>
       <header className="bb-chat-head">
@@ -1304,7 +1306,8 @@ function DirectorChat({
   readonly onCreate: () => void;
 }) {
   const host = useShellHost();
-  const messages = visibleMessages(host.messages);
+  const shown = visibleMessages(host.messages);
+  const messages = host.phone ? conversationFromAsk(shown) : shown;
   return (
     <>
       <header className="bb-chat-head">

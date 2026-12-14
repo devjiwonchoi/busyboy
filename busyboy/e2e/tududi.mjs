@@ -71,6 +71,7 @@ export function startTududi(port) {
           due_date: body.due_date ?? null,
           due_time: body.due_time ?? null,
           tags: Array.isArray(body.tags) ? body.tags.map((name) => ({ name: String(name) })) : [],
+          priority: body.priority ?? null,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         };
@@ -95,6 +96,7 @@ export function startTududi(port) {
           if ("due_time" in body) task.due_time = body.due_time;
           if ("note" in body) task.note = body.note;
           if ("project_uid" in body) task.project_uid = body.project_uid;
+          if ("priority" in body) task.priority = body.priority;
           if ("status" in body) task.status = Number(body.status);
           if (Array.isArray(body.tags)) {
             task.tags = body.tags.map((name) => ({ name: String(name) }));
