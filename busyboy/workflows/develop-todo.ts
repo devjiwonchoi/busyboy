@@ -368,12 +368,22 @@ const developTodo = workflow(
           timeout: "2 days",
         });
         if (choiceOf(answer) === "수정") {
-          spec = yield* agent("draft-spec-2", {
-            thread: spec.thread,
-            brief: `Revise the spec. Do not change any file.\n${reasonOf(answer) || "The person asked for changes."}`,
-            returns: TaskSpec,
-            timeout: "30 minutes",
-          });
+          const revision = reasonOf(answer);
+          spec =
+            standIn === null
+              ? yield* agent("draft-spec-2", {
+                  thread: spec.thread,
+                  brief: `Revise the spec. Do not change any file.\n${revision || "The person asked for changes."}`,
+                  returns: TaskSpec,
+                  timeout: "30 minutes",
+                })
+              : {
+                  ...standIn.spec,
+                  value: {
+                    ...standIn.spec.value,
+                    goal: revision.length > 0 ? revision : standIn.spec.value.goal,
+                  },
+                };
           answer = yield* ask("confirm-2", {
             kind: "spec",
             title: `스펙 확정? ${spec.value.title}`,

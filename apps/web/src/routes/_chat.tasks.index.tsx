@@ -13,6 +13,7 @@ function TasksPage() {
       onOpenManagerThread={(threadId) => {
         host.openManagerThread(threadId);
       }}
+      managerName={(threadId) => host.managerName(threadId)}
     />
   );
 }

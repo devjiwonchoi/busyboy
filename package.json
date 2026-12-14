@@ -10,6 +10,7 @@
     "test:tududi-boot": "node busyboy/scripts/tududi-boot-smoke.mjs",
     "profile:startup": "node scripts/profile-startup.mjs",
     "dev:share": "node scripts/dev-runner.ts dev --share",
+    "busyboy:remote": "node scripts/busyboy-remote.ts",
     "dev:server": "node scripts/dev-runner.ts dev:server",
     "dev:web": "node scripts/dev-runner.ts dev:web",
     "dev:marketing": "vp run --filter @t3tools/marketing dev",

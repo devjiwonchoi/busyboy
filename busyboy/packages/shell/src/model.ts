@@ -46,6 +46,8 @@ export interface ShellThread {
   readonly archived: boolean;
   readonly tags: readonly string[];
   readonly snippet: string;
+  readonly lastMessageId: string | null;
+  readonly lastMessageRole: string | null;
   readonly branch: string | null;
   readonly worktreePath: string | null;
   readonly parentThreadId: string | null;
@@ -90,6 +92,10 @@ export interface ShellFile {
 export const shellCopy = {
   profile: "나",
   offline: "이 컴퓨터에 연결되지 않았어요.",
+  disconnected: "연결이 끊겼어요.",
+  ask: "메시지",
+  askDirector: "디렉터에게 메시지",
+  askTarget: (name: string) => `${name}에게 메시지`,
   needName: "이름을 적어 주세요.",
   needFolder: "폴더를 고르세요.",
   needClone: "저장소 주소를 적어 주세요.",
@@ -116,6 +122,7 @@ export const shellCopy = {
   pinned: "고정했어요.",
   unpinned: "고정을 해제했어요.",
   requestFailed: "요청이 실패했어요.",
+  badFolder: "그 폴더를 열 수 없어요. 경로를 확인해 주세요.",
   interruptFailed: "작업을 멈추지 못했어요.",
   missingProject: "그 프로젝트를 찾지 못했어요.",
   missingWork: "그 작업을 찾지 못했어요.",
@@ -153,6 +160,7 @@ export interface ShellPrefs {
   readonly worktreeMode: Readonly<Record<string, WorktreeMode>>;
   readonly tududiScope: Readonly<Record<string, string>>;
   readonly rememberedThread: Readonly<Record<string, string>>;
+  readonly lastRead: Readonly<Record<string, string>>;
   readonly lastProjectId: string | null;
 }
 
@@ -164,6 +172,7 @@ export const DEFAULT_PREFS: ShellPrefs = {
   worktreeMode: {},
   tududiScope: {},
   rememberedThread: {},
+  lastRead: {},
   lastProjectId: null,
 };
 
@@ -308,10 +317,30 @@ export function projectThreads(
   );
 }
 
+const HANDOFF_BRIEF = "This tududi task was handed to you";
+
+/** The kickoff greeting and the handoff brief are instructions to the model, not chat the person reads. */
+export function isHiddenTranscript(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.length === 0 || trimmed === MANAGER_GREETING || trimmed.includes(HANDOFF_BRIEF);
+}
+
+/** One line for a home-row preview. Hidden transcript text becomes null so the row can fall through. */
+export function previewText(text: string): string | null {
+  if (isHiddenTranscript(text)) return null;
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length === 0 ? null : flat.slice(0, 80);
+}
+
 export function visibleMessages(messages: readonly ShellMessage[]): readonly ShellMessage[] {
-  return messages.filter(
-    (message) => message.text.trim().length > 0 && message.text !== MANAGER_GREETING,
-  );
+  return messages.filter((message) => !isHiddenTranscript(message.text));
+}
+
+/** The hidden manager greeting is not a user turn, so its reply must not sit above the first real ask. */
+export function conversationFromAsk(messages: readonly ShellMessage[]): readonly ShellMessage[] {
+  const start = messages.findIndex((message) => message.role === "user");
+  if (start <= 0) return messages;
+  return messages.slice(start);
 }
 
 /** Assistant headers show once per run of the same author. User bubbles have no header. */

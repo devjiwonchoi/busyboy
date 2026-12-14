@@ -156,10 +156,28 @@ export async function openApp(page: Page, options?: { token?: string; ready?: bo
   if (options?.ready === false) return;
   const director = chat(page).getByRole("button", { name: "디렉터" });
   const sessions = page.getByRole("button", { name: "세션" });
-  await expect(director.or(sessions)).toBeVisible({ timeout: 60_000 });
-  if (!(await director.isVisible())) await sessions.click();
-  await expect(director).toBeVisible();
-  await director.click();
+  const pin = page.locator("button.bb-pin[aria-label='디렉터']");
+  await expect(director.or(sessions).or(pin)).toBeAttached({ timeout: 60_000 });
+  // A later test can reopen on the tasks screen the previous one left saved.
+  const backToChat = page.getByRole("button", { name: "chat", exact: true });
+  if (await backToChat.isVisible().catch(() => false)) await backToChat.click();
+  if (
+    (await sessions.isVisible().catch(() => false)) &&
+    !(await director.isVisible().catch(() => false))
+  ) {
+    await sessions.click();
+  }
+  if (await director.isVisible().catch(() => false)) {
+    await director.click();
+  } else if ((await pin.count()) > 0) {
+    // The pin is in the tree but scrolled out of the phone list, so Playwright calls it hidden.
+    await pin.evaluate((node) => {
+      (node as HTMLButtonElement).click();
+    });
+  } else {
+    await expect(director).toBeVisible();
+    await director.click();
+  }
   const expand = page.getByRole("button", { name: "Expand composer" });
   if (await expand.isVisible().catch(() => false)) await expand.click();
   await expect(page.getByRole("textbox", { name: /Message/ })).toBeVisible();

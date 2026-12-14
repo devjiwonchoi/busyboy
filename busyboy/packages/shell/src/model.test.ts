@@ -11,6 +11,7 @@ import {
   pickManager,
   projectRequestFromFolder,
   showsAuthorHeader,
+  previewText,
   visibleMessages,
   workerPhase,
   type ShellProject,
@@ -44,6 +45,8 @@ function thread(patch: Partial<ShellThread> = {}): ShellThread {
     archived: false,
     tags: [MANAGER_TAG],
     snippet: "안녕",
+    lastMessageId: null,
+    lastMessageRole: null,
     branch: "main",
     worktreePath: null,
     parentThreadId: null,
@@ -93,6 +96,25 @@ describe("manager identity", () => {
         { id: "2", role: "assistant", text: "세 가지를 제안할게요.", streaming: false },
       ]).map((message) => message.id),
     ).toEqual(["2"]);
+  });
+
+  it("hides the English handoff brief from the transcript", () => {
+    expect(
+      visibleMessages([
+        {
+          id: "1",
+          role: "user",
+          text: "This tududi task was handed to you: https://example.test/task",
+          streaming: false,
+        },
+        { id: "2", role: "assistant", text: "스펙을 적을게요.", streaming: false },
+      ]).map((message) => message.id),
+    ).toEqual(["2"]);
+  });
+
+  it("drops the handoff brief from a home-row preview", () => {
+    expect(previewText("This tududi task was handed to you: https://example.test/task")).toBeNull();
+    expect(previewText("재고를 확인했어요.")).toBe("재고를 확인했어요.");
   });
 });
 

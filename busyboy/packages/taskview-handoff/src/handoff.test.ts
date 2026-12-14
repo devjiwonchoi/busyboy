@@ -18,8 +18,14 @@ import {
   type HandoffEvent,
   type NotePort,
 } from "./service.ts";
-import { signalFromMilestone, type MilestoneShape, type TodoSnapshot } from "./state.ts";
-import { t3HandoffEngine, type WorkflowPort } from "./t3.ts";
+import {
+  signalFromMilestone,
+  viewOf,
+  type MilestoneShape,
+  type TodoRuntime,
+  type TodoSnapshot,
+} from "./state.ts";
+import { assembleSnapshot, t3HandoffEngine, type WorkflowPort } from "./t3.ts";
 import { wireTaskViewHandoff } from "./wire.ts";
 
 const NOW = "2026-04-01T00:00:00.000Z";
@@ -455,6 +461,36 @@ async function state(wired: { readonly agentState: AgentStateSource }, todoId: s
   const row = (await wired.agentState.stateFor([todoId]))[todoId];
   if (row === undefined) throw new Error(`missing ${todoId}`);
   return row;
+}
+
+describe("confirmed spec", () => {
+  it("is in progress once the spec question is answered, even if the ask step is still open", () => {
+    const snapshot = assembleSnapshot({
+      todoId: "task-1",
+      run: {
+        status: "waiting",
+        questions: 0,
+        steps: [{ kind: "ask", status: "running", threadId: null, result: null }],
+      },
+      threads: [],
+      storedPrUrl: null,
+      questions: [],
+      confirmed: true,
+    });
+    expect(snapshot.openAsk).toBe(false);
+    expect(snapshot.spec?.status).toBe("confirmed");
+    expect(viewOf(runtimeFrom(snapshot)).agentState).toBe("working");
+  });
+});
+
+function runtimeFrom(snapshot: TodoSnapshot): TodoRuntime {
+  return {
+    runStatus: snapshot.runStatus,
+    openAsk: snapshot.openAsk,
+    runPrUrl: snapshot.runPrUrl,
+    threads: snapshot.threads,
+    spec: snapshot.spec ?? null,
+  };
 }
 
 function fakeEngine(options?: { readonly snapshot?: () => Promise<ReadonlyArray<TodoSnapshot>> }): {

@@ -16,6 +16,7 @@ export {
   managerTitle,
   parsePanel,
   parseShellPath,
+  previewText,
   pickManager,
   projectKey,
   projectThreads,

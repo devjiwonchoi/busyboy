@@ -120,7 +120,10 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
   const environment = useEnvironment(environmentId);
   const navigate = useNavigate();
   const connectionPhase = environment?.connection.phase;
-  const environmentUnavailable = environment !== null && connectionPhase !== "available";
+  // "connected" already has a live socket. Treating it as offline painted a false
+  // "{name} is offline" banner over a chat that could send.
+  const environmentUnavailable =
+    environment !== null && connectionPhase !== "available" && connectionPhase !== "connected";
   const composerBanners = useSystemComposerBanners({
     activeEnvironment: environment,
     activeEnvironmentUnavailable: environmentUnavailable,
@@ -262,13 +265,16 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
   const onSend: ChatComposerProps["onSend"] = () => {
     if (sendInFlightRef.current || isSendBusy) return;
     const text = promptRef.current.trim();
-    const snapshot = [...composerImagesRef.current, ...composerFilesRef.current];
+    const draft = useComposerDraftStore.getState().getComposerDraft(threadRef);
+    const fromDraft = [...(draft?.images ?? []), ...(draft?.files ?? [])];
+    const fromRefs = [...composerImagesRef.current, ...composerFilesRef.current];
+    const snapshot = fromDraft.length > 0 ? fromDraft : fromRefs;
     if (text.length === 0 && snapshot.length === 0) return;
     const outgoing = text.length > 0 ? text : ATTACHMENT_ONLY_BOOTSTRAP_PROMPT;
     const target = threadRef;
     sendInFlightRef.current = true;
     beginLocalDispatch();
-    stageShellComposerAttachments(snapshot);
+    if (snapshot.length > 0) stageShellComposerAttachments(snapshot);
     void host
       .sendMessage(outgoing)
       .finally(() => {
@@ -337,7 +343,23 @@ export function ShellComposer({ placeholder: _placeholder }: { readonly placehol
               sendDisabledReason={null}
               isPreparingWorktree={false}
               canSteer={false}
-              bannerItems={composerBanners}
+              bannerItems={
+                host.phone
+                  ? composerBanners.flatMap((item) =>
+                      item.group === "environment"
+                        ? [{ ...item, title: shellCopy.disconnected }]
+                        : [item],
+                    )
+                  : composerBanners
+              }
+              {...(host.phone
+                ? {
+                    restingPlaceholder:
+                      surface.kind === "director"
+                        ? shellCopy.askDirector
+                        : shellCopy.askTarget(project?.title ?? "매니저"),
+                  }
+                : {})}
               resumeCompactionTokens={null}
               keepFullHistory
               onToggleKeepFullHistory={() => undefined}

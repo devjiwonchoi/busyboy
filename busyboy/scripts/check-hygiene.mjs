@@ -173,6 +173,19 @@ for (const relative of files) {
     }
   }
 
+  if (
+    relative.endsWith(".tsx") &&
+    (relative.startsWith("busyboy/packages/") || relative.startsWith("apps/web/src/busyboy/"))
+  ) {
+    for (const match of source.matchAll(/<(button|input|textarea)(?=[\s>/])/g)) {
+      const prior = source.slice(Math.max(0, match.index - 400), match.index);
+      if (prior.includes("busyboy-native-control")) continue;
+      problems.push(
+        `${relative}:${lineOf(source, match.index)} use the injected T3 ${match[1]} instead of a raw element`,
+      );
+    }
+  }
+
   if (!relative.startsWith("busyboy/") || !relative.endsWith(".tsx")) continue;
   for (const match of code.matchAll(/(?:^|[^.\w$])void\s+/g)) {
     const start = match.index + match[0].length - "void ".length;

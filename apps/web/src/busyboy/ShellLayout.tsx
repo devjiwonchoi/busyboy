@@ -30,13 +30,22 @@ import { needsYouCount } from "@busyboy/taskview";
 import { planManagerAdoption, projectManagerThreadId } from "@busyboy/taskview-handoff";
 import { TaskViewProvider } from "@busyboy/taskview/react";
 import { TaskViewUiProvider } from "@busyboy/taskview-ui";
+import { Calendar as DateCalendar } from "../components/ui/calendar";
 import { PullRequestGlyph } from "../components/pullRequest/pullRequestIcons";
+import {
+  Select as SelectRoot,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
 
 import { busyboyRequest } from "./primaryRequest";
 import { createResilientTaskViewClient } from "./taskClient";
 import {
   MANAGER_GREETING,
   MANAGER_TAG,
+  previewText,
   ShellApp,
   ShellHostProvider,
   ShellUiProvider,
@@ -71,6 +80,9 @@ import { ShellComposer, takeShellComposerAttachments } from "./ShellComposer";
 import { toastManager } from "../components/ui/toast";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
+import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
+import { PanelLeftIcon } from "lucide-react";
 import { Checkbox } from "../components/ui/checkbox";
 import {
   Dialog,
@@ -119,6 +131,8 @@ import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { vcsEnvironment } from "../state/vcs";
+import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../components/WorkspaceBreadcrumb";
+import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { SidebarProvider } from "../components/ui/sidebar";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -130,8 +144,8 @@ function taskButton({
   type = "button",
   ...props
 }: ComponentProps<"button"> & {
-  readonly variant?: "default" | "ghost";
-  readonly size?: "sm" | "icon-sm";
+  readonly variant?: "default" | "ghost" | "outline" | "secondary";
+  readonly size?: "sm" | "icon" | "icon-sm" | "icon-lg" | "icon-xl";
 }) {
   return <Button variant={variant} size={size} type={type} {...props} />;
 }
@@ -147,9 +161,12 @@ const shellUi: ShellUi = {
   Input: (props) => (
     <Input
       nativeInput
+      unstyled={props.unstyled === true}
       {...(props.value !== undefined ? { value: props.value } : {})}
       {...(props.placeholder !== undefined ? { placeholder: props.placeholder } : {})}
       {...(props["aria-label"] !== undefined ? { "aria-label": props["aria-label"] } : {})}
+      {...(props.className !== undefined ? { className: props.className } : {})}
+      {...(props.style !== undefined ? { style: props.style } : {})}
       {...(props.onChange ? { onChange: props.onChange } : {})}
     />
   ),
@@ -178,37 +195,157 @@ const shellUi: ShellUi = {
       </DialogPopup>
     </Dialog>
   ),
-  Menu: ({ label, icon, children }) => (
-    <Menu>
-      <MenuTrigger
-        aria-label={label}
-        render={<Button aria-label={label} size="icon-sm" variant="ghost" />}
+  Menu: ({
+    label,
+    icon,
+    children,
+    side = "bottom",
+    open,
+    onOpenChange,
+    anchor,
+    align = "end",
+    collisionAvoidance,
+    filled,
+  }) => (
+    <Menu open={open} onOpenChange={onOpenChange}>
+      {anchor ? null : (
+        <MenuTrigger
+          aria-label={label}
+          render={
+            <Button
+              aria-label={label}
+              size={filled ? "icon-lg-pill" : "icon"}
+              variant={filled ? "secondary" : "ghost"}
+            />
+          }
+        >
+          {icon}
+        </MenuTrigger>
+      )}
+      <MenuPopup
+        align={align}
+        side={side}
+        {...(collisionAvoidance ? { collisionAvoidance } : {})}
+        anchor={
+          anchor
+            ? { getBoundingClientRect: () => new DOMRect(anchor.x, anchor.y, 1, 1) }
+            : undefined
+        }
       >
-        {icon}
-      </MenuTrigger>
-      <MenuPopup align="start" side="top">
         {children}
       </MenuPopup>
     </Menu>
   ),
   MenuItem: ({ onClick, children }) => <MenuItem onClick={onClick}>{children}</MenuItem>,
+  Calendar: ({ selected, onSelect }) => (
+    <DateCalendar
+      mode="single"
+      selected={selected === null ? undefined : calendarDay(selected)}
+      formatters={koreanCalendarFormatters}
+      onSelect={(day) => {
+        if (day instanceof Date) onSelect(calendarKey(day));
+      }}
+    />
+  ),
+  Select: ({ value, onValueChange, label, options }) => (
+    <SelectRoot
+      value={value}
+      onValueChange={(next) => {
+        if (typeof next === "string") onValueChange(next);
+      }}
+    >
+      <SelectTrigger aria-label={label} className="w-auto min-w-28">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectPopup>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectPopup>
+    </SelectRoot>
+  ),
   Composer: ShellComposer,
-  Sheet: ({ open, onClose, title, children }) => (
+  Sheet: ({ open, onClose, title, children, side = "left", showCloseButton = true }) => (
     <Sheet
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
     >
-      <SheetPopup side="left">
+      <SheetPopup showCloseButton={showCloseButton} side={side} variant="raised">
         <SheetHeader className="sr-only">
           <SheetTitle>{title}</SheetTitle>
         </SheetHeader>
-        <div data-busyboy-sheet="">{children}</div>
+        <div
+          className={
+            side === "bottom"
+              ? "flex h-full min-h-0 flex-col overflow-hidden bg-transparent font-shell tracking-normal"
+              : "flex h-full min-h-0 flex-col overflow-y-auto bg-transparent font-shell tracking-normal"
+          }
+          data-busyboy-sheet={side}
+        >
+          {children}
+        </div>
       </SheetPopup>
     </Sheet>
   ),
   pullRequest: taskPullRequest,
+  SessionTrigger: ({ onClick, "aria-label": label }) => (
+    <Button
+      aria-label={label}
+      className="size-[var(--workspace-titlebar-control-size)]!"
+      data-slot="sidebar-trigger"
+      onClick={onClick}
+      size="icon"
+      type="button"
+      variant="ghost"
+    >
+      <PanelLeftIcon className="size-4" />
+    </Button>
+  ),
+  empty: ({ title, description }) => (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>{title}</EmptyTitle>
+        {description ? <EmptyDescription>{description}</EmptyDescription> : null}
+      </EmptyHeader>
+    </Empty>
+  ),
+  pageHeader: ({ title, start, actions }) => (
+    <WorkspacePageHeader>
+      <div className="flex min-w-0 flex-1 items-center overflow-x-auto">
+        {title ? (
+          <WorkspaceBreadcrumb ariaLabel={title}>
+            <WorkspaceBreadcrumbItem current>
+              <h1 className="truncate">{title}</h1>
+            </WorkspaceBreadcrumbItem>
+          </WorkspaceBreadcrumb>
+        ) : (
+          start
+        )}
+      </div>
+      {actions}
+    </WorkspacePageHeader>
+  ),
+  switcher: ({ label, value, items, onValueChange }) => (
+    <ToggleGroup
+      aria-label={label}
+      onValueChange={(next) => {
+        const picked = next[0];
+        if (picked) onValueChange(picked);
+      }}
+      value={[value]}
+      variant="segmented"
+    >
+      {items.map((item) => (
+        <Toggle key={item.value} value={item.value}>
+          {item.label}
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  ),
   notify: (notice) => {
     toastManager.add({
       type: notice.type,
@@ -353,7 +490,20 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
   );
 
   const shellProjects = projects.map(presentProject);
-  const shellThreads = threads.map((thread) => presentThread(thread, extraTags));
+  const [seenMessages, setSeenMessages] = useState<
+    Readonly<Record<string, { id: string; role: string; text: string }>>
+  >({});
+  const shellThreads = threads.map((thread) => {
+    const presented = presentThread(thread, extraTags);
+    const seen = seenMessages[`${thread.environmentId}:${thread.projectId}`];
+    if (!seen) return presented;
+    return {
+      ...presented,
+      snippet: seen.text,
+      lastMessageId: seen.id,
+      lastMessageRole: seen.role,
+    };
+  });
   const activeShell = active
     ? (shellProjects.find((project) => project.projectId === active.id) ?? null)
     : null;
@@ -384,6 +534,24 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
     surface.kind === "director"
       ? directorTranscript(directorLog, directorProjection?.projection.messages ?? [])
       : managerMessages;
+  const seenKey = active ? `${active.environmentId}:${active.id}` : null;
+  const latestSeenId = [...(projection?.projection.messages ?? [])]
+    .reverse()
+    .find((message) => !message.streaming && previewText(message.text) !== null);
+  const latestSeenText = latestSeenId ? (previewText(latestSeenId.text) ?? "") : "";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keeps the open thread's last line after its projection unmounts, because the shell summary never includes it.
+  useEffect(() => {
+    if (!seenKey || !latestSeenId || latestSeenText.length === 0) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- The remembered line is what the home row shows once this projection is gone.
+    setSeenMessages((current) => {
+      const previous = current[seenKey];
+      if (previous?.id === latestSeenId.id && previous.text === latestSeenText) return current;
+      return {
+        ...current,
+        [seenKey]: { id: latestSeenId.id, role: latestSeenId.role, text: latestSeenText },
+      };
+    });
+  }, [latestSeenId, latestSeenText, seenKey]);
   const attachmentFiles: ShellFile[] = [];
   for (const message of projection?.projection.messages ?? []) {
     for (const attachment of message.attachments) {
@@ -709,7 +877,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         failPrepare(key, failureText(started));
         return false;
       }
-      toastManager.add({ type: "success", title: shellCopy.managerReady });
+      if (!phone) toastManager.add({ type: "success", title: shellCopy.managerReady });
     }
     return true;
   };
@@ -871,7 +1039,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
       if (body?.handled) {
         if (body.messages) setDirectorLog(body.messages);
         if (body.projectId) {
-          toastManager.add({ type: "success", title: shellCopy.managerReady });
+          if (!phone) toastManager.add({ type: "success", title: shellCopy.managerReady });
         }
         return { ok: true as const };
       }
@@ -1024,7 +1192,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           list: active ? { kind: "project", id: active.id } : { kind: "smart", id: "all" },
           ...(active ? { projectTitle: active.title } : {}),
         });
-        toastManager.add({ type: "success", title: shellCopy.todoAdded });
+        if (!phone) toastManager.add({ type: "success", title: shellCopy.todoAdded });
         return null;
       } catch {
         toastManager.add({ type: "error", title: shellCopy.todoFailed });
@@ -1057,6 +1225,10 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
         (item) => projectKey(item.environmentId, item.id) === key,
       );
       if (!project) return;
+      if (archived && phone) {
+        patchPrefs({ panelOpen: false });
+        go({ kind: "home" });
+      }
       void commands.current
         .updateProject({
           environmentId: project.environmentId,
@@ -1067,6 +1239,7 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
             toastManager.add({ type: "error", title: failureText(result) });
             return;
           }
+          if (phone) return;
           if (!archived) {
             toastManager.add({ type: "success", title: shellCopy.unarchived });
             return;
@@ -1116,17 +1289,27 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           input: { projectId: project.id, pinned },
         })
         .then((result) => {
-          toastManager.add(
-            result._tag === "Failure"
-              ? { type: "error", title: failureText(result) }
-              : { type: "success", title: pinned ? shellCopy.pinned : shellCopy.unpinned },
-          );
+          if (result._tag === "Failure") {
+            toastManager.add({ type: "error", title: failureText(result) });
+            return;
+          }
+          if (!phone) {
+            toastManager.add({
+              type: "success",
+              title: pinned ? shellCopy.pinned : shellCopy.unpinned,
+            });
+          }
         });
     },
     openManagerThread: (threadId) => {
       const thread = threadsRef.current.find((item) => item.id === threadId);
       if (!thread) return;
       go({ kind: "manager", projectId: thread.projectId });
+    },
+    managerName: (threadId) => {
+      const thread = threadsRef.current.find((item) => item.id === threadId);
+      if (!thread) return null;
+      return projectsRef.current.find((item) => item.id === thread.projectId)?.title ?? null;
     },
     openWorkerTool: (environment, thread, tool) => {
       const ref = scopeThreadRef(EnvironmentId.make(environment), ThreadId.make(thread));
@@ -1197,6 +1380,30 @@ function useEnvironmentQueryDataSafe(environmentId: EnvironmentId | null) {
   );
 }
 
+const koreanCalendarFormatters = {
+  formatCaption: (month: Date) =>
+    new Intl.DateTimeFormat("ko-KR", {
+      month: "long",
+      year: "numeric",
+      calendar: "gregory",
+    }).format(month),
+  formatMonthDropdown: (month: Date) =>
+    new Intl.DateTimeFormat("ko-KR", { month: "short", calendar: "gregory" }).format(month),
+  formatWeekdayName: (day: Date) =>
+    new Intl.DateTimeFormat("ko-KR", { weekday: "short" }).format(day),
+};
+
+function calendarDay(value: string): Date {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+}
+
+function calendarKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 function presentProject(project: ClientProject): ShellProject {
   return {
     key: projectKey(project.environmentId, project.id),
@@ -1229,7 +1436,9 @@ function presentThread(
     updatedAt: thread.updatedAt,
     archived: thread.archivedAt !== null,
     tags: withTag,
-    snippet: (thread.source.latestVisibleMessage?.text ?? "").replace(/\s+/g, " ").slice(0, 80),
+    snippet: previewText(thread.source.latestVisibleMessage?.text ?? "") ?? "",
+    lastMessageId: thread.source.latestVisibleMessage?.id ?? null,
+    lastMessageRole: thread.source.latestVisibleMessage?.role ?? null,
     branch: thread.branch,
     worktreePath: thread.worktreePath,
     parentThreadId: thread.lineage.parentThreadId,
@@ -1260,9 +1469,19 @@ function managerModel(
     const chosen = resolveModel(environmentId, projectId, modelId);
     if (chosen) return { kind: "ready", model: chosen };
   }
-  const entry = entries.find(
+  const replay = entries.find((item) => String(item.instanceId) === "devReplay");
+  if (
+    replay?.enabled &&
+    !replay.isAvailable &&
+    replay.status !== "error" &&
+    replay.status !== "disabled"
+  ) {
+    return { kind: "wait" };
+  }
+  const available = entries.filter(
     (item) => item.enabled && item.isAvailable && item.models.some((model) => !model.isCustom),
   );
+  const entry = available.find((item) => String(item.instanceId) === "devReplay") ?? available[0];
   const model =
     entry?.models.find((item) => item.isDefault && !item.isCustom) ??
     entry?.models.find((item) => !item.isCustom);
@@ -1296,7 +1515,10 @@ function resolveModel(
     const entry = entries.find((item) => item.instanceId === instanceId);
     if (entry && slug) return { instanceId: entry.instanceId, model: slug };
   }
-  const entry = entries.find((item) => item.enabled && item.isAvailable);
+  const available = entries.filter((item) => item.enabled && item.isAvailable);
+  // The dev server seeds Replay (dev) for this UI. A probed claude binary that exits 127
+  // must not take the turn away from it.
+  const entry = available.find((item) => String(item.instanceId) === "devReplay") ?? available[0];
   const model =
     entry?.models.find((item) => item.isDefault && !item.isCustom) ??
     entry?.models.find((item) => !item.isCustom);
@@ -1360,7 +1582,7 @@ async function createShellProject(input: {
         defaultModelSelection: null,
       },
     });
-    if (result._tag === "Failure") return { ok: false, message: failureText(result) };
+    if (result._tag === "Failure") return { ok: false, message: shellCopy.badFolder };
     return { ok: true, projectId };
   }
   const root = input.serverConfig.newProjectsRoot;
@@ -1506,6 +1728,7 @@ function readPrefs(): ShellPrefs {
       worktreeMode: parsed.worktreeMode ?? {},
       tududiScope: parsed.tududiScope ?? {},
       rememberedThread: parsed.rememberedThread ?? {},
+      lastRead: parsed.lastRead ?? {},
     };
   } catch {
     return DEFAULT_PREFS;

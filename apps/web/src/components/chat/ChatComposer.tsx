@@ -449,6 +449,8 @@ export interface ChatComposerProps {
   activeThreadRuns: ReadonlyArray<OrchestrationV2Run>;
   readPromptHistory: () => ComposerPromptHistory;
   forceExpandedOnMobile: boolean;
+  /** Phone line. Absent, the collapsed row says "Ask anything...". */
+  restingPlaceholder?: string;
   projectSelectionRequired: boolean;
 
   phase: SessionPhase;
@@ -633,6 +635,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadRuns,
     readPromptHistory,
     forceExpandedOnMobile,
+    restingPlaceholder,
     projectSelectionRequired,
     phase,
     canInterrupt,
@@ -1224,12 +1227,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
   // A pending question stays expanded: its card moves into the banner dock,
   // so collapsing would leave the surface empty and squashed beneath it.
+  // A set placeholder keeps T3's editor on one line instead of the collapsed preview.
+  const grokChrome =
+    restingPlaceholder !== undefined && isMobileViewport && pendingUserInputs.length === 0;
   const isComposerCollapsedMobile =
     isMobileViewport &&
     !forceExpandedOnMobile &&
     !isComposerFocused &&
     !hasMultilinePrompt &&
-    pendingUserInputs.length === 0;
+    pendingUserInputs.length === 0 &&
+    !grokChrome;
 
   const composerEditorRef = useRef<ComposerPromptEditorHandle>(null);
   const pasteAsTextShortcutUntilRef = useRef(0);
@@ -1473,7 +1480,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const addComposerFilesToDraft = (files: ComposerFileAttachment[]) =>
     addComposerDraftFiles(attachmentDraftTarget, files, {
-      appendReference: questionAttachmentTarget === null,
+      // A chip in the one-line editor is what the next tap hits, so the phone keeps the file in the row.
+      appendReference: questionAttachmentTarget === null && !isMobileViewport,
     });
 
   const removeComposerImageFromDraft = (imageId: string) => {
@@ -1857,6 +1865,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     onTypingGuardDraftChange();
     if (textChanged) pendingPromptHistoryRef.current = null;
+    const previouslyReferencedContextIds = isLiteralPendingAnswer
+      ? new Set<string>()
+      : new Set(collectInlineContextIds(promptRef.current));
     promptRef.current = nextPrompt;
     setPrompt(nextPrompt);
     if (promptHistoryPositionRef.current?.position.recalled !== nextPrompt) {
@@ -1952,6 +1963,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
     const attachmentChanges = reconcileAttachmentContextReferences({
       referencedContextIds: referenced,
+      previouslyReferencedContextIds,
       files: composerFiles,
       queuedAttachments: (activeEditingQueuedAttachments ?? []).map(
         ({ attachment, contextIds }) => ({
@@ -3132,6 +3144,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     // Question answers carry attachments beside the answer, never as chips. Falling back to
     // the thread prompt here would hide the file behind a reference the question never shows.
     if (questionAttachmentTarget) return false;
+    // On a phone the chip sits in the one-line editor, so the next character replaces the file.
+    if (isMobileViewport) return true;
     return insertAttachmentReferencesForDraft({
       target: composerDraftTarget,
       liveAttachmentTargetKey: attachmentTargetKeyRef.current,
@@ -4150,6 +4164,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
+  const grokSendVisible =
+    grokChrome &&
+    !voiceInputActive &&
+    speechInput.state.phase === "idle" &&
+    (hasMessageToSend || showResumeAction || isSendBusy || composerSendHeld || canInterrupt);
   const composerAttachButton = showComposerAttachAction ? (
     <ComposerAttachButton
       onOpenPicker={() => composerAttachInputRef.current?.click()}
@@ -4276,7 +4295,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           onPickFiles={addComposerAttachmentsAndFocus}
         />
       ) : null}
-      <div className="relative">
+      <div className="relative" {...(grokChrome ? { "data-chat-composer-grok-row": "true" } : {})}>
+        {grokChrome ? (
+          <div data-chat-composer-grok-plus="true" className="shrink-0">
+            {composerAttachButton}
+          </div>
+        ) : null}
         <div
           data-chat-composer-main-surface="true"
           className={composerMainSurfaceClassName(composerProviderState.composerFrameClassName)}
@@ -4286,6 +4310,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           <div
             ref={composerSurfaceRef}
             data-chat-composer-surface="true"
+            data-chat-composer-grok={grokChrome ? "true" : "false"}
+            data-chat-composer-has-draft={grokSendVisible ? "true" : "false"}
+            data-chat-composer-multiline={hasMultilinePrompt ? "true" : "false"}
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
@@ -4517,7 +4544,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? gt`Choose a project above to start a thread`
                             : showProviderUnavailable
                               ? gt`Enable a provider in Settings to send a message`
-                              : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
+                              : (restingPlaceholder ??
+                                offeredPromptSuggestion ??
+                                m(DEFAULT_COMPOSER_PLACEHOLDER))
                     }
                     placeholderSuffix={
                       offeredPromptSuggestion !== null ? (
@@ -4610,7 +4639,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
-                {composerAttachButton && !dictationTakesFooter ? (
+                {composerAttachButton && !dictationTakesFooter && !grokChrome ? (
                   <div className="me-2">{composerAttachButton}</div>
                 ) : null}
                 <div
@@ -4663,7 +4692,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {speechInput.available ? (
+                    {!grokSendVisible && speechInput.available ? (
                       <>
                         <ComposerSpeechRecordingPill
                           state={speechInput.state}

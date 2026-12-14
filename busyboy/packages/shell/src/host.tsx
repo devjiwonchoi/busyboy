@@ -68,6 +68,8 @@ export interface ShellHost {
   togglePin(projectKey: string): void;
   openWorkerTool(environmentId: string, threadId: string, tool: WorkerTool): void;
   openManagerThread(threadId: string): void;
+  /** Project title of the manager thread the detail button opens. */
+  managerName(threadId: string): string | null;
 }
 
 export type PrefsPatch = {

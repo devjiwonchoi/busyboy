@@ -1,13 +1,27 @@
 import type { Todo, TodoPatch, TodoPriority, TodoProject } from "@busyboy/taskview";
-import { Calendar, Check, ChevronRight, MoreHorizontal, X } from "lucide-react";
+import { Calendar, Check, ChevronRight, Flag, MoreHorizontal, X } from "lucide-react";
 
 import { createElement, useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-import { agentStatusLine, dueLabel, priorityLabel, projectColor } from "./labels.ts";
-import { MenuFrame } from "./Menus.tsx";
+import {
+  agentStatusLine,
+  dueLabel,
+  noteWithHandoffMarker,
+  priorityLabel,
+  projectColor,
+  stripHandoffMarker,
+} from "./labels.ts";
+import { DueChip, MenuFrame, ProjectChip } from "./Menus.tsx";
 import { PriorityCheckbox, ProjectSwatch } from "./marks.tsx";
-import { useTaskButton, useTaskCopy, useTaskInput, useTaskNotify, useTaskTextarea } from "./ui.tsx";
+import {
+  useTaskButton,
+  useTaskCopy,
+  useTaskInput,
+  useTaskNotify,
+  useTaskPhone,
+  useTaskTextarea,
+} from "./ui.tsx";
 
 const PRIORITIES: readonly TodoPriority[] = ["high", "medium", "low", "none"];
 
@@ -22,6 +36,7 @@ export function DetailPanel({
   onOpenManagerThread,
   onRequestSpecChanges,
   onConfirmSpec,
+  managerTitle = null,
 }: {
   readonly todo: Todo;
   readonly projects: readonly TodoProject[];
@@ -33,13 +48,111 @@ export function DetailPanel({
   readonly onOpenManagerThread?: ((threadId: string) => void) | undefined;
   readonly onRequestSpecChanges?: ((todoId: string, text: string) => void) | undefined;
   readonly onConfirmSpec?: ((todoId: string) => void) | undefined;
+  /** Title of the project whose manager thread the button opens. */
+  readonly managerTitle?: string | null;
 }) {
   const project = projects.find((item) => item.id === todo.projectId) ?? null;
+  const managerProject = managerTitle ?? project?.name ?? null;
   const [handingOff, setHandingOff] = useState(false);
   const notify = useTaskNotify();
   const copy = useTaskCopy();
+  const phone = useTaskPhone();
+  const button = useTaskButton();
+  if (phone) {
+    return (
+      <aside className="grid h-full min-h-0 w-full grid-rows-[minmax(0,1fr)_auto] overflow-hidden">
+        <div data-detail-scroll="" className="min-h-0 overflow-y-auto">
+          <div className="flex items-center justify-between gap-2 px-4 pt-1">
+            <ProjectChip
+              projects={projects}
+              projectId={todo.projectId}
+              showName
+              plain
+              onChange={(projectId) => onUpdate({ projectId })}
+            />
+            <span className="flex items-center gap-2">
+              {button({
+                type: "button",
+                variant: "ghost",
+                size: "icon-xl",
+                className: "rounded-full",
+                "aria-label": "우선순위",
+                onClick: () => {
+                  const order = ["none", "low", "medium", "high"] as const;
+                  const next = order[(order.indexOf(todo.priority) + 1) % order.length] ?? "none";
+                  onUpdate({ priority: next });
+                },
+                children: (
+                  <span className="flex size-9 items-center justify-center rounded-full bg-secondary">
+                    <Flag className="size-4" />
+                  </span>
+                ),
+              })}
+              <DetailMenu
+                todo={todo}
+                onUpdate={onUpdate}
+                onToggle={() => onToggle(!todo.completed)}
+              />
+            </span>
+          </div>
+          <div className="mt-4 flex items-center gap-3 px-4">
+            <PriorityCheckbox
+              priority={todo.priority}
+              completed={todo.completed}
+              label={`${todo.title} 완료`}
+              onToggle={() => onToggle(!todo.completed)}
+            />
+            <DueChip
+              today={today}
+              due={todo.dueDate}
+              plain
+              onChange={(dueDate) => onUpdate({ dueDate })}
+            />
+          </div>
+          <div className="mt-3 px-4">
+            <TitleField
+              key={`${todo.id}:${todo.updatedAt}:title`}
+              title={todo.title}
+              large
+              onCommit={(title) => onUpdate({ title })}
+            />
+          </div>
+          <div className="mt-3 px-4">
+            <NoteField
+              key={`${todo.id}:${todo.updatedAt}:note`}
+              note={todo.note}
+              onCommit={(note) => onUpdate({ note })}
+            />
+          </div>
+          <AgentSection
+            key={`${todo.id}:${todo.managerThreadId ?? ""}`}
+            todo={todo}
+            projectName={managerProject}
+          />
+        </div>
+        <div
+          data-spec-actions=""
+          className="relative z-10 flex shrink-0 items-center justify-end gap-2 bg-sheet px-4 pt-2 pb-3"
+        >
+          <AgentActions
+            todo={todo}
+            pending={handingOff}
+            onHandOff={() => {
+              setHandingOff(true);
+              void onHandOff()
+                .catch(() => notify({ type: "error", title: copy.handOffFailed }))
+                .finally(() => setHandingOff(false));
+            }}
+            onOpenManagerThread={onOpenManagerThread}
+            onRequestSpecChanges={onRequestSpecChanges}
+            onConfirmSpec={onConfirmSpec}
+          />
+        </div>
+      </aside>
+    );
+  }
   return (
-    <aside className="flex w-[380px] shrink-0 flex-col border-l border-border bg-background max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-full max-md:border-l-0">
+    <aside className="flex w-[380px] shrink-0 flex-col border-l border-border bg-background max-md:w-full max-md:border-l-0">
       <div className="flex items-center justify-end gap-1 px-3 pt-3">
         <DetailMenu todo={todo} onUpdate={onUpdate} onToggle={() => onToggle(!todo.completed)} />
         <TaskIconButton label="닫기" onClick={onClose}>
@@ -79,7 +192,7 @@ export function DetailPanel({
       <AgentSection
         key={`${todo.id}:${todo.managerThreadId ?? ""}`}
         todo={todo}
-        projectName={project?.name ?? null}
+        projectName={managerProject}
       />
       <div className="mt-auto flex items-center justify-end gap-2 px-4 pt-4 pb-4">
         <AgentActions
@@ -111,38 +224,52 @@ function DetailMenu({
 }) {
   const [open, setOpen] = useState(false);
   const button = useTaskButton();
+  const phone = useTaskPhone();
   return (
     <MenuFrame
       label="더보기"
       open={open}
       onOpenChange={setOpen}
-      icon={<MoreHorizontal className="size-4" />}
+      icon={
+        phone ? (
+          <span className="flex size-9 items-center justify-center rounded-full bg-secondary">
+            <MoreHorizontal className="size-4" />
+          </span>
+        ) : (
+          <MoreHorizontal className="size-4" />
+        )
+      }
+      triggerSize={phone ? "icon-xl" : "icon"}
+      triggerVariant={phone ? "ghost" : "secondary"}
+      triggerClassName={phone ? "-m-1 rounded-full" : "rounded-full"}
     >
-      {PRIORITIES.map((priority) => (
-        <span key={priority}>
-          {button({
-            type: "button",
-            variant: "ghost",
-            role: "menuitemradio",
-            "aria-checked": todo.priority === priority,
-            onClick: () => {
-              onUpdate({ priority });
-              setOpen(false);
-            },
-            className: `h-auto w-full justify-between gap-6 rounded-lg px-3 py-1.5 text-left font-normal whitespace-normal shadow-none sm:h-auto ${todo.priority === priority ? "text-primary" : "hover:bg-accent"}`,
-            children: (
-              <>
-                <span>{priorityLabel(priority)}</span>
-                {todo.priority === priority ? (
-                  <Check className="size-4" />
-                ) : (
-                  <span className="size-4" />
-                )}
-              </>
-            ),
-          })}
-        </span>
-      ))}
+      {phone
+        ? null
+        : PRIORITIES.map((priority) => (
+            <span key={priority}>
+              {button({
+                type: "button",
+                variant: "ghost",
+                role: "menuitemradio",
+                "aria-checked": todo.priority === priority,
+                onClick: () => {
+                  onUpdate({ priority });
+                  setOpen(false);
+                },
+                className: `h-auto w-full justify-between gap-6 rounded-lg px-3 py-1.5 text-left font-normal whitespace-normal shadow-none sm:h-auto ${todo.priority === priority ? "text-primary" : "hover:bg-accent"}`,
+                children: (
+                  <>
+                    <span>{priorityLabel(priority)}</span>
+                    {todo.priority === priority ? (
+                      <Check className="size-4" />
+                    ) : (
+                      <span className="size-4" />
+                    )}
+                  </>
+                ),
+              })}
+            </span>
+          ))}
       {button({
         type: "button",
         variant: "ghost",
@@ -159,6 +286,15 @@ function DetailMenu({
   );
 }
 
+/** The draft can be taller than the sheet. Keep its last line above the action row. */
+function keepSpecVisible(node: HTMLParagraphElement | null) {
+  if (node === null) return;
+  const scroller = node.closest("[data-detail-scroll]");
+  if (!(scroller instanceof HTMLElement)) return;
+  const overflow = node.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+  if (overflow > -12) scroller.scrollTop += overflow + 12;
+}
+
 function AgentSection({
   todo,
   projectName,
@@ -170,6 +306,7 @@ function AgentSection({
   const [open, setOpen] = useState(handedOff);
   const status = agentStatusLine(todo, projectName);
   const button = useTaskButton();
+  const phone = useTaskPhone();
   return (
     <section className="mx-4 mt-2 border-t border-border pt-3">
       {button({
@@ -197,7 +334,13 @@ function AgentSection({
           <p className="text-xs text-muted-foreground">
             {todo.spec.status === "confirmed" ? "확정된 스펙" : "스펙 초안"}
           </p>
-          <p className="mt-1 whitespace-pre-wrap text-sm text-foreground/90">{todo.spec.text}</p>
+          <p
+            data-spec-body=""
+            ref={phone ? keepSpecVisible : undefined}
+            className="mt-1 whitespace-pre-wrap text-sm text-foreground/90"
+          >
+            {todo.spec.text}
+          </p>
         </div>
       ) : null}
     </section>
@@ -229,7 +372,8 @@ function AgentActions({
       </PrimaryButton>
     );
   }
-  if (todo.agentState === "needs-you" && todo.prUrl === null) {
+  const specDraft = todo.spec !== null && todo.spec.status !== "confirmed";
+  if (todo.agentState === "needs-you" && todo.prUrl === null && specDraft) {
     return (
       <div className="flex flex-col items-end gap-2">
         {asking ? (
@@ -281,9 +425,11 @@ function AgentActions({
 function TitleField({
   title,
   onCommit,
+  large = false,
 }: {
   readonly title: string;
   readonly onCommit: (next: string) => void;
+  readonly large?: boolean;
 }) {
   const input = useTaskInput();
   const [draft, setDraft] = useState(title);
@@ -309,6 +455,20 @@ function TitleField({
       {createElement(input, {
         value: draft,
         "aria-label": "제목",
+        ...(large
+          ? {
+              unstyled: true,
+              className: "bg-transparent",
+              style: {
+                height: "auto",
+                fontSize: "1.5rem",
+                fontWeight: 700,
+                lineHeight: 1.3,
+                background: "transparent",
+                paddingInline: 0,
+              },
+            }
+          : {}),
         onChange: (event) => setDraft(event.target.value),
       })}
     </div>
@@ -324,12 +484,14 @@ function NoteField({
 }) {
   const textarea = useTaskTextarea();
   return createElement(textarea, {
-    defaultValue: note,
+    defaultValue: stripHandoffMarker(note),
     "aria-label": "메모",
     placeholder: "메모",
     rows: 4,
+    style: { resize: "none" },
     onBlur: (event) => {
-      if (event.currentTarget.value !== note) onCommit(event.currentTarget.value);
+      const next = noteWithHandoffMarker(event.currentTarget.value, note);
+      if (next !== note) onCommit(next);
     },
   });
 }

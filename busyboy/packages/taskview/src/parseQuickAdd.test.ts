@@ -71,6 +71,10 @@ describe("parseQuickAdd", () => {
       title: "장보기",
       dueDate: "2026-12-09",
     });
+    expect(parseQuickAdd("장보기 다음주", today)).toMatchObject({
+      title: "장보기",
+      dueDate: "2026-12-14",
+    });
     expect(parseQuickAdd("buy milk today", today)).toMatchObject({
       title: "buy milk",
       dueDate: "2026-12-07",

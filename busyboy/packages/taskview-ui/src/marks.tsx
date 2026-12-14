@@ -15,7 +15,8 @@ export function PriorityCheckbox({
   readonly onToggle: () => void;
 }) {
   return (
-    // oxlint-disable-next-line react/forbid-elements -- Priority paints its own border color and must stop the row click. The shared Checkbox is one color and sits inside the row's target.
+    // busyboy-native-control: priority paints its own border color and must stop the row click. T3 Checkbox is one color and sits inside the row's target.
+    // oxlint-disable-next-line react/forbid-elements -- Priority paints its own border color and must stop the row click.
     <button
       type="button"
       role="checkbox"
@@ -25,9 +26,15 @@ export function PriorityCheckbox({
         event.stopPropagation();
         onToggle();
       }}
-      className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[4px] border-2 bg-transparent ${priorityClass(priority)}`}
+      data-priority={priority}
+      className="relative z-10 flex size-11 shrink-0 items-center justify-center bg-transparent max-md:-mx-3 sm:mx-0 sm:size-4"
     >
-      {completed ? <Check className="size-3" strokeWidth={2.5} /> : null}
+      <span
+        className="flex size-5 items-center justify-center rounded-md border-2 bg-transparent sm:size-4 sm:rounded-[4px]"
+        style={{ borderColor: priorityColor(priority), color: priorityColor(priority) }}
+      >
+        {completed ? <Check className="size-3" strokeWidth={2.5} /> : null}
+      </span>
     </button>
   );
 }
@@ -68,15 +75,15 @@ function PullRequestMark() {
   return pullRequest({ className: "size-4 text-foreground/80" });
 }
 
-function priorityClass(priority: TodoPriority): string {
+function priorityColor(priority: TodoPriority): string {
   switch (priority) {
     case "high":
-      return "border-red-500 text-red-500";
+      return "#ef4444";
     case "medium":
-      return "border-amber-400 text-amber-400";
+      return "#fbbf24";
     case "low":
-      return "border-blue-400 text-blue-400";
+      return "#60a5fa";
     case "none":
-      return "border-neutral-500 text-neutral-400";
+      return "#737373";
   }
 }

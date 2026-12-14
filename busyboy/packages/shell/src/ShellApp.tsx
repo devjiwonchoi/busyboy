@@ -1,4 +1,13 @@
-import { createElement, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  createElement,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 
 import { DEFAULT_VIEW_SETTINGS, formatDay } from "@busyboy/taskview";
 import type { ListViewSettings, Todo } from "@busyboy/taskview";
@@ -9,6 +18,7 @@ import {
   ChevronLeft,
   ListChecks,
   MessageSquare,
+  MoreHorizontal,
   PanelRight,
   Plus,
   Search,
@@ -33,6 +43,7 @@ import {
   projectThreads,
   shellCopy,
   showsAuthorHeader,
+  conversationFromAsk,
   visibleMessages,
   workerPhase,
   workerPhaseLabel,
@@ -91,13 +102,15 @@ export function ShellApp({
   readonly children?: ReactNode;
 }) {
   const host = useShellHost();
-  const { Input, Textarea, pullRequest } = useShellUi();
+  const { Input, Textarea, pullRequest, empty, switcher, pageHeader, Sheet, Menu, Calendar } =
+    useShellUi();
   const surface = parseShellPath(host.pathname, host.hash);
   const chat = isChatSurface(surface);
   const workerProjectId = surface.kind === "worker" ? surface.projectId : null;
   const [creating, setCreating] = useState(false);
-  const [sessionsOpen, setSessionsOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [chatQuery, setChatQuery] = useState("");
+  const [taskQuery, setTaskQuery] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const navigate = host.navigate;
 
@@ -116,6 +129,16 @@ export function ShellApp({
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [surface.kind]);
+
+  // Lifts T3's bottom toast above the floating create button and the chat composer.
+  useEffect(() => {
+    if (!host.phone) return;
+    const root = document.documentElement;
+    root.style.setProperty("--toast-obstruction", "9rem");
+    return () => {
+      root.style.removeProperty("--toast-obstruction");
+    };
+  }, [host.phone]);
 
   const openedProjectId =
     surface.kind === "manager" || surface.kind === "worker" ? surface.projectId : null;
@@ -172,16 +195,20 @@ export function ShellApp({
   }, [activeProject?.projectId, host, rows, surface.kind]);
 
   const openProject = (projectId: string) => {
-    setSessionsOpen(false);
+    const row = rows.find((item) => item.project.projectId === projectId);
+    const messageId = row?.manager?.lastMessageId;
+    if (row && messageId) {
+      host.patchPrefs({ lastRead: { ...host.prefs.lastRead, [row.project.key]: messageId } });
+    }
     host.navigate({ kind: "manager", projectId });
   };
   const openDirector = () => {
-    setSessionsOpen(false);
     host.navigate({ kind: "director" });
   };
-  const sessionList = (
+  const sessionList = (showHeaderCreate: boolean) => (
     <ManagerList
       rows={rows}
+      showHeaderCreate={showHeaderCreate}
       activeProjectId={surface.kind === "director" ? null : (activeProject?.projectId ?? null)}
       directorActive={surface.kind === "director"}
       now={now}
@@ -191,15 +218,23 @@ export function ShellApp({
       onOpen={openProject}
       onOpenDirector={openDirector}
       onRetry={(projectKey) => host.retryManager(projectKey)}
-      onCreate={() => {
-        setSessionsOpen(false);
-        setCreating(true);
-      }}
+      onCreate={() => setCreating(true)}
       onSearch={() => host.openSearch()}
       onToggleArchive={() => setArchiveOpen((open) => !open)}
       onRestore={(projectKey) => host.archiveProject(projectKey, false)}
     />
   );
+  const phoneHome = host.phone && surface.kind === "home";
+  const inPhoneChat =
+    host.phone &&
+    (surface.kind === "director" || surface.kind === "manager" || surface.kind === "worker");
+  const showPhoneDock = host.phone && !inPhoneChat && surface.kind !== "settings";
+  const phoneTasks = surface.kind === "tasks";
+  const query = chatQuery.trim().toLowerCase();
+  const visibleRows = rows.filter((row) => matchesQuery(row, query));
+  const pinnedRows = visibleRows.filter((row) => row.project.pinned);
+  const listedRows = visibleRows.filter((row) => !row.project.pinned);
+  const directorPinned = query.length === 0 || DIRECTOR_TITLE.toLowerCase().includes(query);
 
   return (
     <TaskViewFieldsProvider
@@ -207,33 +242,86 @@ export function ShellApp({
       textarea={Textarea}
       pullRequest={pullRequest}
       copy={shellCopy}
+      switcher={switcher}
+      empty={empty}
+      header={pageHeader}
+      sheet={Sheet}
+      menu={Menu}
+      calendar={Calendar}
+      phone={host.phone}
+      query={taskQuery}
+      profileLabel={host.profileLabel}
     >
-      <div className="bb-app dark" data-busyboy-shell="" data-phone={host.phone ? "true" : "false"}>
-        <Rail
-          active={
-            chat
-              ? "chat"
-              : surface.kind === "tasks"
-                ? "task"
-                : surface.kind === "settings"
-                  ? "settings"
-                  : "chat"
+      <div
+        className="bb-app dark"
+        data-busyboy-shell=""
+        data-phone={host.phone ? "true" : "false"}
+        data-dock={showPhoneDock ? "true" : "false"}
+      >
+        {host.phone ? null : (
+          <Rail
+            active={
+              chat
+                ? "chat"
+                : surface.kind === "tasks"
+                  ? "task"
+                  : surface.kind === "settings"
+                    ? "settings"
+                    : "chat"
+            }
+            badge={host.taskBadge}
+            onChat={() => host.navigate({ kind: "home" })}
+            onTasks={() => host.navigate({ kind: "tasks" })}
+            onSettings={() => host.navigate({ kind: "settings" })}
+          />
+        )}
+        {chat && !host.phone ? sessionList(true) : null}
+        <div
+          className={
+            showPhoneDock ? "bb-main pb-[calc(env(safe-area-inset-bottom)+5.25rem)]" : "bb-main"
           }
-          badge={host.taskBadge}
-          onChat={() => host.navigate({ kind: "home" })}
-          onTasks={() => host.navigate({ kind: "tasks" })}
-          onSettings={() => host.navigate({ kind: "settings" })}
-        />
-        {chat && !host.phone ? sessionList : null}
-        {chat && host.phone ? (
-          <PhoneSheet open={sessionsOpen} title="세션" onClose={() => setSessionsOpen(false)}>
-            {sessionList}
-          </PhoneSheet>
-        ) : null}
-        <div className="bb-main">
+        >
+          {phoneHome ? (
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+              <div className="flex items-center justify-between px-3.5 pt-1.5">
+                <ShellButton
+                  variant="secondary"
+                  size="icon-xl"
+                  className="rounded-full"
+                  aria-label="설정"
+                  onClick={() => host.navigate({ kind: "settings" })}
+                >
+                  <span className="bb-profile-mark">{host.profileLabel.slice(0, 1)}</span>
+                </ShellButton>
+                <ShellButton
+                  variant="secondary"
+                  size="icon-xl"
+                  className="rounded-full"
+                  aria-label="새 프로젝트"
+                  onClick={() => setCreating(true)}
+                >
+                  <PlusIcon />
+                </ShellButton>
+              </div>
+              {host.bootstrapped ? (
+                <PhoneSessions
+                  pinned={directorPinned ? pinnedRows : pinnedRows}
+                  showDirector={directorPinned}
+                  rows={listedRows}
+                  now={now}
+                  query={query}
+                  onOpen={openProject}
+                  onOpenDirector={openDirector}
+                  onRetry={(projectKey) => host.retryManager(projectKey)}
+                />
+              ) : (
+                empty({ title: "연결 중" })
+              )}
+            </div>
+          ) : null}
           {chat && surface.kind === "director" ? (
             <DirectorChat
-              onOpenSessions={() => setSessionsOpen(true)}
+              onOpenSessions={() => undefined}
               {...(renderMarkdown ? { renderMarkdown } : {})}
             />
           ) : null}
@@ -253,6 +341,7 @@ export function ShellApp({
             />
           ) : null}
           {chat &&
+          !phoneHome &&
           surface.kind !== "director" &&
           activeProject &&
           manager &&
@@ -261,7 +350,7 @@ export function ShellApp({
               project={activeProject}
               manager={manager}
               threads={activeThreads}
-              onOpenSessions={() => setSessionsOpen(true)}
+              onOpenSessions={() => undefined}
               {...(renderMarkdown ? { renderMarkdown } : {})}
               onOpenWork={() => openPanel(host, activeProject.projectId, "work")}
               onOpenThread={(threadId) =>
@@ -270,6 +359,7 @@ export function ShellApp({
             />
           ) : null}
           {chat &&
+          !phoneHome &&
           surface.kind !== "director" &&
           activeProject &&
           !manager &&
@@ -281,12 +371,8 @@ export function ShellApp({
               onRetry={() => host.retryManager(activeProject.key)}
             />
           ) : null}
-          {chat && surface.kind !== "director" && !activeProject ? (
-            <EmptyHome
-              bootstrapped={host.bootstrapped}
-              onCreate={() => setCreating(true)}
-              onOpenSessions={() => setSessionsOpen(true)}
-            />
+          {chat && !host.phone && surface.kind !== "director" && !activeProject ? (
+            <EmptyHome bootstrapped={host.bootstrapped} onCreate={() => setCreating(true)} />
           ) : null}
           {chat ? null : children}
         </div>
@@ -339,6 +425,14 @@ export function ShellApp({
             }}
           />
         ) : null}
+        {showPhoneDock ? (
+          <PhoneDock
+            tasks={phoneTasks}
+            query={phoneTasks ? taskQuery : chatQuery}
+            onQuery={phoneTasks ? setTaskQuery : setChatQuery}
+            onSwitch={() => host.navigate(phoneTasks ? { kind: "home" } : { kind: "tasks" })}
+          />
+        ) : null}
       </div>
     </TaskViewFieldsProvider>
   );
@@ -371,6 +465,69 @@ function activeProjectOf(
   return projects.find((project) => project.projectId === projectId && !project.scratch) ?? null;
 }
 
+function ChatMenu({
+  items,
+}: {
+  readonly items: readonly { readonly label: string; readonly onClick: () => void }[];
+}) {
+  const { Menu, MenuItem } = useShellUi();
+  return (
+    <Menu filled label="더보기" icon={<MoreHorizontal size={18} />}>
+      {items.map((item) => (
+        <MenuItem key={item.label} onClick={item.onClick}>
+          {item.label}
+        </MenuItem>
+      ))}
+    </Menu>
+  );
+}
+
+function PhoneDock({
+  tasks,
+  query,
+  onQuery,
+  onSwitch,
+}: {
+  readonly tasks: boolean;
+  readonly query: string;
+  readonly onQuery: (value: string) => void;
+  readonly onSwitch: () => void;
+}) {
+  const { Input } = useShellUi();
+  return (
+    <nav
+      className={
+        tasks
+          ? "fixed inset-x-3 right-[4.75rem] bottom-[calc(env(safe-area-inset-bottom)+0.625rem)] z-30 flex items-center gap-2.5"
+          : "fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.625rem)] z-30 flex items-center gap-2.5"
+      }
+      aria-label="busyboy"
+      data-tasks={tasks ? "true" : "false"}
+    >
+      <ShellButton
+        variant="outline"
+        size="icon-xl"
+        className="rounded-full"
+        aria-label={tasks ? "chat" : "Task · 할 일과 전체 프로젝트 작업"}
+        onClick={onSwitch}
+      >
+        {tasks ? <MessageSquare size={22} /> : <ListChecks size={22} />}
+      </ShellButton>
+      <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-secondary pr-3 pl-3.5 text-base text-muted-foreground">
+        <SearchIcon />
+        {Input({
+          value: query,
+          placeholder: "검색",
+          "aria-label": "검색",
+          unstyled: true,
+          className: "bg-transparent text-base",
+          onChange: (event) => onQuery(event.target.value),
+        })}
+      </label>
+    </nav>
+  );
+}
+
 function Rail({
   active,
   badge,
@@ -399,7 +556,8 @@ function Rail({
         <CheckIcon />
       </Tile>
       <div className="bb-rail-spacer" />
-      <button
+      <ShellButton
+        variant="ghost"
         className="bb-tile"
         type="button"
         aria-label="설정"
@@ -407,7 +565,7 @@ function Rail({
         onClick={onSettings}
       >
         <GearIcon />
-      </button>
+      </ShellButton>
     </nav>
   );
 }
@@ -428,7 +586,8 @@ function Tile({
   readonly children: ReactNode;
 }) {
   return (
-    <button
+    <ShellButton
+      variant="ghost"
       className="bb-tile"
       type="button"
       data-active={active}
@@ -438,7 +597,245 @@ function Tile({
       {children}
       <span>{label}</span>
       {badge != null && badge > 0 ? <CountBadge count={badge} /> : null}
-    </button>
+    </ShellButton>
+  );
+}
+
+function PhoneSessions({
+  pinned,
+  showDirector,
+  rows,
+  now,
+  query,
+  onOpen,
+  onOpenDirector,
+  onRetry,
+}: {
+  readonly pinned: readonly ManagerRow[];
+  readonly showDirector: boolean;
+  readonly rows: readonly ManagerRow[];
+  readonly now: number;
+  readonly query: string;
+  readonly onOpen: (projectId: string) => void;
+  readonly onOpenDirector: () => void;
+  readonly onRetry: (projectKey: string) => void;
+}) {
+  const { empty } = useShellUi();
+  const nothing = !showDirector && pinned.length === 0 && rows.length === 0;
+  return (
+    <aside
+      className="bb-phone-sessions flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto bg-transparent px-5 pt-6 pb-[calc(env(safe-area-inset-bottom)+5.5rem)]"
+      aria-label="채팅"
+    >
+      {showDirector || pinned.length > 0 ? (
+        <div className="bb-pin-row flex justify-center gap-5 overflow-x-auto px-4 pt-5 pb-3">
+          {showDirector ? (
+            <ShellButton
+              variant="ghost"
+              className="bb-pin flex h-auto w-[5.5rem] flex-none flex-col items-center gap-1.5 bg-transparent p-0"
+              type="button"
+              aria-label={DIRECTOR_TITLE}
+              onClick={onOpenDirector}
+            >
+              <span className="relative size-[4.75rem]">
+                <span
+                  className="bb-avatar size-[4.75rem]! rounded-full! text-2xl!"
+                  data-color="blue"
+                >
+                  디
+                </span>
+                <span className="bb-hero-badge text-white" aria-hidden="true">
+                  <StarIcon />
+                </span>
+              </span>
+              <span className="max-w-full truncate text-xs font-semibold">{DIRECTOR_TITLE}</span>
+            </ShellButton>
+          ) : null}
+          {pinned.map((row) => (
+            <PhonePin key={row.project.key} row={row} onOpen={onOpen} onRetry={onRetry} />
+          ))}
+        </div>
+      ) : null}
+      {rows.map((row) => (
+        <PhoneRow key={row.project.key} row={row} now={now} onOpen={onOpen} onRetry={onRetry} />
+      ))}
+      {nothing && query.length > 0 ? empty({ title: "검색 결과 없음" }) : null}
+    </aside>
+  );
+}
+
+function PhonePin({
+  row,
+  onOpen,
+  onRetry,
+}: {
+  readonly row: ManagerRow;
+  readonly onOpen: (projectId: string) => void;
+  readonly onRetry: (projectKey: string) => void;
+}) {
+  const pin = usePinMenu(row.project.key, row.project.pinned);
+  const failed = row.manager === null && row.preparing === "failed";
+  return (
+    <>
+      <ShellButton
+        variant="ghost"
+        className="bb-pin flex h-auto w-[5.5rem] flex-none flex-col items-center gap-1.5 bg-transparent p-0"
+        type="button"
+        aria-label={row.project.title}
+        {...pin.handlers}
+        onClick={() => {
+          if (pin.consumeSkip()) return;
+          onOpen(row.project.projectId);
+          if (failed) onRetry(row.project.key);
+        }}
+      >
+        <span className="relative size-[4.75rem]">
+          <Avatar
+            project={row.project}
+            tone={null}
+            className="size-[4.75rem]! rounded-full! text-2xl!"
+          />
+        </span>
+        <span className="max-w-full truncate text-xs font-semibold">{row.project.title}</span>
+      </ShellButton>
+      {pin.menu}
+    </>
+  );
+}
+
+function PhoneRow({
+  row,
+  now,
+  onOpen,
+  onRetry,
+}: {
+  readonly row: ManagerRow;
+  readonly now: number;
+  readonly onOpen: (projectId: string) => void;
+  readonly onRetry: (projectKey: string) => void;
+}) {
+  const host = useShellHost();
+  const pin = usePinMenu(row.project.key, row.project.pinned);
+  const failed = row.manager === null && row.preparing === "failed";
+  const unread =
+    row.needsYou ||
+    (row.manager?.lastMessageRole === "assistant" &&
+      row.manager.lastMessageId !== null &&
+      host.prefs.lastRead[row.project.key] !== row.manager.lastMessageId);
+  return (
+    <>
+      <ShellButton
+        variant="ghost"
+        className="bb-phone-row grid h-auto w-full min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-xl bg-transparent px-0 py-2 text-left"
+        type="button"
+        {...pin.handlers}
+        onClick={() => {
+          if (pin.consumeSkip()) return;
+          onOpen(row.project.projectId);
+          if (failed) onRetry(row.project.key);
+        }}
+      >
+        <Avatar
+          project={row.project}
+          tone={null}
+          className="row-span-2 size-10! rounded-full! text-base!"
+        />
+        <span className="min-w-0">
+          <strong className="block truncate text-base font-semibold">{row.project.title}</strong>
+        </span>
+        <span className="bb-time">{formatActivityTime(row.activityAt, now)}</span>
+        <em
+          className={
+            failed
+              ? "bb-failed bb-phone-preview col-start-2 truncate text-sm not-italic text-muted-foreground"
+              : "bb-phone-preview col-start-2 truncate text-sm not-italic text-muted-foreground"
+          }
+        >
+          {failed
+            ? "매니저 준비 안 됨 · 다시 시도"
+            : row.snippet || (row.manager ? "" : "매니저 준비 중")}
+        </em>
+        {unread ? (
+          <i
+            className="bb-unread size-2 justify-self-end rounded-full bg-primary"
+            aria-label="확인 필요"
+          />
+        ) : (
+          <span className="size-2 justify-self-end" />
+        )}
+      </ShellButton>
+      {pin.menu}
+    </>
+  );
+}
+
+function usePinMenu(projectKey: string, pinned: boolean) {
+  const host = useShellHost();
+  const { Menu, MenuItem } = useShellUi();
+  const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
+  const skipClick = useRef(false);
+  const hold = useRef<number | null>(null);
+  const origin = useRef({ x: 0, y: 0 });
+  const clear = () => {
+    if (hold.current != null) window.clearTimeout(hold.current);
+    hold.current = null;
+  };
+  const open = (x: number, y: number) => setPoint({ x, y });
+  return {
+    consumeSkip: () => {
+      if (!skipClick.current) return false;
+      skipClick.current = false;
+      return true;
+    },
+    handlers: {
+      onContextMenu: (event: MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+        open(event.clientX, event.clientY);
+      },
+      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        origin.current = { x: event.clientX, y: event.clientY };
+        clear();
+        hold.current = window.setTimeout(() => {
+          skipClick.current = true;
+          open(origin.current.x, origin.current.y);
+        }, 480);
+      },
+      onPointerUp: clear,
+      onPointerCancel: clear,
+      onPointerMove: (event: PointerEvent<HTMLButtonElement>) => {
+        if (hold.current == null) return;
+        if (Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y) > 8) {
+          clear();
+        }
+      },
+    },
+    menu: point ? (
+      <Menu
+        label="행 메뉴"
+        anchor={point}
+        open
+        onOpenChange={(next) => {
+          if (!next) setPoint(null);
+        }}
+      >
+        <MenuItem
+          onClick={() => {
+            host.togglePin(projectKey);
+            setPoint(null);
+          }}
+        >
+          {pinned ? "고정 해제" : "고정"}
+        </MenuItem>
+      </Menu>
+    ) : null,
+  };
+}
+
+function matchesQuery(row: ManagerRow, query: string): boolean {
+  if (query.length === 0) return true;
+  return (
+    row.project.title.toLowerCase().includes(query) || row.snippet.toLowerCase().includes(query)
   );
 }
 
@@ -450,6 +847,7 @@ function ManagerList(props: {
   readonly now: number;
   readonly profileLabel: string;
   readonly archiveOpen: boolean;
+  readonly showHeaderCreate?: boolean;
   readonly onOpen: (projectId: string) => void;
   readonly onOpenDirector: () => void;
   readonly onRetry: (projectKey: string) => void;
@@ -465,16 +863,19 @@ function ManagerList(props: {
         <ShellButton variant="ghost" size="icon-sm" aria-label="검색" onClick={props.onSearch}>
           <SearchIcon />
         </ShellButton>
-        <ShellButton
-          variant="ghost"
-          size="icon-sm"
-          aria-label="새 프로젝트"
-          onClick={props.onCreate}
-        >
-          <PlusIcon />
-        </ShellButton>
+        {props.showHeaderCreate === false ? null : (
+          <ShellButton
+            variant="ghost"
+            size="icon-sm"
+            aria-label="새 프로젝트"
+            onClick={props.onCreate}
+          >
+            <PlusIcon />
+          </ShellButton>
+        )}
       </div>
-      <button
+      <ShellButton
+        variant="ghost"
         className="bb-hero"
         type="button"
         data-active={props.directorActive}
@@ -490,7 +891,7 @@ function ManagerList(props: {
           </span>
         </span>
         <span className="bb-hero-name">{DIRECTOR_TITLE}</span>
-      </button>
+      </ShellButton>
       <div className="bb-director-rule" aria-hidden="true">
         <DirectorRule />
       </div>
@@ -509,7 +910,8 @@ function ManagerList(props: {
       {props.archiveOpen ? (
         <div className="bb-scroll">
           {props.archivedRows.map((row) => (
-            <button
+            <ShellButton
+              variant="ghost"
               key={row.project.key}
               className="bb-row"
               type="button"
@@ -520,7 +922,7 @@ function ManagerList(props: {
                 <strong>{row.project.title}</strong>
                 <em>보관함</em>
               </span>
-            </button>
+            </ShellButton>
           ))}
         </div>
       ) : null}
@@ -559,7 +961,8 @@ function ManagerRowButton({
   const tone = row.needsYou ? "yellow" : row.working ? "green" : null;
   const failed = row.manager === null && row.preparing === "failed";
   return (
-    <button
+    <ShellButton
+      variant="ghost"
       className="bb-row"
       type="button"
       data-active={active}
@@ -579,22 +982,24 @@ function ManagerRowButton({
         {row.needsYou ? <i className="bb-row-end-dot" /> : null}
         {formatActivityTime(row.activityAt, now)}
       </span>
-    </button>
+    </ShellButton>
   );
 }
 
 function Avatar({
   project,
   tone,
+  className,
 }: {
   readonly project: ShellProject;
   readonly tone: "green" | "yellow" | null;
+  readonly className?: string;
 }) {
   const host = useShellHost();
   const stored = host.prefs.avatar[project.key];
   const color = stored && isAvatarColor(stored) ? stored : avatarForName(project.title);
   return (
-    <span className="bb-avatar" data-color={color}>
+    <span className={className ? `bb-avatar ${className}` : "bb-avatar"} data-color={color}>
       {project.title.slice(0, 1).toUpperCase()}
       {tone ? <i className="bb-dot" data-tone={tone} /> : null}
     </span>
@@ -604,15 +1009,12 @@ function Avatar({
 function EmptyHome({
   bootstrapped,
   onCreate,
-  onOpenSessions,
 }: {
   readonly bootstrapped: boolean;
   readonly onCreate: () => void;
-  readonly onOpenSessions: () => void;
 }) {
   return (
     <div className="bb-empty">
-      <SessionsButton onOpen={onOpenSessions} />
       <div className="bb-card">
         <strong>{bootstrapped ? "프로젝트 매니저" : "연결 중"}</strong>
         <div className="bb-actions">
@@ -655,24 +1057,57 @@ function ManagerChat({
   );
   const progress = active.filter((thread) => workerPhase(thread) === "progress").length;
   const review = active.filter((thread) => workerPhase(thread) === "review").length;
-  const messages = visibleMessages(host.messages);
+  const shown = visibleMessages(host.messages);
+  const messages = host.phone ? conversationFromAsk(shown) : shown;
   return (
     <>
-      <header className="bb-chat-head">
-        <SessionsButton onOpen={onOpenSessions} />
-        <div className="bb-who">
-          <span className="bb-avatar" data-color={isAvatarColor(color) ? color : "violet"}>
+      <header className={host.phone ? "bb-chat-head flex items-center gap-2" : "bb-chat-head"}>
+        {host.phone ? (
+          <ShellButton
+            variant="secondary"
+            size="icon-lg"
+            className="rounded-full"
+            aria-label="뒤로"
+            onClick={() => host.navigate({ kind: "home" })}
+          >
+            <ChevronLeft />
+          </ShellButton>
+        ) : (
+          <SessionsButton onOpen={onOpenSessions} />
+        )}
+        <div
+          className={
+            host.phone
+              ? "inline-flex h-10 min-w-0 items-center gap-2 rounded-full bg-secondary py-1 pr-3 pl-1"
+              : "bb-who"
+          }
+        >
+          <span
+            className={host.phone ? "bb-avatar size-8! rounded-full! text-sm!" : "bb-avatar"}
+            data-color={isAvatarColor(color) ? color : "violet"}
+          >
             {project.title.slice(0, 1).toUpperCase()}
           </span>
-          <span className="bb-chat-copy">
-            <strong>busyboy 매니저</strong>
-            <span>
+          <span className={host.phone ? "min-w-0" : "bb-chat-copy"}>
+            <strong className={host.phone ? "block truncate text-sm font-semibold" : undefined}>
+              {host.phone ? project.title : "busyboy 매니저"}
+            </strong>
+            <span className={host.phone ? "hidden" : undefined}>
               {baseName(project.workspaceRoot)}
               {manager.branch ? ` · ${manager.branch}` : ""}
             </span>
           </span>
         </div>
-        <div className="bb-head-actions">
+        {host.phone ? <span className="flex-1" /> : null}
+        {host.phone ? (
+          <ChatMenu
+            items={[
+              { label: "정보 패널", onClick: () => host.patchPrefs({ panelOpen: true }) },
+              { label: `작업 ${active.length}`, onClick: onOpenWork },
+            ]}
+          />
+        ) : null}
+        <div className={host.phone ? "hidden" : "bb-head-actions"}>
           <ShellButton variant="outline" size="sm" onClick={onOpenWork}>
             작업 {active.length}
           </ShellButton>
@@ -749,7 +1184,13 @@ function PendingManager({
   const host = useShellHost();
   return (
     <>
-      <header className="bb-chat-head">
+      <header
+        className={
+          host.phone
+            ? "bb-chat-head grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center"
+            : "bb-chat-head"
+        }
+      >
         <strong>{project.title}</strong>
         <div className="bb-grow" />
         <ShellButton
@@ -795,18 +1236,24 @@ function WorkingCard({
   const [open, setOpen] = useState(true);
   return (
     <section className="bb-card">
-      <button className="bb-card-head" type="button" onClick={() => setOpen((value) => !value)}>
+      <ShellButton
+        variant="ghost"
+        className="bb-card-head"
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+      >
         <strong>
           작업 중 · {count}개 · 진행 {progress} · 리뷰 대기 {review}
         </strong>
         <span className="bb-grow" />
         <span className="bb-muted">{open ? "접기" : "펼치기"}</span>
-      </button>
+      </ShellButton>
       {open
         ? threads.map((thread) => {
             const phase = workerPhase(thread);
             return (
-              <button
+              <ShellButton
+                variant="ghost"
                 key={thread.threadId}
                 className="bb-work-row"
                 type="button"
@@ -821,7 +1268,7 @@ function WorkingCard({
                   </em>
                 </span>
                 <span className="bb-phase">{workerPhaseLabel(phase)}</span>
-              </button>
+              </ShellButton>
             );
           })
         : null}
@@ -845,37 +1292,61 @@ function Transcript({
     readonly streaming: boolean;
   }) => ReactNode;
 }) {
+  const host = useShellHost();
   return messages.map((message, index) => {
     const user = message.role === "user";
-    const header = showsAuthorHeader(messages, index);
+    const header = showsAuthorHeader(messages, index) && !host.phone;
     return (
-      <article
-        key={message.id}
-        className="bb-msg"
-        data-role={user ? "user" : "assistant"}
-        data-continued={header || user ? undefined : "true"}
-      >
-        {header ? (
-          <div className="bb-who">
-            <span className="bb-avatar" data-color={color}>
-              {mark}
-            </span>
-            {name}
-          </div>
+      <Fragment key={message.id}>
+        {host.phone && index === 0 ? (
+          <p className="w-full text-center text-xs text-muted-foreground">{dayStamp(message.at)}</p>
         ) : null}
-        {user || renderMarkdown === undefined ? (
-          <p className="bb-bubble">{message.text}</p>
-        ) : (
-          <div className="bb-prose">
-            {renderMarkdown({ text: message.text, streaming: message.streaming })}
-          </div>
-        )}
-        {message.linkProjectId ? (
-          <MessageLink projectId={message.linkProjectId} label={message.linkLabel} />
-        ) : null}
-      </article>
+        <article
+          className="bb-msg"
+          data-role={user ? "user" : "assistant"}
+          data-continued={header || user ? undefined : "true"}
+        >
+          {header ? (
+            <div className="bb-who">
+              <span className="bb-avatar" data-color={color}>
+                {mark}
+              </span>
+              {name}
+            </div>
+          ) : null}
+          {user || renderMarkdown === undefined ? (
+            <p
+              className={
+                host.phone
+                  ? user
+                    ? "bb-bubble rounded-2xl bg-white/14 px-4 py-3"
+                    : "bb-bubble rounded-2xl bg-card px-4 py-3"
+                  : "bb-bubble"
+              }
+            >
+              {message.text}
+            </p>
+          ) : (
+            <div className={host.phone ? "bb-prose rounded-2xl bg-card px-4 py-3" : "bb-prose"}>
+              {renderMarkdown({ text: message.text, streaming: message.streaming })}
+            </div>
+          )}
+          {message.linkProjectId ? (
+            <MessageLink projectId={message.linkProjectId} label={message.linkLabel} />
+          ) : null}
+        </article>
+      </Fragment>
     );
   });
+}
+
+function dayStamp(at: string | undefined): string {
+  const date = at ? new Date(at) : new Date();
+  if (Number.isNaN(date.getTime())) return "오늘";
+  const now = new Date();
+  const time = date.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+  const sameDay = date.toDateString() === now.toDateString();
+  return sameDay ? `오늘 ${time}` : `${date.getMonth() + 1}월 ${date.getDate()}일 ${time}`;
 }
 
 function MessageLink({
@@ -908,7 +1379,7 @@ function PhoneSheet({
 }) {
   const { Sheet } = useShellUi();
   return (
-    <Sheet open={open} onClose={onClose} title={title}>
+    <Sheet open={open} onClose={onClose} title={title} showCloseButton={false}>
       {children}
     </Sheet>
   );
@@ -916,12 +1387,9 @@ function PhoneSheet({
 
 function SessionsButton({ onOpen }: { readonly onOpen: () => void }) {
   const host = useShellHost();
+  const { SessionTrigger } = useShellUi();
   if (!host.phone) return null;
-  return (
-    <ShellButton variant="ghost" size="sm" aria-label="세션" onClick={onOpen}>
-      세션
-    </ShellButton>
-  );
+  return <SessionTrigger aria-label="세션" onClick={onOpen} />;
 }
 
 function DirectorChat({
@@ -935,20 +1403,45 @@ function DirectorChat({
   readonly onOpenSessions: () => void;
 }) {
   const host = useShellHost();
-  const messages = visibleMessages(host.messages);
+  const shown = visibleMessages(host.messages);
+  const messages = host.phone ? conversationFromAsk(shown) : shown;
   return (
     <>
-      <header className="bb-chat-head">
-        <SessionsButton onOpen={onOpenSessions} />
-        <div className="bb-who">
-          <span className="bb-avatar" data-color="blue">
+      <header className={host.phone ? "bb-chat-head flex items-center gap-2" : "bb-chat-head"}>
+        {host.phone ? (
+          <ShellButton
+            variant="secondary"
+            size="icon-lg"
+            className="rounded-full"
+            aria-label="뒤로"
+            onClick={() => host.navigate({ kind: "home" })}
+          >
+            <ChevronLeft />
+          </ShellButton>
+        ) : (
+          <SessionsButton onOpen={onOpenSessions} />
+        )}
+        <div
+          className={
+            host.phone
+              ? "inline-flex h-10 min-w-0 items-center gap-2 rounded-full bg-secondary py-1 pr-3 pl-1"
+              : "bb-who"
+          }
+        >
+          <span
+            className={host.phone ? "bb-avatar size-8! rounded-full! text-sm!" : "bb-avatar"}
+            data-color="blue"
+          >
             디
           </span>
-          <span className="bb-chat-copy">
-            <strong>{DIRECTOR_TITLE}</strong>
-            <span>팀 리드</span>
+          <span className={host.phone ? "min-w-0" : "bb-chat-copy"}>
+            <strong className={host.phone ? "block truncate text-sm font-semibold" : undefined}>
+              {DIRECTOR_TITLE}
+            </strong>
+            <span className={host.phone ? "hidden" : undefined}>팀 리드</span>
           </span>
         </div>
+        {host.phone ? <span className="flex-1" /> : null}
       </header>
       <div className="bb-timeline">
         <div className="bb-thread">
@@ -1138,7 +1631,8 @@ function WorkList({
   return (
     <div className="bb-card">
       {active.map((thread) => (
-        <button
+        <ShellButton
+          variant="ghost"
           key={thread.threadId}
           className="bb-work-row"
           type="button"
@@ -1149,19 +1643,20 @@ function WorkList({
             <em>{thread.worktreePath ? baseName(thread.worktreePath) : (thread.prLabel ?? "")}</em>
           </span>
           <span className="bb-phase">{workerPhaseLabel(workerPhase(thread))}</span>
-        </button>
+        </ShellButton>
       ))}
       <div className="bb-section-title">끝난 작업</div>
       {done.length === 0 && active.length === 0 ? <p className="bb-stub">없음</p> : null}
       {done.map((thread) => (
-        <button
+        <ShellButton
+          variant="ghost"
           key={thread.threadId}
           className="bb-link-row"
           type="button"
           onClick={() => onOpenThread(thread.threadId)}
         >
           <span>{thread.title}</span>
-        </button>
+        </ShellButton>
       ))}
     </div>
   );
@@ -1237,7 +1732,7 @@ function InfoPanel({
   readonly onOpenThread: (threadId: string) => void;
 }) {
   const host = useShellHost();
-  const { Checkbox } = useShellUi();
+  const { Checkbox, Select } = useShellUi();
   const others = threads.filter(
     (thread) => thread.threadId !== manager?.threadId && !thread.archived,
   );
@@ -1247,7 +1742,7 @@ function InfoPanel({
   const scope = host.prefs.tududiScope[project.key];
   const mode = host.prefs.worktreeMode[project.key] ?? "worktree";
   return (
-    <aside className="bb-info">
+    <aside className={host.phone ? "bb-info h-full" : "bb-info"}>
       <div className="bb-list-head">
         <h2>{project.title}</h2>
         <div className="bb-grow" />
@@ -1257,12 +1752,28 @@ function InfoPanel({
       </div>
       <div className="bb-tabs">
         {(Object.keys(PANEL_LABEL) as PanelId[]).map((id) => (
-          <button key={id} type="button" data-active={panel === id} onClick={() => onPanel(id)}>
-            {PANEL_LABEL[id]}
-          </button>
+          <ShellButton
+            variant="ghost"
+            key={id}
+            type="button"
+            {...(host.phone
+              ? { className: "h-11 min-w-11 bg-transparent! px-0! -my-1" }
+              : { "data-active": panel === id })}
+            onClick={() => onPanel(id)}
+          >
+            {host.phone ? (
+              <span
+                className={`rounded-full px-2.5 py-1.5 ${panel === id ? "bg-accent text-foreground" : ""}`}
+              >
+                {PANEL_LABEL[id]}
+              </span>
+            ) : (
+              PANEL_LABEL[id]
+            )}
+          </ShellButton>
         ))}
       </div>
-      <div className="bb-info-body">
+      <div className="bb-info-body min-h-0 flex-1">
         {panel === "overview" ? (
           <div className="bb-card">
             <div className="bb-kv">
@@ -1283,34 +1794,55 @@ function InfoPanel({
             </div>
             <label className="bb-switch">
               <span>작업 기본</span>
-              <select
-                value={mode}
-                onChange={(event) => {
-                  const worktreeMode = event.target.value === "root" ? "root" : "worktree";
-                  host.patchPrefs({
-                    worktreeMode: { ...host.prefs.worktreeMode, [project.key]: worktreeMode },
-                  });
-                }}
-              >
-                <option value="worktree">worktree</option>
-                <option value="root">이 폴더</option>
-              </select>
+              {host.phone ? (
+                <Select
+                  value={mode}
+                  label="작업 기본"
+                  options={[
+                    { value: "worktree", label: "worktree" },
+                    { value: "root", label: "이 폴더" },
+                  ]}
+                  onValueChange={(value) => {
+                    const worktreeMode = value === "root" ? "root" : "worktree";
+                    host.patchPrefs({
+                      worktreeMode: { ...host.prefs.worktreeMode, [project.key]: worktreeMode },
+                    });
+                  }}
+                />
+              ) : (
+                <select
+                  value={mode}
+                  onChange={(event) => {
+                    const worktreeMode = event.target.value === "root" ? "root" : "worktree";
+                    host.patchPrefs({
+                      worktreeMode: { ...host.prefs.worktreeMode, [project.key]: worktreeMode },
+                    });
+                  }}
+                >
+                  <option value="worktree">worktree</option>
+                  <option value="root">이 폴더</option>
+                </select>
+              )}
             </label>
             <label className="bb-switch">
               <span>확인 필요를 맨 위로</span>
-              <Checkbox
-                checked={host.prefs.liftNeedsYou}
-                onCheckedChange={(checked) => host.patchPrefs({ liftNeedsYou: checked })}
-              />
+              <span className="flex size-11 items-center justify-end">
+                <Checkbox
+                  checked={host.prefs.liftNeedsYou}
+                  onCheckedChange={(checked) => host.patchPrefs({ liftNeedsYou: checked })}
+                />
+              </span>
             </label>
-            <div className="bb-actions">
-              <ShellButton variant="ghost" size="sm" onClick={() => host.togglePin(project.key)}>
-                {project.pinned ? "고정 해제" : "고정"}
-              </ShellButton>
-              <ShellButton type="button" onClick={() => host.archiveProject(project.key, true)}>
-                보관
-              </ShellButton>
-            </div>
+            {host.phone ? null : (
+              <div className="bb-actions">
+                <ShellButton variant="ghost" size="sm" onClick={() => host.togglePin(project.key)}>
+                  {project.pinned ? "고정 해제" : "고정"}
+                </ShellButton>
+                <ShellButton type="button" onClick={() => host.archiveProject(project.key, true)}>
+                  보관
+                </ShellButton>
+              </div>
+            )}
           </div>
         ) : null}
         {panel === "todos" ? (
@@ -1322,6 +1854,26 @@ function InfoPanel({
         {panel === "routines" ? <Routines /> : null}
         {panel === "files" ? <Files /> : null}
       </div>
+      {host.phone && panel === "overview" ? (
+        <div className="mt-auto flex justify-end gap-2 px-4 pt-2 pb-4">
+          <ShellButton
+            variant="ghost"
+            className="h-11 min-w-11 max-md:-my-1.5"
+            onClick={() => host.togglePin(project.key)}
+          >
+            {project.pinned ? "고정 해제" : "고정"}
+          </ShellButton>
+          <ShellButton
+            variant="ghost"
+            className="h-11 min-w-11 bg-transparent! px-0! max-md:-my-1"
+            onClick={() => host.archiveProject(project.key, true)}
+          >
+            <span className="inline-flex h-9 items-center rounded-full bg-primary px-3 text-sm text-primary-foreground">
+              보관
+            </span>
+          </ShellButton>
+        </div>
+      ) : null}
     </aside>
   );
 }
@@ -1349,7 +1901,7 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
       notify({ type: "error", title: result.message });
       return;
     }
-    notify({ type: "success", title: "프로젝트를 열었어요." });
+    if (!host.phone) notify({ type: "success", title: "프로젝트를 열었어요." });
     onClose();
   };
 
@@ -1371,15 +1923,17 @@ function NewProjectDialog({ onClose }: { readonly onClose: () => void }) {
             aria-label="폴더 경로"
             onChange={(event) => setFolderPath(event.target.value)}
           />
-          <ShellButton
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              void pick().catch(() => notify({ type: "error", title: shellCopy.requestFailed }));
-            }}
-          >
-            찾기
-          </ShellButton>
+          {host.phone ? null : (
+            <ShellButton
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void pick().catch(() => notify({ type: "error", title: shellCopy.requestFailed }));
+              }}
+            >
+              찾기
+            </ShellButton>
+          )}
         </div>
         <div className="bb-actions">
           <ShellButton variant="ghost" size="sm" onClick={onClose}>
@@ -1407,11 +1961,11 @@ function GearIcon() {
 }
 
 function SearchIcon() {
-  return <Search size={16} strokeWidth={1.8} />;
+  return <Search size={18} strokeWidth={1.8} />;
 }
 
 function StarIcon() {
-  return <Star size={12} fill="currentColor" strokeWidth={1.8} aria-hidden />;
+  return <Star className="size-3 fill-white text-white" size={12} strokeWidth={1.5} aria-hidden />;
 }
 
 function PlusIcon() {
