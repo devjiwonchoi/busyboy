@@ -60,60 +60,62 @@ export function DetailPanel({
   const button = useTaskButton();
   if (phone) {
     return (
-      <aside className="flex w-full flex-col">
-        <div className="flex items-center justify-between gap-2 px-4 pt-1">
-          <span className="inline-flex h-8 items-center gap-1 rounded-full bg-secondary py-1 pr-2 pl-3 text-sm">
-            {project?.name ?? "인박스"}
-            <ChevronDown className="size-3.5" />
-          </span>
-          <span className="flex items-center gap-2">
-            {button({
-              type: "button",
-              variant: "secondary",
-              size: "icon",
-              className: "rounded-full",
-              "aria-label": "우선순위",
-              onClick: () => {
-                const order = ["none", "low", "medium", "high"] as const;
-                const next = order[(order.indexOf(todo.priority) + 1) % order.length] ?? "none";
-                onUpdate({ priority: next });
-              },
-              children: <Flag className="size-4" />,
-            })}
-            <DetailMenu
-              todo={todo}
-              onUpdate={onUpdate}
+      <aside className="flex h-full min-h-0 w-full flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex items-center justify-between gap-2 px-4 pt-1">
+            <span className="inline-flex h-8 items-center gap-1 rounded-full bg-secondary py-1 pr-2 pl-3 text-sm">
+              {project?.name ?? "인박스"}
+              <ChevronDown className="size-3.5" />
+            </span>
+            <span className="flex items-center gap-2">
+              {button({
+                type: "button",
+                variant: "secondary",
+                size: "icon",
+                className: "rounded-full",
+                "aria-label": "우선순위",
+                onClick: () => {
+                  const order = ["none", "low", "medium", "high"] as const;
+                  const next = order[(order.indexOf(todo.priority) + 1) % order.length] ?? "none";
+                  onUpdate({ priority: next });
+                },
+                children: <Flag className="size-4" />,
+              })}
+              <DetailMenu
+                todo={todo}
+                onUpdate={onUpdate}
+                onToggle={() => onToggle(!todo.completed)}
+              />
+            </span>
+          </div>
+          <div className="mt-4 flex items-center gap-3 px-4">
+            <PriorityCheckbox
+              priority={todo.priority}
+              completed={todo.completed}
+              label={`${todo.title} 완료`}
               onToggle={() => onToggle(!todo.completed)}
             />
-          </span>
+            <span className="text-sm text-blue-400">
+              {dueLabel(todo.dueDate, today) ?? "날짜 없음"}
+            </span>
+          </div>
+          <div className="mt-3 px-4">
+            <TitleField
+              key={`${todo.id}:${todo.updatedAt}:title`}
+              title={todo.title}
+              large
+              onCommit={(title) => onUpdate({ title })}
+            />
+          </div>
+          <div className="mt-3 px-4">
+            <NoteField
+              key={`${todo.id}:${todo.updatedAt}:note`}
+              note={todo.note}
+              onCommit={(note) => onUpdate({ note })}
+            />
+          </div>
         </div>
-        <div className="mt-4 flex items-center gap-3 px-4">
-          <PriorityCheckbox
-            priority={todo.priority}
-            completed={todo.completed}
-            label={`${todo.title} 완료`}
-            onToggle={() => onToggle(!todo.completed)}
-          />
-          <span className="text-sm text-blue-400">
-            {dueLabel(todo.dueDate, today) ?? "날짜 없음"}
-          </span>
-        </div>
-        <div className="mt-3 px-4">
-          <TitleField
-            key={`${todo.id}:${todo.updatedAt}:title`}
-            title={todo.title}
-            large
-            onCommit={(title) => onUpdate({ title })}
-          />
-        </div>
-        <div className="mt-3 px-4">
-          <NoteField
-            key={`${todo.id}:${todo.updatedAt}:note`}
-            note={todo.note}
-            onCommit={(note) => onUpdate({ note })}
-          />
-        </div>
-        <div className="mt-6 flex items-center gap-2 px-4 pb-2">
+        <div className="flex shrink-0 items-center gap-2 px-4 pt-2 pb-3">
           {button({
             type: "button",
             variant: "secondary",

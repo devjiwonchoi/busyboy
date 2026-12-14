@@ -218,7 +218,7 @@ export function TaskView({
             onClose: () => setAdding(false),
             children: (
               <form
-                className="px-4 pt-4 pb-3"
+                className="flex h-full min-h-0 flex-col px-4 pt-4 pb-3"
                 onSubmit={(event) => {
                   event.preventDefault();
                   const text = draft.trim();
@@ -274,7 +274,7 @@ export function TaskView({
                   style: { letterSpacing: 0, height: "28px", fontSize: "15px" },
                   onChange: (event) => setAddNote(event.target.value),
                 })}
-                <div className="mt-3 flex items-center gap-2">
+                <div className="mt-auto flex items-center gap-2 pt-3">
                   <DueChip today={snapshot.today} due={addDue} onChange={setAddDue} />
                   <PriorityChip priority={addPriority} onChange={setAddPriority} />
                   <ProjectChip

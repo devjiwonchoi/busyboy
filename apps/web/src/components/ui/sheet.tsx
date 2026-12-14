@@ -36,13 +36,14 @@ function SheetViewport({
   ...props
 }: SheetPrimitive.Viewport.Props & {
   side?: "right" | "left" | "top" | "bottom";
-  variant?: "default" | "inset";
+  variant?: "default" | "inset" | "raised";
 }) {
   return (
     <SheetPrimitive.Viewport
       className={cn(
         "fixed inset-0 z-(--z-sheet) grid [-webkit-app-region:no-drag]",
-        side === "bottom" && "grid grid-rows-[1fr_auto] pt-12",
+        side === "bottom" && variant === "raised" && "grid grid-rows-[51.91011236%_48.08988764%]",
+        side === "bottom" && variant !== "raised" && "grid grid-rows-[1fr_auto] pt-12",
         side === "top" && "grid grid-rows-[auto_1fr] pb-12",
         side === "left" && "flex justify-start",
         side === "right" && "flex justify-end",
@@ -87,11 +88,7 @@ function SheetPopup({
 
   return (
     <SheetPortal keepMounted={keepMounted}>
-      <SheetViewport
-        className={viewportClassName}
-        side={side}
-        variant={variant === "raised" ? "default" : variant}
-      >
+      <SheetViewport className={viewportClassName} side={side} variant={variant}>
         <SheetBackdrop
           forceRender={variant === "raised"}
           className={cn(
@@ -109,7 +106,7 @@ function SheetPopup({
             "relative z-10 flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 transition-[opacity,translate] duration-200 ease-in-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:before:hidden dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             side === "bottom" &&
               "row-start-2 data-ending-style:translate-y-8 data-starting-style:translate-y-8",
-            side === "bottom" && variant === "raised" && "rounded-t-3xl border-t-0 bg-sheet",
+            side === "bottom" && variant === "raised" && "h-full rounded-t-3xl border-t-0 bg-sheet",
             side === "bottom" && variant !== "raised" && "border-t",
             side === "top" &&
               "data-ending-style:-translate-y-8 data-starting-style:-translate-y-8 border-b",

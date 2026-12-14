@@ -4,6 +4,19 @@ import { expect, test } from "./playwright.mjs";
 
 import { chat, expectReply, openApp, send, shots, stack } from "./support.ts";
 
+const SHEET_TOP = 438;
+const SHEET_HEIGHT = 406;
+
+async function expectHalfSheet(locator: {
+  boundingBox: () => Promise<{ y: number; height: number } | null>;
+}) {
+  const box = await locator.boundingBox();
+  expect(box).toBeTruthy();
+  expect(Math.abs(box!.y - SHEET_TOP)).toBeLessThanOrEqual(2);
+  expect(Math.abs(box!.height - SHEET_HEIGHT)).toBeLessThanOrEqual(2);
+  return box!;
+}
+
 async function expectSize(
   locator: { boundingBox: () => Promise<{ width: number; height: number; x: number } | null> },
   width: number | null,
@@ -191,7 +204,9 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
     ).toBeVisible();
   }
   await fab.click();
-  await expect(page.locator("[data-slot=sheet-popup]")).toHaveCSS("opacity", "1");
+  const quickSheet = page.locator("[data-slot=sheet-popup]");
+  await expect(quickSheet).toHaveCSS("opacity", "1");
+  const quickBox = await expectHalfSheet(quickSheet);
   await expectSize(page.getByRole("textbox", { name: "할 일 추가" }), null, 36);
   await page.screenshot({ path: NodePath.join(shots, "phone-quick-add.png") });
   const add = page.getByRole("textbox", { name: "할 일 추가" });
@@ -232,6 +247,9 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   const detail = page.getByRole("dialog", { name: /홈 장보기/ });
   await expect(detail).toBeVisible();
   await expect(detail).toHaveCSS("opacity", "1");
+  const detailBox = await expectHalfSheet(detail);
+  expect(Math.abs(detailBox.y - quickBox.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(detailBox.height - quickBox.height)).toBeLessThanOrEqual(2);
   await expectSize(detail.getByRole("button", { name: "우선순위" }), 36, 36);
   await expectSize(detail.getByRole("button", { name: "더보기" }), 36, 36);
   await page.screenshot({ path: NodePath.join(shots, "phone-task-detail.png") });

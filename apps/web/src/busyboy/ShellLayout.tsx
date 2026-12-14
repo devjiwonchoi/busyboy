@@ -229,7 +229,11 @@ const shellUi: ShellUi = {
           <SheetTitle>{title}</SheetTitle>
         </SheetHeader>
         <div
-          className="min-h-0 flex-1 overflow-y-auto bg-transparent font-shell tracking-normal"
+          className={
+            side === "bottom"
+              ? "flex h-full min-h-0 flex-col overflow-hidden bg-transparent font-shell tracking-normal"
+              : "min-h-0 flex-1 overflow-y-auto bg-transparent font-shell tracking-normal"
+          }
           data-busyboy-sheet={side}
         >
           {children}
