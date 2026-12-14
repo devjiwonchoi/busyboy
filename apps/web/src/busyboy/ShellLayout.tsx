@@ -1378,9 +1378,10 @@ function managerModel(
     const chosen = resolveModel(environmentId, projectId, modelId);
     if (chosen) return { kind: "ready", model: chosen };
   }
-  const entry = entries.find(
+  const available = entries.filter(
     (item) => item.enabled && item.isAvailable && item.models.some((model) => !model.isCustom),
   );
+  const entry = available.find((item) => String(item.instanceId) === "devReplay") ?? available[0];
   const model =
     entry?.models.find((item) => item.isDefault && !item.isCustom) ??
     entry?.models.find((item) => !item.isCustom);
