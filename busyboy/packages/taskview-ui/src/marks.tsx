@@ -16,6 +16,7 @@ export function PriorityCheckbox({
 }) {
   return (
     // busyboy-native-control: priority paints its own border color and must stop the row click. T3 Checkbox is one color and sits inside the row's target.
+    // oxlint-disable-next-line react/forbid-elements -- Priority paints its own border color and must stop the row click.
     <button
       type="button"
       role="checkbox"
