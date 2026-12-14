@@ -237,9 +237,9 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await page.keyboard.press("Escape");
   await expect(dateMenu).toBeHidden();
   const add = page.getByRole("textbox", { name: "할 일 추가" });
-  await add.fill("회의 다음주");
+  await add.fill("재고실사 다음주");
   await page.getByRole("button", { name: "보내기" }).click();
-  await expect(page.getByRole("button", { name: /^회의 / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^재고실사 / })).toBeVisible();
   await expect(page.getByRole("button", { name: /다음주/ })).toHaveCount(0);
   await fab.click();
   await page.getByRole("textbox", { name: "할 일 추가" }).fill("홈 장보기 내일 #agent");
