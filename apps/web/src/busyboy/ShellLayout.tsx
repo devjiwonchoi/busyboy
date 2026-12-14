@@ -241,6 +241,7 @@ const shellUi: ShellUi = {
     <DateCalendar
       mode="single"
       selected={selected === null ? undefined : calendarDay(selected)}
+      formatters={koreanCalendarFormatters}
       onSelect={(day) => {
         if (day instanceof Date) onSelect(calendarKey(day));
       }}
@@ -1377,6 +1378,19 @@ function useEnvironmentQueryDataSafe(environmentId: EnvironmentId | null) {
     environmentId ? issueTrackerEnvironment.connections({ environmentId, input: {} }) : null,
   );
 }
+
+const koreanCalendarFormatters = {
+  formatCaption: (month: Date) =>
+    new Intl.DateTimeFormat("ko-KR", {
+      month: "long",
+      year: "numeric",
+      calendar: "gregory",
+    }).format(month),
+  formatMonthDropdown: (month: Date) =>
+    new Intl.DateTimeFormat("ko-KR", { month: "short", calendar: "gregory" }).format(month),
+  formatWeekdayName: (day: Date) =>
+    new Intl.DateTimeFormat("ko-KR", { weekday: "short" }).format(day),
+};
 
 function calendarDay(value: string): Date {
   const [year, month, day] = value.split("-").map(Number);

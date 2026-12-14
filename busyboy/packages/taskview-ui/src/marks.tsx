@@ -27,7 +27,7 @@ export function PriorityCheckbox({
         onToggle();
       }}
       data-priority={priority}
-      className="flex size-11 shrink-0 items-center justify-center bg-transparent sm:size-4"
+      className="relative z-10 flex size-11 shrink-0 items-center justify-center bg-transparent max-md:-mx-3 sm:mx-0 sm:size-4"
     >
       <span
         className="flex size-5 items-center justify-center rounded-md border-2 bg-transparent sm:size-4 sm:rounded-[4px]"

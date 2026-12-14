@@ -224,12 +224,34 @@ function confirmedSpecText(
     const text = specText(step.result);
     if (text !== "스펙 초안") return text;
   }
-  return "확정된 스펙입니다.";
+  return CONFIRMED_SPEC_FALLBACK;
+}
+
+const CONFIRMED_SPEC_FALLBACK = "확정된 스펙입니다.";
+
+/**
+ * A refresh can miss the spec for a moment, and a confirmed run that never stored an agent
+ * result only has the fallback sentence. Neither may erase a spec we already showed.
+ */
+export function specAfterRefresh(
+  previous: TodoSpec | null | undefined,
+  next: TodoSpec | null,
+): TodoSpec | null {
+  if (next === null) return previous ?? null;
+  if (
+    next.status === "confirmed" &&
+    next.text === CONFIRMED_SPEC_FALLBACK &&
+    previous !== null &&
+    previous !== undefined &&
+    previous.text !== CONFIRMED_SPEC_FALLBACK
+  ) {
+    return { text: previous.text, status: "confirmed" };
+  }
+  return next;
 }
 
 export function specText(value: unknown): string {
-  const data =
-    isRecord(value) && isRecord(value.data) ? value.data : isRecord(value) ? value : null;
+  const data = specData(value);
   if (data === null) return "스펙 초안";
   const title = typeof data.title === "string" ? data.title.trim() : "";
   const goal = typeof data.goal === "string" ? data.goal.trim() : "";
@@ -244,6 +266,13 @@ export function specText(value: unknown): string {
     acceptance.length > 0 ? acceptance.map((item) => `- ${item}`).join("\n") : "",
   ].filter((line) => line.length > 0);
   return lines.length > 0 ? lines.join("\n\n") : "스펙 초안";
+}
+
+function specData(value: unknown): Record<string, unknown> | null {
+  if (!isRecord(value)) return null;
+  if (isRecord(value.data)) return value.data;
+  if (isRecord(value.value)) return specData(value.value);
+  return value;
 }
 
 export function isConfirmedPhase(value: unknown): boolean {

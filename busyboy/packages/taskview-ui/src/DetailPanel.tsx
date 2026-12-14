@@ -60,8 +60,8 @@ export function DetailPanel({
   const button = useTaskButton();
   if (phone) {
     return (
-      <aside className="flex h-full min-h-0 w-full flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto">
+      <aside className="grid h-full min-h-0 w-full grid-rows-[minmax(0,1fr)_auto] overflow-hidden">
+        <div data-detail-scroll="" className="min-h-0 overflow-y-auto">
           <div className="flex items-center justify-between gap-2 px-4 pt-1">
             <ProjectChip
               projects={projects}
@@ -130,7 +130,10 @@ export function DetailPanel({
             projectName={managerProject}
           />
         </div>
-        <div className="flex shrink-0 items-center justify-end gap-2 px-4 pt-2 pb-3">
+        <div
+          data-spec-actions=""
+          className="relative z-10 flex shrink-0 items-center justify-end gap-2 bg-sheet px-4 pt-2 pb-3"
+        >
           <AgentActions
             todo={todo}
             pending={handingOff}
@@ -227,10 +230,18 @@ function DetailMenu({
       label="더보기"
       open={open}
       onOpenChange={setOpen}
-      icon={<MoreHorizontal className="size-4" />}
-      triggerSize="icon"
-      triggerVariant="secondary"
-      triggerClassName="rounded-full"
+      icon={
+        phone ? (
+          <span className="flex size-9 items-center justify-center rounded-full bg-secondary">
+            <MoreHorizontal className="size-4" />
+          </span>
+        ) : (
+          <MoreHorizontal className="size-4" />
+        )
+      }
+      triggerSize={phone ? "icon-xl" : "icon"}
+      triggerVariant={phone ? "ghost" : "secondary"}
+      triggerClassName={phone ? "-m-1 rounded-full" : "rounded-full"}
     >
       {phone
         ? null
@@ -275,6 +286,15 @@ function DetailMenu({
   );
 }
 
+/** The draft can be taller than the sheet. Keep its last line above the action row. */
+function keepSpecVisible(node: HTMLParagraphElement | null) {
+  if (node === null) return;
+  const scroller = node.closest("[data-detail-scroll]");
+  if (!(scroller instanceof HTMLElement)) return;
+  const overflow = node.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+  if (overflow > -12) scroller.scrollTop += overflow + 12;
+}
+
 function AgentSection({
   todo,
   projectName,
@@ -286,6 +306,7 @@ function AgentSection({
   const [open, setOpen] = useState(handedOff);
   const status = agentStatusLine(todo, projectName);
   const button = useTaskButton();
+  const phone = useTaskPhone();
   return (
     <section className="mx-4 mt-2 border-t border-border pt-3">
       {button({
@@ -313,7 +334,13 @@ function AgentSection({
           <p className="text-xs text-muted-foreground">
             {todo.spec.status === "confirmed" ? "확정된 스펙" : "스펙 초안"}
           </p>
-          <p className="mt-1 whitespace-pre-wrap text-sm text-foreground/90">{todo.spec.text}</p>
+          <p
+            data-spec-body=""
+            ref={phone ? keepSpecVisible : undefined}
+            className="mt-1 whitespace-pre-wrap text-sm text-foreground/90"
+          >
+            {todo.spec.text}
+          </p>
         </div>
       ) : null}
     </section>

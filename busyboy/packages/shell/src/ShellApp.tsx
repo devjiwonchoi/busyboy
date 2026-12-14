@@ -1756,10 +1756,20 @@ function InfoPanel({
             variant="ghost"
             key={id}
             type="button"
-            data-active={panel === id}
+            {...(host.phone
+              ? { className: "h-11 min-w-11 bg-transparent! px-0! -my-1" }
+              : { "data-active": panel === id })}
             onClick={() => onPanel(id)}
           >
-            {PANEL_LABEL[id]}
+            {host.phone ? (
+              <span
+                className={`rounded-full px-2.5 py-1.5 ${panel === id ? "bg-accent text-foreground" : ""}`}
+              >
+                {PANEL_LABEL[id]}
+              </span>
+            ) : (
+              PANEL_LABEL[id]
+            )}
           </ShellButton>
         ))}
       </div>
@@ -1846,11 +1856,21 @@ function InfoPanel({
       </div>
       {host.phone && panel === "overview" ? (
         <div className="mt-auto flex justify-end gap-2 px-4 pt-2 pb-4">
-          <ShellButton variant="ghost" size="sm" onClick={() => host.togglePin(project.key)}>
+          <ShellButton
+            variant="ghost"
+            className="h-11 min-w-11 max-md:-my-1.5"
+            onClick={() => host.togglePin(project.key)}
+          >
             {project.pinned ? "고정 해제" : "고정"}
           </ShellButton>
-          <ShellButton type="button" onClick={() => host.archiveProject(project.key, true)}>
-            보관
+          <ShellButton
+            variant="ghost"
+            className="h-11 min-w-11 bg-transparent! px-0! max-md:-my-1"
+            onClick={() => host.archiveProject(project.key, true)}
+          >
+            <span className="inline-flex h-9 items-center rounded-full bg-primary px-3 text-sm text-primary-foreground">
+              보관
+            </span>
           </ShellButton>
         </div>
       ) : null}

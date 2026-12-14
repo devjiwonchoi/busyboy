@@ -322,6 +322,13 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(laterDate).toContainText(/\d+월 \d+일/);
   await expect(laterDate).not.toContainText("오늘");
   await expect(laterDate).not.toContainText("내일");
+  await laterDate.click();
+  const calendar = page.getByRole("menu");
+  await expect(calendar).toContainText("2026년 12월");
+  await expect(calendar.getByText("일", { exact: true }).first()).toBeVisible();
+  await page.screenshot({ path: NodePath.join(shots, "phone-calendar.png"), scale: "css" });
+  await calendar.getByRole("button", { name: "Sunday, December 20th, 2026" }).click();
+  await expect(later.getByRole("button", { name: "날짜" })).toContainText("12월 20일");
   await page.screenshot({
     path: NodePath.join(shots, "phone-detail-future-date.png"),
     scale: "css",
@@ -339,7 +346,7 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expectAtLeast(detail.getByRole("button", { name: "날짜" }), 44, 44);
   await expectAtLeast(detail.getByRole("button", { name: "프로젝트" }), 44, 44);
   await expectAtLeast(detail.getByRole("button", { name: "우선순위" }), 44, 44);
-  await expectSize(detail.getByRole("button", { name: "더보기" }), 36, 36);
+  await expectAtLeast(detail.getByRole("button", { name: "더보기" }), 44, 44);
   await expect(detail.getByRole("button", { name: "태그" })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: "리스트" })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: "첨부" })).toHaveCount(0);
@@ -366,6 +373,14 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(page.getByText("매니저에게 넘겼어요.").first()).toBeVisible();
   await expect(detail.getByText(/매니저가 스펙 초안을 올렸어요/)).toBeVisible({ timeout: 60_000 });
   await expect(detail.getByText("Ship the todo.")).toBeVisible();
+  const specBody = detail.locator("[data-spec-body]");
+  const specActions = detail.locator("[data-spec-actions]");
+  await expect(specBody).toBeVisible();
+  const specBox = await specBody.boundingBox();
+  const actionBox = await specActions.boundingBox();
+  expect(specBox).toBeTruthy();
+  expect(actionBox).toBeTruthy();
+  expect(specBox!.y + specBox!.height).toBeLessThanOrEqual(actionBox!.y + 1);
   await expect(detail.getByRole("button", { name: "스펙 확정" })).toBeVisible();
   await expect(detail.getByRole("button", { name: "수정 요청" })).toBeVisible();
   await expect(detail.getByRole("textbox", { name: "메모" })).not.toHaveValue(/busyboy:/);
@@ -373,6 +388,19 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(page.getByText("매니저에게 넘겼어요.").first()).toBeHidden();
   await page.screenshot({
     path: NodePath.join(shots, "phone-detail-handoff.png"),
+    scale: "css",
+  });
+  await detail.getByRole("button", { name: "수정 요청" }).click();
+  await detail.getByRole("textbox", { name: "수정 요청" }).fill("날짜를 빼 주세요");
+  await detail.getByRole("button", { name: "보내기" }).click();
+  await expect(page.getByText("수정 요청을 보냈어요.").first()).toBeVisible();
+  await expect(detail.getByText("날짜를 빼 주세요")).toBeVisible({ timeout: 60_000 });
+  await detail.getByRole("button", { name: "스펙 확정" }).click();
+  await expect(page.getByText("스펙을 확정했어요.").first()).toBeVisible();
+  await expect(detail.getByText("확정된 스펙", { exact: true })).toBeVisible();
+  await expect(detail.getByText("날짜를 빼 주세요")).toBeVisible();
+  await page.screenshot({
+    path: NodePath.join(shots, "phone-detail-confirmed.png"),
     scale: "css",
   });
   await detail.getByRole("checkbox", { name: /홈 장보기/ }).click();
@@ -410,6 +438,9 @@ test("a phone hires a manager, then adds and completes a task", async ({ page })
   await expect(infoSheet).toBeVisible();
   await expect(infoSheet.getByRole("button", { name: "Close" })).toHaveCount(0);
   await expect(infoSheet.getByRole("button", { name: "패널 닫기" })).toHaveCount(1);
+  await expectAtLeast(infoSheet.getByRole("button", { name: "개요" }), 44, 44);
+  await expectAtLeast(infoSheet.getByRole("button", { name: "고정" }), 44, 44);
+  await expectAtLeast(infoSheet.getByRole("button", { name: "보관" }), 44, 44);
   await expectInside(page, infoSheet);
   await page.screenshot({ path: NodePath.join(shots, "phone-info-sheet.png"), scale: "css" });
   await infoSheet.getByRole("button", { name: "보관" }).click();

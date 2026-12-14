@@ -12,6 +12,7 @@ import {
   applySignal,
   EMPTY_RUNTIME,
   runtimeFromSnapshot,
+  specAfterRefresh,
   type HandoffSignal,
   type TodoRuntime,
   type TodoSnapshot,
@@ -87,8 +88,16 @@ export function createTaskViewHandoff(input: {
   const fingerprint = (): string =>
     JSON.stringify(
       [...links.keys()].sort().map((todoId) => {
-        const view = viewOf(runtime.get(todoId) ?? EMPTY_RUNTIME);
-        return [todoId, view.agentState, view.prUrl, links.get(todoId)?.managerThreadId ?? null];
+        const known = runtime.get(todoId) ?? EMPTY_RUNTIME;
+        const view = viewOf(known);
+        return [
+          todoId,
+          view.agentState,
+          view.prUrl,
+          links.get(todoId)?.managerThreadId ?? null,
+          known.spec?.status ?? null,
+          known.spec?.text ?? null,
+        ];
       }),
     );
 
@@ -139,7 +148,12 @@ export function createTaskViewHandoff(input: {
         fact.runPrUrl === null &&
         Object.keys(fact.threads).length === 0;
       if (empty && runtime.has(fact.todoId)) continue;
-      runtime.set(fact.todoId, runtimeFromSnapshot(fact));
+      const next = runtimeFromSnapshot(fact);
+      const previous = runtime.get(fact.todoId);
+      runtime.set(fact.todoId, {
+        ...next,
+        spec: specAfterRefresh(previous?.spec, next.spec),
+      });
     }
   };
 
