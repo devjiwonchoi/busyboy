@@ -7,7 +7,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
 import { applyEdit, MEMORY_BUDGET_BYTES, parseEntries, renderForPrompt } from "./memory.ts";
-import { forPrompt, remember, search } from "./store.ts";
+import { forPrompt, read, remember, search } from "./store.ts";
 
 const now = new Date(2026, 11, 17, 9, 30);
 
@@ -102,6 +102,15 @@ describe("store", () => {
         "busyboy_memory_project",
       ]);
       expect(p2.map((entry) => entry.key)).toEqual(["busyboy_memory_global"]);
+      const layers = yield* read({ root, projectId: "p2", now: now.getTime() });
+      expect(layers.map((layer) => [layer.scope, layer.entries.length])).toEqual([
+        ["global", 1],
+        ["project", 0],
+        ["note", 0],
+      ]);
+      expect(layers[0]?.bytes).toBe(
+        Buffer.byteLength(`- [${layers[0]?.entries[0]?.id}] 한국어로 답한다\n`),
+      );
 
       const found = yield* search({ root, projectId: "p1", query: "pr 머지", now: now.getTime() });
       expect(found.hits).toEqual([

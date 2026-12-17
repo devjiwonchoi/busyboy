@@ -6,6 +6,8 @@ import type {
   PanelId,
   ScopeOption,
   ShellFile,
+  ShellMemoryEdit,
+  ShellMemoryLayer,
   ShellRoutine,
   ShellMessage,
   ShellPrefs,
@@ -63,6 +65,10 @@ export interface ShellHost {
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
   addTodo(text: string): Promise<string | null>;
   setRoutineEnabled(id: string, enabled: boolean): void;
+  loadMemory(projectId: string): Promise<readonly ShellMemoryLayer[]>;
+  editMemory(
+    edit: ShellMemoryEdit,
+  ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
   patchPrefs(patch: PrefsPatch): void;
   archiveProject(projectKey: string, archived: boolean): void;
   togglePin(projectKey: string): void;

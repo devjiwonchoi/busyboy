@@ -58,6 +58,8 @@ import {
   type ShellDestination,
   type ShellFile,
   type ShellHost,
+  type ShellMemoryEdit,
+  type ShellMemoryLayer,
   type ShellMessage,
   type ShellPrefs,
   type ShellProject,
@@ -1219,6 +1221,8 @@ function ShellBridge({ children }: { readonly children: ReactNode }) {
           }
         });
     },
+    loadMemory,
+    editMemory,
     patchPrefs,
     archiveProject: (key, archived) => {
       const project = projectsRef.current.find(
@@ -1615,6 +1619,28 @@ function scheduleDetail(task: ScheduledTask): string {
   if (schedule.type === "fixed_time") return schedule.timeOfDay;
   if (schedule.type === "once") return schedule.runAt;
   return "webhook";
+}
+
+async function loadMemory(projectId: string): Promise<readonly ShellMemoryLayer[]> {
+  const response = await busyboyRequest("/api/busyboy/memory/read", {
+    method: "POST",
+    json: { projectId },
+  });
+  const body = response.body as { layers?: readonly ShellMemoryLayer[] } | null;
+  if (!response.ok || !body?.layers) throw new Error(shellCopy.memoryUnavailable);
+  return body.layers;
+}
+
+async function editMemory(
+  edit: ShellMemoryEdit,
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
+  const response = await busyboyRequest("/api/busyboy/memory/edit", {
+    method: "POST",
+    json: edit,
+  });
+  if (response.ok) return { ok: true };
+  const body = response.body as { error?: string } | null;
+  return { ok: false, message: body?.error ?? shellCopy.memoryFailed };
 }
 
 function directorTranscript(

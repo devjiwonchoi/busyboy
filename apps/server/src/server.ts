@@ -1,6 +1,7 @@
 import * as TududiSidecar from "@busyboy/tududi/sidecar";
 import * as BusyboyDirector from "./busyboy/director.ts";
 import * as BusyboyDirectorRoute from "./busyboy/directorRoute.ts";
+import * as BusyboyMemoryRoute from "./busyboy/memoryRoute.ts";
 import * as BusyboyTaskView from "./busyboy/taskviewRoute.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as DatabaseMigrationProgress from "./persistence/DatabaseMigrationProgress.ts";
@@ -1071,6 +1072,7 @@ const layerMakeRoutes = Layer.mergeAll(
     // busyboy task view: Effect RPC on /ws/busyboy/taskview.
     BusyboyTaskView.layer,
     BusyboyDirectorRoute.layer,
+    BusyboyMemoryRoute.layer,
     layerDirectorEnsure,
     // Turns workflows on once, and connects tududi after it answers /api/health.
     layerTududiConnect,

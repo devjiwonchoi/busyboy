@@ -148,7 +148,7 @@ Every agent thread starts with what earlier threads saved, in three layers under
 
 Say "기억해" in any thread, or let the agent save what it learned: `memory_remember` adds, replaces, or forgets one fact, and refuses new text once a layer is full, so the agent has to replace something first. `memory_search` finds facts, notes, and logs. The caps are bytes because Codex cuts a context entry over 4,000 bytes; Korean is about 1,200 characters per layer.
 
-The files are plain Markdown, one `- [m_xxxxxx] fact` per line, so you can edit them by hand. Agents get them as information, not instructions. Workflow and delegated threads may write their project's layers but not global memory. Secrets are refused.
+To see or change what agents remember, open a project's info panel and pick 메모리. The files are plain Markdown, one `- [m_xxxxxx] fact` per line, so you can also edit them by hand. Agents get them as information, not instructions. Workflow and delegated threads may write their project's layers but not global memory. Secrets are refused.
 
 Claude Code keeps its own auto memory too. Turn it off so facts do not split between two places: `"autoMemoryEnabled": false` in `~/.claude/settings.json`.
 

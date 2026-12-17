@@ -18,7 +18,7 @@ import {
 
 export const MANAGER_TAG = "busyboy:manager";
 
-export const PANELS = ["overview", "todos", "work", "routines", "files"] as const;
+export const PANELS = ["overview", "todos", "work", "routines", "files", "memory"] as const;
 export type PanelId = (typeof PANELS)[number];
 
 export type WorktreeMode = "worktree" | "root";
@@ -89,6 +89,27 @@ export interface ShellFile {
   readonly kind: "attachment" | "change";
 }
 
+export type MemoryLayerId = "global" | "project" | "note";
+
+export interface ShellMemoryLayer {
+  readonly scope: MemoryLayerId;
+  readonly entries: readonly {
+    readonly id: string;
+    readonly text: string;
+    readonly expires?: string;
+  }[];
+  readonly bytes: number;
+  readonly budget: number;
+}
+
+export type ShellMemoryEdit = {
+  readonly projectId: string;
+  readonly scope: MemoryLayerId;
+  /** With `replaces`, changes those entries; without text, forgets them. */
+  readonly text?: string;
+  readonly replaces?: readonly string[];
+};
+
 export const shellCopy = {
   profile: "나",
   offline: "이 컴퓨터에 연결되지 않았어요.",
@@ -132,6 +153,9 @@ export const shellCopy = {
   workflowName: "워크플로",
   attachment: "첨부",
   everyMinutes: (minutes: number) => `${minutes}분마다`,
+  memoryUnavailable: "메모리를 불러오지 못했어요.",
+  memoryFailed: "메모리를 바꾸지 못했어요.",
+  memoryForgotten: "잊었어요.",
 } as const;
 
 export interface ScopeOption {

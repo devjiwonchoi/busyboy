@@ -196,6 +196,50 @@ test("a project panel shows loading, then an empty list, then a Korean due label
   await page.screenshot({ path: NodePath.join(shots, "project-todos-due.png") });
 });
 
+test("the memory panel adds, changes, and forgets what agents see", async ({ page }) => {
+  const busyboy = watchBusyboy(page);
+  await openApp(page);
+  await expectReply(page, "memory-panel 매니저가 준비됐어요.", "memory-panel 프로젝트 시작하자");
+  await chat(page)
+    .getByRole("button", { name: /memory-panel/ })
+    .click();
+  await page.getByRole("button", { name: "정보 패널" }).click();
+  await page.locator(".bb-info").getByRole("button", { name: "메모리", exact: true }).click();
+  const global = page.locator("[data-memory-layer=global]");
+  await expect(global.getByText("없음")).toBeVisible();
+  await expect(page.locator("[data-memory-layer=project]")).toBeVisible();
+  await expect(page.locator("[data-memory-layer=note]")).toBeVisible();
+
+  const add = global.getByRole("textbox", { name: "전체에 추가" });
+  await add.fill("답은 한국어로");
+  await add.press("Enter");
+  await expect(global.getByText("답은 한국어로")).toBeVisible();
+  await expect(add).toHaveValue("");
+  const file = NodePath.join(stack().baseDir, "busyboy", "memory", "global.md");
+  expect(NodeFS.readFileSync(file, "utf8")).toContain("답은 한국어로");
+
+  await global.getByRole("button", { name: "수정" }).click();
+  const edit = global.getByRole("textbox", { name: "메모리 수정" });
+  await edit.fill("답은 짧게, 한국어로");
+  await edit.press("Enter");
+  await expect(global.getByText("답은 짧게, 한국어로")).toBeVisible();
+  await expect(global.getByText("답은 한국어로", { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: NodePath.join(shots, "memory-panel.png") });
+
+  await add.fill("토큰 ghp_abcdefghijklmnopqrstuvwxyz0123");
+  await add.press("Enter");
+  await expect(
+    page
+      .getByRole("region", { name: "Notifications" })
+      .getByText("비밀값처럼 보여서 저장하지 않았어요."),
+  ).toBeVisible();
+
+  await global.getByRole("button", { name: "잊기" }).click();
+  await expect(global.getByText("없음")).toBeVisible();
+  expect(NodeFS.readFileSync(file, "utf8")).toBe("");
+  assertBusyboyAuth(busyboy);
+});
+
 test("a failed send shows an error and keeps the draft", async ({ page }) => {
   await openApp(page);
   const box = page.getByRole("textbox", { name: /Message/ });

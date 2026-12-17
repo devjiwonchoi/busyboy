@@ -49,7 +49,9 @@ import {
   workerPhaseLabel,
   avatarForName,
   type ManagerRow,
+  type MemoryLayerId,
   type PanelId,
+  type ShellMemoryLayer,
   type ShellMessage,
   type ShellProject,
   type ShellThread,
@@ -82,6 +84,7 @@ const PANEL_LABEL: Record<PanelId, string> = {
   work: "작업",
   routines: "루틴",
   files: "파일",
+  memory: "메모리",
 };
 
 export function ShellApp({
@@ -1714,6 +1717,176 @@ function Files() {
   );
 }
 
+const MEMORY_LABEL: Record<MemoryLayerId, { readonly title: string; readonly hint: string }> = {
+  global: { title: "전체", hint: "모든 프로젝트의 에이전트가 봐요." },
+  project: { title: "이 프로젝트", hint: "이 프로젝트의 에이전트가 봐요." },
+  note: { title: "단기 메모", hint: "적힌 날짜까지만 보여요." },
+};
+
+function Memory({ projectId }: { readonly projectId: string }) {
+  const { loadMemory, editMemory } = useShellHost();
+  const { notify } = useShellUi();
+  const [layers, setLayers] = useState<readonly ShellMemoryLayer[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void loadMemory(projectId)
+      .then((next) => {
+        if (!alive) return;
+        setLayers(next);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [loadMemory, projectId]);
+
+  const edit = async (
+    scope: MemoryLayerId,
+    change: { readonly text?: string; readonly replaces?: readonly string[] },
+  ) => {
+    const result = await editMemory({ projectId, scope, ...change }).catch(() => ({
+      ok: false as const,
+      message: shellCopy.memoryFailed,
+    }));
+    if (!result.ok) {
+      notify({ type: "error", title: result.message });
+      return false;
+    }
+    await loadMemory(projectId)
+      .then(setLayers)
+      .catch(() => setFailed(true));
+    return true;
+  };
+
+  if (failed) return <p className="bb-stub">{shellCopy.memoryUnavailable}</p>;
+  if (layers === null) return <p className="bb-stub">{shellCopy.todosLoading}</p>;
+  return (
+    <div className="bb-card" data-memory="">
+      {layers.map((layer) => (
+        <MemoryLayerSection key={layer.scope} layer={layer} onEdit={edit} />
+      ))}
+    </div>
+  );
+}
+
+function MemoryLayerSection({
+  layer,
+  onEdit,
+}: {
+  readonly layer: ShellMemoryLayer;
+  readonly onEdit: (
+    scope: MemoryLayerId,
+    change: { readonly text?: string; readonly replaces?: readonly string[] },
+  ) => Promise<boolean>;
+}) {
+  const { Input } = useShellUi();
+  const { phone } = useShellHost();
+  // T3's 44pt touch target on a phone.
+  const button = phone ? { className: "h-11 min-w-11" } : {};
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState<{ readonly id: string; readonly text: string } | null>(
+    null,
+  );
+  const label = MEMORY_LABEL[layer.scope];
+  const full = layer.bytes >= layer.budget * 0.9;
+  return (
+    <section className="bb-memory" data-memory-layer={layer.scope}>
+      <div className="bb-memory-head">
+        <div className="bb-section-title">{label.title}</div>
+        <span className={full ? "bb-memory-usage bb-memory-full" : "bb-memory-usage"}>
+          {layer.bytes.toLocaleString()} / {layer.budget.toLocaleString()} 바이트
+        </span>
+      </div>
+      <p className="bb-muted">{label.hint}</p>
+      {layer.entries.length === 0 ? <p className="bb-stub">없음</p> : null}
+      {layer.entries.map((entry) =>
+        editing?.id === entry.id ? (
+          <form
+            key={entry.id}
+            className="bb-memory-row"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const text = editing.text.trim();
+              if (text === "") return;
+              void onEdit(layer.scope, { text, replaces: [entry.id] }).then((saved) => {
+                if (saved) setEditing(null);
+              });
+            }}
+          >
+            <Input
+              value={editing.text}
+              aria-label="메모리 수정"
+              onChange={(event) => setEditing({ id: entry.id, text: event.target.value })}
+            />
+            <ShellButton type="submit" size="sm" {...button}>
+              저장
+            </ShellButton>
+            <ShellButton variant="ghost" size="sm" {...button} onClick={() => setEditing(null)}>
+              취소
+            </ShellButton>
+          </form>
+        ) : (
+          <div key={entry.id} className="bb-memory-row">
+            <span className="bb-memory-text">
+              {entry.text}
+              {entry.expires === undefined ? null : (
+                <em className="bb-muted"> · {entry.expires.slice(5).replace("-", "/")}까지</em>
+              )}
+            </span>
+            <ShellButton
+              variant="ghost"
+              size="sm"
+              {...button}
+              onClick={() => setEditing({ id: entry.id, text: entry.text })}
+            >
+              수정
+            </ShellButton>
+            <ShellButton
+              variant="ghost"
+              size="sm"
+              {...button}
+              onClick={() => void onEdit(layer.scope, { replaces: [entry.id] })}
+            >
+              잊기
+            </ShellButton>
+          </div>
+        ),
+      )}
+      <form
+        className="bb-memory-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const text = draft.trim();
+          if (text === "") return;
+          void onEdit(layer.scope, { text }).then((saved) => {
+            if (saved) setDraft("");
+          });
+        }}
+      >
+        <Input
+          value={draft}
+          placeholder="기억할 내용"
+          aria-label={`${label.title}에 추가`}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <ShellButton
+          type="submit"
+          variant="outline"
+          size="sm"
+          {...button}
+          disabled={draft.trim() === ""}
+        >
+          추가
+        </ShellButton>
+      </form>
+    </section>
+  );
+}
+
 function InfoPanel({
   project,
   manager,
@@ -1853,6 +2026,7 @@ function InfoPanel({
         ) : null}
         {panel === "routines" ? <Routines /> : null}
         {panel === "files" ? <Files /> : null}
+        {panel === "memory" ? <Memory projectId={project.projectId} /> : null}
       </div>
       {host.phone && panel === "overview" ? (
         <div className="mt-auto flex justify-end gap-2 px-4 pt-2 pb-4">

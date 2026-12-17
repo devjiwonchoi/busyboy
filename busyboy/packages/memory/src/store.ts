@@ -8,6 +8,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import {
   applyEdit,
+  formatEntries,
   liveEntries,
   localDate,
   looksLikeSecret,
@@ -15,9 +16,11 @@ import {
   normalizeText,
   parseEntries,
   renderForPrompt,
+  MEMORY_BUDGET_BYTES,
   MEMORY_TEXT_MAX_CHARS,
   type MemoryEdit,
   type MemoryScope,
+  type RefusalCode,
   type SearchHit,
 } from "./memory.ts";
 
@@ -73,7 +76,7 @@ const writes = Semaphore.makeUnsafe(1);
 
 export type RememberResult =
   | { readonly saved: true; readonly id: string | null; readonly removed: ReadonlyArray<string> }
-  | { readonly saved: false; readonly reason: string };
+  | { readonly saved: false; readonly code: RefusalCode; readonly reason: string };
 
 export const remember = Effect.fn("BusyboyMemory.remember")(function* (input: {
   readonly root: string;
@@ -91,7 +94,11 @@ export const remember = Effect.fn("BusyboyMemory.remember")(function* (input: {
     Effect.gen(function* () {
       const result = applyEdit(yield* readText(file), scope, edit, now);
       if (result._tag === "refused") {
-        return { saved: false, reason: result.reason } satisfies RememberResult as RememberResult;
+        return {
+          saved: false,
+          code: result.code,
+          reason: result.reason,
+        } satisfies RememberResult as RememberResult;
       }
       yield* writeText(file, result.content);
       return {
@@ -110,16 +117,19 @@ const appendLog = Effect.fn("BusyboyMemory.appendLog")(function* (input: {
   readonly now: number;
 }) {
   const text = normalizeText(input.text);
-  if (text === "") return { saved: false, reason: "Give text to log." } as RememberResult;
+  if (text === "")
+    return { saved: false, code: "empty", reason: "Give text to log." } as RememberResult;
   if (text.length > MEMORY_TEXT_MAX_CHARS * 4) {
     return {
       saved: false,
+      code: "too_long",
       reason: "Keep a log line short; link the PR or file for detail.",
     } as RememberResult;
   }
   if (looksLikeSecret(text)) {
     return {
       saved: false,
+      code: "secret",
       reason: "That looks like a credential. Memory never stores secrets.",
     } as RememberResult;
   }
@@ -198,3 +208,34 @@ export const forPrompt = Effect.fn("BusyboyMemory.forPrompt")(
     ),
   ),
 );
+
+export interface MemoryLayer {
+  readonly scope: "global" | "project" | "note";
+  readonly entries: ReadonlyArray<{
+    readonly id: string;
+    readonly text: string;
+    readonly expires?: string;
+  }>;
+  readonly bytes: number;
+  readonly budget: number;
+}
+
+/** The three prompt layers as the owner sees them, with how much of each cap is used. */
+export const read = Effect.fn("BusyboyMemory.read")(function* (input: {
+  readonly root: string;
+  readonly projectId: string;
+  readonly now: number;
+}) {
+  const layers: Array<MemoryLayer> = [];
+  for (const scope of ["global", "project", "note"] as const) {
+    const content = yield* readText(memoryFile(input.root, scope, input.projectId));
+    const entries = liveEntries(parseEntries(content), new Date(input.now));
+    layers.push({
+      scope,
+      entries,
+      bytes: Buffer.byteLength(formatEntries(entries)),
+      budget: MEMORY_BUDGET_BYTES[scope],
+    });
+  }
+  return layers as ReadonlyArray<MemoryLayer>;
+});

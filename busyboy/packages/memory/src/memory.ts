@@ -91,9 +91,15 @@ export type EditResult =
       readonly id: string | null;
       readonly removed: ReadonlyArray<string>;
     }
-  | { readonly _tag: "refused"; readonly reason: string };
+  | { readonly _tag: "refused"; readonly code: RefusalCode; readonly reason: string };
 
-const refuse = (reason: string): EditResult => ({ _tag: "refused", reason });
+export type RefusalCode = "unknown_id" | "empty" | "too_long" | "secret" | "full";
+
+const refuse = (code: RefusalCode, reason: string): EditResult => ({
+  _tag: "refused",
+  code,
+  reason,
+});
 
 /** Applies one edit to a core or notes file. Expired notes drop on every write. */
 export function applyEdit(
@@ -107,18 +113,22 @@ export function applyEdit(
   const unknown = replaces.filter((id) => !entries.some((entry) => entry.id === id));
   if (unknown.length > 0) {
     return refuse(
+      "unknown_id",
       `No ${scope} memory has the id ${unknown.join(", ")}. Search memory for the current ids.`,
     );
   }
   const text = edit.text === undefined ? "" : normalizeText(edit.text);
   if (text === "" && replaces.length === 0) {
-    return refuse("Give text to remember, or the ids in replaces to forget.");
+    return refuse("empty", "Give text to remember, or the ids in replaces to forget.");
   }
   if (text.length > MEMORY_TEXT_MAX_CHARS) {
-    return refuse(`Keep one memory under ${MEMORY_TEXT_MAX_CHARS} characters: one fact per entry.`);
+    return refuse(
+      "too_long",
+      `Keep one memory under ${MEMORY_TEXT_MAX_CHARS} characters: one fact per entry.`,
+    );
   }
   if (looksLikeSecret(text)) {
-    return refuse("That looks like a credential. Memory never stores secrets.");
+    return refuse("secret", "That looks like a credential. Memory never stores secrets.");
   }
   const kept = entries.filter((entry) => !replaces.includes(entry.id));
   const duplicate = text === "" ? undefined : kept.find((entry) => entry.text === text);
@@ -141,6 +151,7 @@ export function applyEdit(
   const bytes = Buffer.byteLength(next);
   if (bytes > budget) {
     return refuse(
+      "full",
       `${scope} memory would be ${bytes} of ${budget} bytes. Nothing was saved. Fold this into an existing entry by passing its id in replaces, or forget stale entries first.`,
     );
   }

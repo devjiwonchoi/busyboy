@@ -749,6 +749,13 @@
   display: flex;
   gap: 4px;
   padding: 0 12px 10px;
+  /* The phone sheet is narrower than six tabs; scroll the row, not the whole panel. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bb-tabs > * {
+  flex: none;
 }
 
 .bb-tabs button {
@@ -1180,6 +1187,43 @@
 
 .bb-routine input {
   accent-color: var(--foreground);
+}
+
+.bb-memory + .bb-memory {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bb-line);
+}
+
+.bb-memory-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bb-memory-usage {
+  color: var(--bb-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bb-memory-full {
+  color: var(--bb-yellow);
+}
+
+.bb-memory-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.bb-memory-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
 }
 
 .bb-todo-title {
