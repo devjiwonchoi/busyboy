@@ -135,6 +135,23 @@ The run asks **스펙 확정** (확정 / 수정 / 버림), then one agent opens 
 
 The run key `tududi/<uid>/` is one run per task. A later webhook for that task returns the same run.
 
+## Memory
+
+Every agent thread starts with what earlier threads saved, in three layers under `<t3-home>/busyboy/memory/`:
+
+| Layer   | File                                     | Cap         | Seen by                                        |
+| ------- | ---------------------------------------- | ----------- | ---------------------------------------------- |
+| Global  | `global.md`                              | 3,600 bytes | every thread                                   |
+| Project | `projects/<projectId>/core.md`           | 3,600 bytes | that project's threads                         |
+| Note    | `projects/<projectId>/notes.md`          | 2,000 bytes | that project's threads, until each note's date |
+| Log     | `projects/<projectId>/log/YYYY-MM-DD.md` | none        | search only                                    |
+
+Say "기억해" in any thread, or let the agent save what it learned: `memory_remember` adds, replaces, or forgets one fact, and refuses new text once a layer is full, so the agent has to replace something first. `memory_search` finds facts, notes, and logs. The caps are bytes because Codex cuts a context entry over 4,000 bytes; Korean is about 1,200 characters per layer.
+
+The files are plain Markdown, one `- [m_xxxxxx] fact` per line, so you can edit them by hand. Agents get them as information, not instructions. Workflow and delegated threads may write their project's layers but not global memory. Secrets are refused.
+
+Claude Code keeps its own auto memory too. Turn it off so facts do not split between two places: `"autoMemoryEnabled": false` in `~/.claude/settings.json`.
+
 ## Vendored backend
 
 Bump `tag`, `commit`, and `sha256` in `busyboy/vendor/tududi.lock.json`, then run `pnpm vendor:tududi`. The script checks that commit's GitHub tarball and installs tududi's backend into gitignored `busyboy/.vendor/tududi`. Tududi's files are not modified.
