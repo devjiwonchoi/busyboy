@@ -38,8 +38,8 @@ NodeFS.writeFileSync(
   JSON.stringify({ email: "e2e@busyboy.test", source: "stored", token }),
   { mode: 0o600 },
 );
+NodeFS.mkdirSync(NodePath.join(home, "userdata"), { recursive: true });
 if (process.env.BUSYBOY_E2E_REAL_PROVIDER === "1") {
-  NodeFS.mkdirSync(NodePath.join(home, "userdata"), { recursive: true });
   NodeFS.writeFileSync(
     NodePath.join(home, "userdata", "settings.json"),
     JSON.stringify({
@@ -51,6 +51,13 @@ if (process.env.BUSYBOY_E2E_REAL_PROVIDER === "1") {
           config: { source: "local" },
         },
       },
+    }),
+  );
+} else {
+  NodeFS.writeFileSync(
+    NodePath.join(home, "userdata", "settings.json"),
+    JSON.stringify({
+      defaultModelSelection: { instanceId: "devReplay", model: "showcase" },
     }),
   );
 }

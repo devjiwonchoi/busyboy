@@ -4,6 +4,7 @@ import { expect, test } from "./playwright.mjs";
 
 import {
   expectAssistantBubble,
+  expectChatReady,
   expectReply,
   openApp,
   openSidebar,
@@ -21,7 +22,7 @@ test("a phone pairs, opens chat, and keeps one sidebar trigger", async ({ page }
   const remoteUrl = new URL(stack().pairingUrl);
   expect(remoteUrl.pathname).toBe("/pair");
   await page.goto(remoteUrl.toString());
-  await expect(page.getByRole("textbox", { name: /Message/ })).toBeVisible({ timeout: 60_000 });
+  await expectChatReady(page);
   await expect(page.getByRole("button", { name: /Toggle main sidebar/ })).toBeVisible();
   await expect(page.locator("[data-panel-layout-controls]")).toBeHidden();
   await expect(page.getByRole("button", { name: "Submit message" })).toBeDisabled();

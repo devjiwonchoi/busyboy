@@ -119,7 +119,32 @@ export async function openApp(page: Page, options?: { token?: string; ready?: bo
   }, info);
   await page.goto("/");
   if (options?.ready === false) return;
-  await expect(page.getByRole("textbox", { name: /Message/ })).toBeVisible({ timeout: 60_000 });
+  await expectChatReady(page);
+}
+
+export async function expectChatReady(page: Page) {
+  const expand = page.getByRole("button", { name: "Expand composer" });
+  const box = page.getByRole("textbox", { name: /Message/ });
+  await expect(expand.or(box)).toBeVisible({ timeout: 60_000 });
+  if (await expand.isVisible().catch(() => false)) await expand.click();
+  await expect(box).toBeVisible();
+  await ensureReplayModel(page);
+}
+
+async function ensureReplayModel(page: Page) {
+  const picker = page.getByRole("button", { name: /gpt-|Showcase|Replay|Unavailable/ }).first();
+  if (!(await picker.isVisible().catch(() => false))) return;
+  const label = ((await picker.innerText().catch(() => "")) ?? "").toLowerCase();
+  if (label.includes("showcase") || label.includes("replay")) return;
+  await picker.click();
+  const showcase = page.getByRole("option", { name: /Showcase/ }).or(
+    page.getByRole("button", { name: /Showcase/ }),
+  );
+  if (await showcase.first().isVisible().catch(() => false)) {
+    await showcase.first().click();
+  } else {
+    await page.keyboard.press("Escape");
+  }
 }
 
 export async function openSidebar(page: Page) {
