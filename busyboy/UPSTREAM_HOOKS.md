@@ -35,6 +35,7 @@ Re-apply them if a sync conflicts.
 | `apps/web/src/routes/__root.tsx`                                          | `AppSidebarLayout` plus `BusyboyRuntime`. Phone toast position stays `bottom-right`                                                                                                                                                           |
 | `apps/web/src/components/sidebar/SidebarChrome.tsx`                       | `Tasks` entry in the sidebar utility bar                                                                                                                                                                                                      |
 | `apps/web/src/components/sidebar/mainAppLocation.ts`                      | `/tasks` is a sidebar utility page so Back returns to chat                                                                                                                                                                                    |
+| `apps/web/src/i18n/translations/ko.json`                                  | Korean label for the sidebar Tasks entry                                                                                                                                                                                                      |
 | `apps/web/src/routes/__root.tsx`                                          | on `max-md`, `ToastProvider` `position` is `bottom-right` so the card is not on the first session row                                                                                                                                         |
 | `apps/web/src/components/ui/toast.tsx`                                    | bottom offset is the safe area plus `--toast-inset` plus `--toast-obstruction`, which the phone shell sets to clear the floating button                                                                                                       |
 | `apps/web/src/routes/_chat.m.$projectId.tsx`                              | old manager URLs redirect to the T3 thread route                                                                                                                                                                                              |
@@ -125,6 +126,7 @@ A hook over 40 changed lines needs `justification:` on a line that also names th
 - `apps/web/src/routes/__root.tsx` justification: phone toast position uses the existing ToastProvider
 - `apps/web/src/routeTree.gen.ts` justification: generated route tree after the tasks routes
 - `apps/web/src/index.css` justification: assistant reply bubbles and phone titlebar cleanup live in global CSS because the timeline components stay upstream
+- `apps/web/src/i18n/translations/ko.json` justification: generated Korean catalog
 - `.github/workflows/ci.yml` justification: CI runs the busyboy e2e and the hook checks
 - `scripts/sync-t3code.ts` justification: the sync has to re-apply busyboy hooks
 - `scripts/sync-t3code.test.ts` justification: tests for that sync
