@@ -1,9 +1,8 @@
 /* Clerk injects its component styles into the clerk layer (clerkAppearance.cssLayerName). */
 @layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
-/* The shell and task list live outside this app, so Tailwind would otherwise drop their classes. */
+/* The task list lives outside this app, so Tailwind would otherwise drop its classes. */
 @source "../../../busyboy/packages/taskview-ui/src";
-@source "../../../busyboy/packages/shell/src";
 
 /* Resizing changes this value every frame. Only width consumers opt into inheriting it. */
 @property --resizable-width {
@@ -2845,4 +2844,76 @@ code {
 
 .messages-timeline-scroll:focus-visible {
   outline: none;
+}
+
+/* Assistant replies sit in a left-aligned chat bubble. Copy, fork, and reply stay outside. */
+[data-message-role="assistant"] [data-thread-find-text="true"] {
+  width: fit-content;
+  max-width: min(100%, 42rem);
+  padding: 0.7rem 0.95rem;
+  border-radius: 1.25rem;
+  border: 1px solid var(--border);
+  background: var(--message-surface);
+  color: var(--contrast-message-foreground, var(--foreground));
+  overflow-wrap: anywhere;
+}
+
+[data-message-role="assistant"] [data-thread-find-text="true"] pre,
+[data-message-role="assistant"] [data-thread-find-text="true"] table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 767px) {
+  [data-message-role="assistant"] [data-thread-find-text="true"] {
+    max-width: min(100%, 22rem);
+  }
+
+  /* T3's titlebar panel toggles are desktop chrome; phones keep the thread header. */
+  [data-workspace-titlebar-controls],
+  [data-panel-layout-controls] {
+    display: none;
+  }
+
+  [data-chat-composer-surface="true"] button[type="submit"]:disabled,
+  [data-chat-composer-surface="true"] button[aria-label="Send message"]:disabled,
+  [data-chat-composer-surface="true"] button[aria-label="Submit message"]:disabled {
+    background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+    color: var(--muted-foreground);
+    opacity: 1;
+    box-shadow: none;
+  }
+
+  [data-chat-composer-surface="true"] button:disabled [data-stage-art] {
+    display: none;
+  }
+
+  html[data-busyboy-page="tasks"] [data-sidebar-control],
+  html[data-busyboy-page="tasks"] [data-slot="sidebar-trigger"] {
+    display: none;
+  }
+}
+
+@variant light {
+  [data-message-role="assistant"] [data-thread-find-text="true"] {
+    background: color-mix(in srgb, var(--color-zinc-200) 72%, var(--color-white));
+    border-color: color-mix(in srgb, var(--color-zinc-400) 45%, transparent);
+  }
+
+  [data-todos] section {
+    background: var(--color-white);
+    border-color: var(--color-zinc-300);
+  }
+}
+
+@variant dark {
+  [data-message-role="assistant"] [data-thread-find-text="true"] {
+    background: color-mix(in srgb, var(--color-neutral-800) 88%, var(--color-white));
+    border-color: color-mix(in srgb, var(--color-white) 16%, transparent);
+  }
+
+  [data-todos] section {
+    background: color-mix(in srgb, var(--color-neutral-900) 92%, var(--color-white));
+    border-color: color-mix(in srgb, var(--color-white) 14%, transparent);
+  }
 }

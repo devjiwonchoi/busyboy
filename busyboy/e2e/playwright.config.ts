@@ -32,7 +32,10 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testIgnore: /mobile\.spec/,
+      testIgnore:
+        process.env.BUSYBOY_E2E_REAL_PROVIDER === "1"
+          ? /mobile\.spec/
+          : /mobile\.spec|real-provider/,
       use: { viewport: { width: 1440, height: 900 } },
     },
     {

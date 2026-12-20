@@ -38,8 +38,8 @@ NodeFS.writeFileSync(
   JSON.stringify({ email: "e2e@busyboy.test", source: "stored", token }),
   { mode: 0o600 },
 );
+NodeFS.mkdirSync(NodePath.join(home, "userdata"), { recursive: true });
 if (process.env.BUSYBOY_E2E_REAL_PROVIDER === "1") {
-  NodeFS.mkdirSync(NodePath.join(home, "userdata"), { recursive: true });
   NodeFS.writeFileSync(
     NodePath.join(home, "userdata", "settings.json"),
     JSON.stringify({
@@ -53,6 +53,13 @@ if (process.env.BUSYBOY_E2E_REAL_PROVIDER === "1") {
       },
     }),
   );
+} else {
+  NodeFS.writeFileSync(
+    NodePath.join(home, "userdata", "settings.json"),
+    JSON.stringify({
+      defaultModelSelection: { instanceId: "devReplay", model: "showcase" },
+    }),
+  );
 }
 
 const infoPath = NodePath.join(import.meta.dirname, ".stack.json");
@@ -64,7 +71,7 @@ const env = {
   [pathKey]: `${nodeDir}${NodePath.delimiter}${process.env[pathKey] ?? ""}`,
   T3CODE_PORT_OFFSET: String(offset),
   T3CODE_DEV_SEED: "0",
-  T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
+  T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "true",
   T3CODE_DEV_AUTH_TOKEN: auth,
   BUSYBOY_E2E_SPEC: "1",
 };

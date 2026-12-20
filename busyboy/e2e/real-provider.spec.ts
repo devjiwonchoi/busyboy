@@ -4,11 +4,9 @@ import { expect, test } from "./playwright.mjs";
 
 import { expectSent, openApp, send, shots } from "./support.ts";
 
-test("real provider replies to one director message", async ({ page }) => {
+test("real provider replies to one chat message", async ({ page }) => {
   test.setTimeout(180_000);
   await openApp(page);
-  const thread = page.locator(".bb-thread");
-  const before = await thread.innerText();
   await send(page, "Reply with one short sentence.");
   await expectSent(page, "Reply with one short sentence.");
   await expect
@@ -18,12 +16,16 @@ test("real provider replies to one director message", async ({ page }) => {
         if (await approve.isVisible().catch(() => false)) {
           await approve.click({ timeout: 2_000 }).catch(() => undefined);
         }
-        const added = (await thread.innerText())
-          .slice(before.length)
-          .replaceAll("Reply with one short sentence.", "")
-          .replaceAll("This turn is a replay.", "")
-          .trim();
-        return added.length > 0;
+        const bubbles = page.locator(
+          '[data-message-role="assistant"] [data-thread-find-text="true"]',
+        );
+        const text = (
+          await bubbles
+            .last()
+            .innerText()
+            .catch(() => "")
+        ).trim();
+        return text.length > 0 && !text.includes("This turn is a replay.");
       },
       { timeout: 120_000, intervals: [500] },
     )

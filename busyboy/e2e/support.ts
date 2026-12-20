@@ -5,8 +5,8 @@ import { expect, type Page } from "./playwright.mjs";
 
 export const shots = process.env.BUSYBOY_E2E_SHOTS ?? NodePath.join(import.meta.dirname, "output");
 
-export function chat(page: Page) {
-  return page.getByRole("complementary", { name: "채팅" });
+export function sidebar(page: Page) {
+  return page.getByRole("navigation", { name: /Threads|스레드/ });
 }
 
 export function watchBusyboy(page: Page) {
@@ -31,16 +31,6 @@ export function assertBusyboyAuth(seen: { url: string; authorization: string; st
   }
 }
 
-export async function failAsk(page: Page, status: number, error: string) {
-  await page.route("**/api/busyboy/director/ask", (route) =>
-    route.fulfill({
-      status,
-      contentType: "application/json",
-      body: JSON.stringify({ error }),
-    }),
-  );
-}
-
 function socketText(message: string | Buffer): string {
   return typeof message === "string" ? message : message.toString("utf8");
 }
@@ -54,31 +44,6 @@ function failRpc(socket: { send: (data: string) => void }, message: string, erro
       exit: { _tag: "Failure", cause: [{ _tag: "Fail", error }] },
     }),
   );
-}
-
-/** The manager send is an orchestration dispatch, not the director HTTP ask. */
-export async function failManagerStart(page: Page, text: string) {
-  await page.routeWebSocket(/\/ws(?:\?|$)/, (socket) => {
-    const server = socket.connectToServer();
-    socket.onMessage((message) => {
-      const body = socketText(message);
-      if (body.includes("message.dispatch") && body.includes(text)) {
-        const request = JSON.parse(body) as {
-          id?: string | number;
-          payload?: { commandId?: string };
-        };
-        failRpc(socket, body, {
-          _tag: "OrchestrationV2DispatchCommandError",
-          commandId: request.payload?.commandId,
-          commandType: "message.dispatch",
-          message: "the manager could not start",
-        });
-        return;
-      }
-      server.send(message);
-    });
-    server.onMessage((message) => socket.send(message));
-  });
 }
 
 /** A task handoff is a websocket RPC. A failed exit surfaces the error toast. */
@@ -154,33 +119,54 @@ export async function openApp(page: Page, options?: { token?: string; ready?: bo
   }, info);
   await page.goto("/");
   if (options?.ready === false) return;
-  const director = chat(page).getByRole("button", { name: "디렉터" });
-  const sessions = page.getByRole("button", { name: "세션" });
-  const pin = page.locator("button.bb-pin[aria-label='디렉터']");
-  await expect(director.or(sessions).or(pin)).toBeAttached({ timeout: 60_000 });
-  // A later test can reopen on the tasks screen the previous one left saved.
-  const backToChat = page.getByRole("button", { name: "chat", exact: true });
-  if (await backToChat.isVisible().catch(() => false)) await backToChat.click();
-  if (
-    (await sessions.isVisible().catch(() => false)) &&
-    !(await director.isVisible().catch(() => false))
-  ) {
-    await sessions.click();
-  }
-  if (await director.isVisible().catch(() => false)) {
-    await director.click();
-  } else if ((await pin.count()) > 0) {
-    // The pin is in the tree but scrolled out of the phone list, so Playwright calls it hidden.
-    await pin.evaluate((node) => {
-      (node as HTMLButtonElement).click();
-    });
-  } else {
-    await expect(director).toBeVisible();
-    await director.click();
-  }
+  await expectChatReady(page);
+}
+
+export async function expectChatReady(page: Page) {
   const expand = page.getByRole("button", { name: "Expand composer" });
+  const box = page.getByRole("textbox", { name: /Message/ });
+  await expect(expand.or(box)).toBeVisible({ timeout: 60_000 });
   if (await expand.isVisible().catch(() => false)) await expand.click();
-  await expect(page.getByRole("textbox", { name: /Message/ })).toBeVisible();
+  await expect(box).toBeVisible();
+  await ensureReplayModel(page);
+}
+
+async function ensureReplayModel(page: Page) {
+  const picker = page.getByRole("button", { name: /gpt-|Showcase|Replay|Unavailable/ }).first();
+  if (!(await picker.isVisible().catch(() => false))) return;
+  const label = ((await picker.innerText().catch(() => "")) ?? "").toLowerCase();
+  if (label.includes("showcase") || label.includes("replay")) return;
+  await picker.click();
+  const showcase = page
+    .getByRole("option", { name: /Showcase/ })
+    .or(page.getByRole("button", { name: /Showcase/ }));
+  if (
+    await showcase
+      .first()
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await showcase.first().click();
+  } else {
+    await page.keyboard.press("Escape");
+  }
+}
+
+export async function openSidebar(page: Page) {
+  const toggle = page.getByRole("button", { name: /Toggle main sidebar/ });
+  if (await toggle.isVisible().catch(() => false)) {
+    const expanded = await toggle.getAttribute("aria-pressed");
+    if (expanded !== "true") await toggle.click();
+  }
+  await expect(sidebar(page)).toBeVisible();
+}
+
+export async function openTasks(page: Page) {
+  await openSidebar(page);
+  await sidebar(page)
+    .getByRole("button", { name: /Tasks|할 일/ })
+    .click();
+  await expect(page).toHaveURL(/\/tasks/);
 }
 
 export async function send(page: Page, text: string) {
@@ -190,7 +176,8 @@ export async function send(page: Page, text: string) {
   await box.click();
   await page.keyboard.press("Control+A");
   await page.keyboard.type(text);
-  await page.getByRole("button", { name: "Submit message" }).click();
+  const submit = page.getByRole("button", { name: /Submit message|Send message/ });
+  await submit.click();
 }
 
 export async function expectSent(page: Page, text: string) {
@@ -215,6 +202,51 @@ export async function expectReply(page: Page, text: string, prompt: string) {
       { timeout: 90_000, intervals: [500] },
     )
     .toBe(true);
+}
+
+export async function expectMutedSend(page: Page) {
+  const send = page.getByRole("button", { name: /Submit message|Send message/ });
+  await expect(send).toBeDisabled();
+  await expect(send.locator("[data-stage-art]")).toBeHidden();
+  const background = await send.evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(background, background).toMatch(/0\.12/);
+}
+
+export async function expectNoOverlap(
+  left: ReturnType<Page["getByRole"]>,
+  right: ReturnType<Page["getByRole"]>,
+) {
+  const leftBox = await left.boundingBox();
+  const rightBox = await right.boundingBox();
+  expect(leftBox).not.toBeNull();
+  expect(rightBox).not.toBeNull();
+  if (!leftBox || !rightBox) return;
+  const overlaps = !(
+    leftBox.x + leftBox.width <= rightBox.x ||
+    rightBox.x + rightBox.width <= leftBox.x ||
+    leftBox.y + leftBox.height <= rightBox.y ||
+    rightBox.y + rightBox.height <= leftBox.y
+  );
+  expect(overlaps).toBe(false);
+}
+
+export async function expectAssistantBubble(page: Page) {
+  const bubble = page
+    .locator('[data-message-role="assistant"] [data-thread-find-text="true"]')
+    .last();
+  await expect(bubble).toBeVisible();
+  const style = await bubble.evaluate((node) => {
+    const computed = getComputedStyle(node);
+    return {
+      width: computed.width,
+      maxWidth: computed.maxWidth,
+      radius: computed.borderRadius,
+      background: computed.backgroundColor,
+    };
+  });
+  expect(style.radius).not.toBe("0px");
+  expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
+  return bubble;
 }
 
 export function stack(): {
@@ -242,33 +274,5 @@ export function stack(): {
     friday: string;
     tududiPort: number;
     tududiUrl: string;
-  };
-}
-
-/** Hold task-view socket replies so a list can stay on its loading state. */
-export async function holdTaskSocket(page: Page): Promise<() => void> {
-  let open = false;
-  const sockets: Array<{
-    send: (data: string | Buffer) => void;
-    held: Array<string | Buffer>;
-  }> = [];
-  await page.routeWebSocket(/\/ws\/busyboy\/taskview/, (socket) => {
-    const held: Array<string | Buffer> = [];
-    sockets.push({ send: (data) => socket.send(data), held });
-    const server = socket.connectToServer();
-    socket.onMessage((data) => {
-      server.send(data);
-    });
-    server.onMessage((data) => {
-      if (open) socket.send(data);
-      else held.push(data);
-    });
-  });
-  return () => {
-    open = true;
-    for (const entry of sockets) {
-      for (const data of entry.held) entry.send(data);
-      entry.held.length = 0;
-    }
   };
 }
