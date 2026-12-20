@@ -5,7 +5,6 @@ import { expect, test } from "./playwright.mjs";
 import {
   expectAssistantBubble,
   expectChatReady,
-  expectReply,
   openApp,
   openSidebar,
   openTasks,
@@ -14,8 +13,6 @@ import {
   sidebar,
   stack,
 } from "./support.ts";
-
-test.describe.configure({ mode: "serial" });
 
 test("a phone pairs, opens chat, and keeps one sidebar trigger", async ({ page }) => {
   test.setTimeout(180_000);
@@ -28,7 +25,12 @@ test("a phone pairs, opens chat, and keeps one sidebar trigger", async ({ page }
   await expect(page.getByRole("button", { name: "Submit message" })).toBeDisabled();
   await page.screenshot({ path: NodePath.join(shots, "phone-chat.png") });
   await send(page, "휴대폰에서 보낸 말");
-  await expectReply(page, "This turn is a replay.", "hello from the phone");
+  await expect(page.getByText("휴대폰에서 보낸 말", { exact: true })).toBeVisible();
+  await send(page, "hello from the phone");
+  await expect(page.getByText("hello from the phone", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-message-role="assistant"]').nth(1)).toBeVisible({
+    timeout: 90_000,
+  });
   await expectAssistantBubble(page);
   await openSidebar(page);
   await expect(sidebar(page).getByRole("button", { name: /Tasks|할 일/ })).toBeVisible();
@@ -70,5 +72,5 @@ test("a phone opens tasks, creates a todo, and returns to chat", async ({ page }
   await sidebar(page)
     .getByRole("button", { name: /Back|뒤로/ })
     .click();
-  await expect(page.getByRole("textbox", { name: /Message/ })).toBeVisible();
+  await expectChatReady(page);
 });

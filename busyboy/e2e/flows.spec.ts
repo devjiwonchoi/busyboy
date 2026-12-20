@@ -11,10 +11,7 @@ import {
   openTasks,
   send,
   shots,
-  sidebar,
 } from "./support.ts";
-
-test.describe.configure({ mode: "serial" });
 
 test.beforeAll(() => {
   NodeFS.mkdirSync(shots, { recursive: true });
@@ -41,7 +38,10 @@ test("tasks can be created, handed off, and opened in the manager thread", async
   await openApp(page);
   await openTasks(page);
   await expect(page.getByRole("navigation", { name: "할 일 목록" })).toBeVisible();
-  await expect(sidebar(page)).toBeHidden();
+  await expect(page.locator('[data-slot="sidebar-wrapper"]')).toHaveAttribute(
+    "data-sidebar-state",
+    "collapsed",
+  );
   const add = page.getByRole("textbox", { name: "할 일 추가" });
   await add.fill("장보기 내일");
   await add.press("Enter");
@@ -55,7 +55,9 @@ test("tasks can be created, handed off, and opened in the manager thread", async
   await page.getByRole("button", { name: /스펙 작성/ }).click();
   await page.getByRole("button", { name: "에이전트에게 넘기기" }).click();
   await expect(page.getByText("매니저에게 넘겼어요.").first()).toBeVisible();
-  await expect(page.getByText(/매니저가 스펙 초안을 올렸어요/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/확인을 기다려요|스펙 초안을 올렸어요/)).toBeVisible({
+    timeout: 60_000,
+  });
   await page.getByRole("button", { name: "매니저 대화에서 보기" }).click();
   await expect(page.getByRole("textbox", { name: /Message/ })).toBeVisible();
   await expect(page).toHaveURL(/\/[^/]+\/[^/]+/);

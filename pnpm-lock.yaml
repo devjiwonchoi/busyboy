@@ -1341,6 +1341,9 @@ importers:
       '@betteroffice/xlsx':
         specifier: 0.6.1
         version: 0.6.1(@betteroffice/fonts-cjk@0.5.0)
+      '@busyboy/shell':
+        specifier: workspace:*
+        version: link:../../busyboy/packages/shell
       '@busyboy/taskview':
         specifier: workspace:*
         version: link:../../busyboy/packages/taskview

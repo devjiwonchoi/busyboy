@@ -1,15 +1,23 @@
+import { MANAGER_TAG } from "@busyboy/shell";
 import { TaskView } from "@busyboy/taskview-ui";
 import { useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 
-import { SidebarInset } from "../components/ui/sidebar";
+import { SidebarInset, useSidebar } from "../components/ui/sidebar";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useProjects, useThreadShells } from "../state/entities";
-
-const MANAGER_TAG = "busyboy:manager";
 
 export function TasksPage() {
   const navigate = useNavigate();
   const threads = useThreadShells();
   const projects = useProjects();
+  const phone = useMediaQuery("max-md");
+  const { setOpen } = useSidebar();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- collapses T3's thread sidebar while the tasks page is mounted
+  useEffect(() => {
+    if (phone) return;
+    setOpen(false);
+  }, [phone, setOpen]);
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <TaskView

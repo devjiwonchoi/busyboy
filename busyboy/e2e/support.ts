@@ -137,10 +137,15 @@ async function ensureReplayModel(page: Page) {
   const label = ((await picker.innerText().catch(() => "")) ?? "").toLowerCase();
   if (label.includes("showcase") || label.includes("replay")) return;
   await picker.click();
-  const showcase = page.getByRole("option", { name: /Showcase/ }).or(
-    page.getByRole("button", { name: /Showcase/ }),
-  );
-  if (await showcase.first().isVisible().catch(() => false)) {
+  const showcase = page
+    .getByRole("option", { name: /Showcase/ })
+    .or(page.getByRole("button", { name: /Showcase/ }));
+  if (
+    await showcase
+      .first()
+      .isVisible()
+      .catch(() => false)
+  ) {
     await showcase.first().click();
   } else {
     await page.keyboard.press("Escape");
@@ -171,7 +176,8 @@ export async function send(page: Page, text: string) {
   await box.click();
   await page.keyboard.press("Control+A");
   await page.keyboard.type(text);
-  await page.getByRole("button", { name: "Submit message" }).click();
+  const submit = page.getByRole("button", { name: /Submit message|Send message/ });
+  await submit.click();
 }
 
 export async function expectSent(page: Page, text: string) {

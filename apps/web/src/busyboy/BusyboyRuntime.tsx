@@ -4,6 +4,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { request } from "@t3tools/client-runtime/rpc";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { createEnvironmentCommand } from "@t3tools/client-runtime/state/runtime";
+import { MANAGER_TAG } from "@busyboy/shell";
 import { planManagerAdoption, projectManagerThreadId } from "@busyboy/taskview-handoff";
 import { TaskViewProvider } from "@busyboy/taskview/react";
 import { TaskViewFieldsProvider, TaskViewUiProvider } from "@busyboy/taskview-ui";
@@ -48,8 +49,6 @@ import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useSidebar } from "../components/ui/sidebar";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
-
-const MANAGER_TAG = "busyboy:manager";
 
 const TASK_COPY = {
   todoAdded: "할 일을 추가했어요.",
