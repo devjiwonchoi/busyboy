@@ -1,7 +1,7 @@
 import type { ListRef, ListViewSettings, TaskViewClient, Todo, TodoPatch } from "@busyboy/taskview";
 import { addDays } from "@busyboy/taskview";
 import type { TodoPriority } from "@busyboy/taskview";
-import { Flag, Menu, Plus, Send } from "lucide-react";
+import { Flag, Plus, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useTaskViewClient } from "./context.tsx";
@@ -101,15 +101,15 @@ export function TaskView({
       />
       <section className="flex min-w-0 flex-1 flex-col">
         {phone ? (
-          <div className="flex items-center justify-between px-3 pt-2">
+          <div className="flex items-center justify-between gap-2 px-3 pt-2 pl-[calc(var(--workspace-titlebar-content-left,2.75rem))]">
             {button({
               type: "button",
               variant: "secondary",
-              size: "icon-lg",
+              size: "sm",
               "aria-label": "목록",
-              className: "rounded-full",
+              className: "rounded-full px-3",
               onClick: () => setDrawer(true),
-              children: <Menu className="size-5" />,
+              children: "목록",
             })}
             <div className="flex items-center gap-2">
               <SortMenu

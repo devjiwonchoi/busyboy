@@ -102,7 +102,7 @@ export function TodoList({
       {sections.map((section) => (
         <section
           key={section.key}
-          className="mt-1 max-md:mt-3 max-md:rounded-2xl max-md:bg-card max-md:px-2 max-md:py-2"
+          className="mt-1 max-md:mt-3 max-md:rounded-2xl max-md:border max-md:border-border max-md:bg-card max-md:px-2 max-md:py-2 max-md:shadow-sm"
         >
           {settings.groupBy === "none" ? null : (
             <SectionHeader
@@ -193,7 +193,7 @@ function SectionHeader({
   readonly color: string | null;
 }) {
   return (
-    <div className="flex items-center justify-start gap-2 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground max-md:px-2 max-md:pt-1 max-md:text-sm max-md:font-semibold max-md:text-foreground">
+    <div className="flex items-center justify-start gap-2 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground max-md:px-3 max-md:pt-1 max-md:text-sm max-md:font-semibold max-md:text-foreground">
       {color ? <ProjectSwatch color={color} /> : null}
       <span>{label}</span>
       <span className="ml-auto tabular-nums text-muted-foreground/70">{count}</span>
@@ -245,7 +245,7 @@ function TodoRow({
         event.preventDefault();
         onDrop();
       }}
-      className={`flex items-start gap-2.5 rounded-md px-2 py-1.5 ${selected ? "bg-accent" : "hover:bg-accent/70"} ${dragging ? "opacity-50" : ""} ${canReorder ? "cursor-grab" : ""}`}
+      className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 max-md:px-3 ${selected ? "bg-accent" : "hover:bg-accent/70"} ${dragging ? "opacity-50" : ""} ${canReorder ? "cursor-grab" : ""}`}
     >
       <PriorityCheckbox
         priority={todo.priority}

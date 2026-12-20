@@ -64,7 +64,7 @@ const env = {
   [pathKey]: `${nodeDir}${NodePath.delimiter}${process.env[pathKey] ?? ""}`,
   T3CODE_PORT_OFFSET: String(offset),
   T3CODE_DEV_SEED: "0",
-  T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
+  T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "true",
   T3CODE_DEV_AUTH_TOKEN: auth,
   BUSYBOY_E2E_SPEC: "1",
 };
