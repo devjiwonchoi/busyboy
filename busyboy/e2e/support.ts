@@ -204,6 +204,32 @@ export async function expectReply(page: Page, text: string, prompt: string) {
     .toBe(true);
 }
 
+export async function expectMutedSend(page: Page) {
+  const send = page.getByRole("button", { name: /Submit message|Send message/ });
+  await expect(send).toBeDisabled();
+  await expect(send.locator("[data-stage-art]")).toBeHidden();
+  const background = await send.evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(background, background).toMatch(/0\.12/);
+}
+
+export async function expectNoOverlap(
+  left: ReturnType<Page["getByRole"]>,
+  right: ReturnType<Page["getByRole"]>,
+) {
+  const leftBox = await left.boundingBox();
+  const rightBox = await right.boundingBox();
+  expect(leftBox).not.toBeNull();
+  expect(rightBox).not.toBeNull();
+  if (!leftBox || !rightBox) return;
+  const overlaps = !(
+    leftBox.x + leftBox.width <= rightBox.x ||
+    rightBox.x + rightBox.width <= leftBox.x ||
+    leftBox.y + leftBox.height <= rightBox.y ||
+    rightBox.y + rightBox.height <= leftBox.y
+  );
+  expect(overlaps).toBe(false);
+}
+
 export async function expectAssistantBubble(page: Page) {
   const bubble = page
     .locator('[data-message-role="assistant"] [data-thread-find-text="true"]')

@@ -5,6 +5,8 @@ import { expect, test } from "./playwright.mjs";
 
 import {
   expectAssistantBubble,
+  expectChatReady,
+  expectNoOverlap,
   expectReply,
   failTodoHandoff,
   openApp,
@@ -42,6 +44,19 @@ test("tasks can be created, handed off, and opened in the manager thread", async
     "data-sidebar-state",
     "collapsed",
   );
+  const backToChat = page.getByRole("button", { name: "채팅" });
+  await expect(backToChat).toBeVisible();
+  await expectNoOverlap(
+    page.getByRole("button", { name: /Toggle main sidebar/ }),
+    page.getByRole("navigation", { name: "할 일 목록" }).getByRole("button", { name: "전체" }),
+  );
+  await backToChat.click();
+  await expectChatReady(page);
+  await expect(page.locator('[data-slot="sidebar-wrapper"]')).toHaveAttribute(
+    "data-sidebar-state",
+    "expanded",
+  );
+  await openTasks(page);
   const add = page.getByRole("textbox", { name: "할 일 추가" });
   await add.fill("장보기 내일");
   await add.press("Enter");

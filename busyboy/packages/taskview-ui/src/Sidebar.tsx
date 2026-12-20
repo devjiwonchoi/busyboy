@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { addDays, needsYouCount, todoInList } from "@busyboy/taskview";
 import type { ListRef, Todo, TodoProject } from "@busyboy/taskview";
-import { CalendarRange, Inbox, Plus, SunMedium } from "lucide-react";
+import { ArrowLeft, CalendarRange, Inbox, Plus, SunMedium } from "lucide-react";
 
 import { listLabel, projectColor } from "./labels.ts";
 import { ProjectSwatch } from "./marks.tsx";
@@ -19,18 +19,39 @@ export function TaskSidebar({
   today,
   list,
   onSelect,
+  onBackToChat,
 }: {
   readonly projects: readonly TodoProject[];
   readonly todos: readonly Todo[];
   readonly today: string;
   readonly list: ListRef;
   readonly onSelect: (list: ListRef) => void;
+  readonly onBackToChat?: (() => void) | undefined;
 }) {
+  const button = useTaskButton();
   return (
     <nav
       aria-label="할 일 목록"
-      className="hidden w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 py-3 md:flex"
+      className="hidden w-60 shrink-0 flex-col overflow-y-auto border-r border-border px-2 pb-3 md:flex"
     >
+      <div className="flex h-[var(--workspace-topbar-height,3.25rem)] shrink-0 items-center justify-end pr-1 pl-[var(--workspace-titlebar-content-left,2.75rem)]">
+        {onBackToChat
+          ? button({
+              type: "button",
+              variant: "ghost",
+              size: "sm",
+              "aria-label": "채팅",
+              className: "gap-1.5 px-2",
+              onClick: onBackToChat,
+              children: (
+                <>
+                  <ArrowLeft className="size-4" />
+                  <span>채팅</span>
+                </>
+              ),
+            })
+          : null}
+      </div>
       <div className="flex flex-col">
         {SMART_LISTS.map((item) => (
           <ListRow

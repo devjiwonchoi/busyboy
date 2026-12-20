@@ -1,7 +1,7 @@
 import type { ListRef, ListViewSettings, TaskViewClient, Todo, TodoPatch } from "@busyboy/taskview";
 import { addDays } from "@busyboy/taskview";
 import type { TodoPriority } from "@busyboy/taskview";
-import { Flag, Plus, Send } from "lucide-react";
+import { ArrowLeft, Flag, Plus, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useTaskViewClient } from "./context.tsx";
@@ -27,12 +27,14 @@ export function TaskView({
   onRequestSpecChanges,
   onConfirmSpec,
   managerName,
+  onBackToChat,
 }: {
   readonly client?: TaskViewClient;
   readonly onOpenManagerThread?: (threadId: string) => void;
   readonly onRequestSpecChanges?: (todoId: string) => void;
   readonly onConfirmSpec?: (todoId: string) => void;
   readonly managerName?: (threadId: string) => string | null;
+  readonly onBackToChat?: () => void;
 }) {
   const contextual = useTaskViewClient();
   const resolved = client ?? contextual;
@@ -98,19 +100,38 @@ export function TaskView({
         today={snapshot.today}
         list={snapshot.list}
         onSelect={selectList}
+        onBackToChat={onBackToChat}
       />
       <section className="flex min-w-0 flex-1 flex-col">
         {phone ? (
-          <div className="flex items-center justify-between gap-2 px-3 pt-2 pl-[calc(var(--workspace-titlebar-content-left,2.75rem))]">
-            {button({
-              type: "button",
-              variant: "secondary",
-              size: "sm",
-              "aria-label": "목록",
-              className: "rounded-full px-3",
-              onClick: () => setDrawer(true),
-              children: "목록",
-            })}
+          <div className="flex items-center justify-between gap-2 px-3 pt-2">
+            <div className="flex items-center gap-2">
+              {onBackToChat
+                ? button({
+                    type: "button",
+                    variant: "secondary",
+                    size: "sm",
+                    "aria-label": "채팅",
+                    className: "rounded-full px-3",
+                    onClick: onBackToChat,
+                    children: (
+                      <>
+                        <ArrowLeft className="size-4" />
+                        <span>채팅</span>
+                      </>
+                    ),
+                  })
+                : null}
+              {button({
+                type: "button",
+                variant: "secondary",
+                size: "sm",
+                "aria-label": "목록",
+                className: "rounded-full px-3",
+                onClick: () => setDrawer(true),
+                children: "목록",
+              })}
+            </div>
             <div className="flex items-center gap-2">
               <SortMenu
                 settings={snapshot.settings}

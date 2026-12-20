@@ -5,6 +5,7 @@ import { expect, test } from "./playwright.mjs";
 import {
   expectAssistantBubble,
   expectChatReady,
+  expectMutedSend,
   openApp,
   openSidebar,
   openTasks,
@@ -22,7 +23,7 @@ test("a phone pairs, opens chat, and keeps one sidebar trigger", async ({ page }
   await expectChatReady(page);
   await expect(page.getByRole("button", { name: /Toggle main sidebar/ })).toBeVisible();
   await expect(page.locator("[data-panel-layout-controls]")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Submit message" })).toBeDisabled();
+  await expectMutedSend(page);
   await page.screenshot({ path: NodePath.join(shots, "phone-chat.png") });
   await send(page, "휴대폰에서 보낸 말");
   await expect(page.getByText("휴대폰에서 보낸 말", { exact: true })).toBeVisible();
@@ -42,8 +43,9 @@ test("a phone opens tasks, creates a todo, and returns to chat", async ({ page }
   await openApp(page);
   await openTasks(page);
   await expect(page.getByRole("heading", { name: "인박스" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "채팅" })).toBeVisible();
   await expect(page.getByRole("button", { name: "목록" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Toggle main sidebar/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Toggle main sidebar/ })).toBeHidden();
   await expect(page.getByRole("button", { name: "목록" })).not.toHaveClass(/lucide/);
   const listButton = page.getByRole("button", { name: "목록" });
   await expect(listButton).toHaveText("목록");
@@ -68,9 +70,6 @@ test("a phone opens tasks, creates a todo, and returns to chat", async ({ page }
   await expect(detail).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await openSidebar(page);
-  await sidebar(page)
-    .getByRole("button", { name: /Back|뒤로/ })
-    .click();
+  await page.getByRole("button", { name: "채팅" }).click();
   await expectChatReady(page);
 });

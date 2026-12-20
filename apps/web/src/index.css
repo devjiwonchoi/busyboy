@@ -2874,6 +2874,24 @@ code {
   [data-panel-layout-controls] {
     display: none;
   }
+
+  [data-chat-composer-surface="true"] button[type="submit"]:disabled,
+  [data-chat-composer-surface="true"] button[aria-label="Send message"]:disabled,
+  [data-chat-composer-surface="true"] button[aria-label="Submit message"]:disabled {
+    background-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+    color: var(--muted-foreground);
+    opacity: 1;
+    box-shadow: none;
+  }
+
+  [data-chat-composer-surface="true"] button:disabled [data-stage-art] {
+    display: none;
+  }
+
+  html[data-busyboy-page="tasks"] [data-sidebar-control],
+  html[data-busyboy-page="tasks"] [data-slot="sidebar-trigger"] {
+    display: none;
+  }
 }
 
 @variant light {

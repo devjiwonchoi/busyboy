@@ -198,6 +198,15 @@ function TasksSidebarCollapse() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { isMobile, setOpen } = useSidebar();
   const onTasks = pathname === "/tasks" || pathname.startsWith("/tasks/");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- marks /tasks so CSS can hide the phone sidebar trigger
+  useEffect(() => {
+    const root = document.documentElement;
+    if (onTasks) root.dataset.busyboyPage = "tasks";
+    else delete root.dataset.busyboyPage;
+    return () => {
+      delete root.dataset.busyboyPage;
+    };
+  }, [onTasks]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- collapses T3's thread sidebar on /tasks so TaskSidebar is the only left rail
   useEffect(() => {
     if (!onTasks || isMobile) return;
